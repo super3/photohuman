@@ -26,7 +26,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
 | `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
-| `bake_garments.py` | `assets/garments/*` and the fabric tiles |
+| `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
 | `bake_env.py`, `bake_floor.py` | `assets/env/*`: rooms, their lights and floors |
 | `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
