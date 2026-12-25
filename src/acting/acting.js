@@ -31,7 +31,7 @@ export class Acting {
     const keep = { lip_corner_puller: .5, cheek_raiser: .85, lip_corner_depressor: .55, jaw_drop: .1, upper_lip_raiser: .3, lower_lip_depressor: .25, dimpler: .4, nose_wrinkler: .8, lip_stretcher: .5, mouth: .5, lip_pressor: 0, lip_tightener: .1, chin_raiser: .15 }; this.talkKeep = H.meta.expressions.map((n, i) => Z[i] === 'brow' || Z[i] === 'lid' ? 1 : (Object.entries(keep).find(([k]) => n.startsWith(k)) || [0, 0])[1]);
     this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
-    this.t = 0; this.life = 1; this.laughT = this.glow = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
+    this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
     this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
     this.talk = new Talk(this); this.video = new FaceVideo(this);
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
@@ -54,7 +54,7 @@ export class Acting {
   /** Speaks a text. Resolves when the person has finished (or was stopped). */
   say(text, { voice } = {}) { this._quit(); this.playing = null; return this.talk.say(text, voice || this.engine.params.acting.voice); }
   /** Gets the voice ready while somebody is still typing. */
-  warm(voice) { this.warmed ||= this.talk.warm(voice || this.engine.params.acting.voice).then(ok => { if (!ok) this.warmed = null; }); }
+  fetchVoice(voice) { this.warmed ||= this.talk.warm(voice || this.engine.params.acting.voice).then(ok => { if (!ok) this.warmed = null; }); }
   /** 'speech' | 'feelings' | 'range' | 'stop' (labels work too). */
   play(name) {
     const k = String(name).toLowerCase(), id = /range/.test(k) ? 'range' : /feel/.test(k) ? 'feelings' : /speech|talk/.test(k) ? 'speech' : null; this._quit(); if (!id) return this.stop(); this.playing = id;
@@ -81,16 +81,16 @@ export class Acting {
     this.clipW = clamp(this.clipW + (this.clip ? dt / .3 : -dt / .45)); if (this.clip) this.still += (this.clip.def.still - this.still) * (1 - Math.exp(-dt * 9)); const cw = smooth(0, 1, this.clipW), still = cw * this.still; if (this.clipW && !this.clip) { C.gaze = null; }
     // --- feeling, carried by springs so any change flows
     const F = this.feel[P.feeling] || this.feel.Neutral, S = clamp(+P.strength || 0, 0, 1.5), alone = (1 - cw) * (1 - vw); const pulse = life * F.e.length ? 1 + life * .07 * drift(t, .33, 5) : 1;
-    for (let s = 0; s < 68; s++) { const f = this.fs[s]; spring(f, F.e[s] * S * pulse, this.fw[s], 1, d1st); w[s] = f.x * alone * (1 - tw * (1 - this.talkKeep[s])); }
+    this.hush = tw > .3 ? 1 : Math.max(0, this.hush - dt / 2.5); const quiet = F.laugh ? Math.max(tw, smooth(0, .5, this.hush)) : tw; // somebody who laughs does not burst out right after the last word
+    for (let s = 0; s < 68; s++) { const f = this.fs[s]; spring(f, F.e[s] * S * pulse, this.fw[s], 1, d1st); w[s] = f.x * alone * (1 - quiet * (1 - this.talkKeep[s])); }
     const fh = this.fh, aim6 = [F.head[0], F.head[1], F.head[2], F.lean || 0, F.sh || 0, (F.laugh || 0) * smooth(.15, .7, S)]; for (let i = 0; i < 6; i++) spring(fh[i], aim6[i] * (i < 5 ? S > 1 ? 1 + (S - 1) * .4 : S : 1), i < 3 ? 6.5 : 6, 1, d1st);
-    let nod = fh[0].x * alone, yaw = fh[1].x * alone, roll = fh[2].x * alone, lean = fh[3].x * alone, sh = fh[4].x * alone, laugh = fh[5].x * alone * (1 - tw) * (life > 0 ? 1 : 0);
+    let nod = fh[0].x * alone, yaw = fh[1].x * alone, roll = fh[2].x * alone, lean = fh[3].x * alone, sh = fh[4].x * alone, laugh = fh[5].x * alone * (1 - quiet) * (life > 0 ? 1 : 0);
     if (cw > 0) { for (let s = 0; s < 68; s++) w[s] += C.e[s] * cw; nod += C.h[0] * cw; yaw += C.h[1] * cw; roll += C.h[2] * cw; lean += C.lean * cw; sh += C.sh * cw; laugh += C.laugh * cw; }
     // --- laughter: bouts of quick chest pulses
     if (laugh > .05) { const L = this; L.laughT += dt; if (!L.bout || L.laughT > L.bout.d + L.bout.gap) { L.laughT = 0; L.bout = { d: rand(1.1, 2), gap: rand(.5, 1.5), f: rand(4.3, 5) }; } const b = L.bout, lt = L.laughT, env = smooth(0, .12, lt) * (1 - smooth(b.d * .5, b.d, lt)) * laugh, p = env * (.5 - .5 * Math.cos(2 * Math.PI * b.f * lt)), rest = laugh * (1 - env); lean += .016 * p; sh += .55 * p; nod += -.035 * env + .02 * p; w[X.jaw_drop] += .1 * p - .16 * rest * w[X.jaw_drop]; for (const n of ['eyes_closed_l', 'eyes_closed_r']) w[X[n]] += .1 * env; w[X.lip_stretcher_l] += .05 * p; w[X.lip_stretcher_r] += .05 * p; }
     // --- speech
-    let seal = 0; if (tw > 0) { for (let s = 0; s < 68; s++) w[s] += talk.e[s] * tw; seal = talk.seal * tw; nod += talk.head[0] * tw; yaw += talk.head[1] * tw; roll += talk.head[2] * tw; lean += talk.lean * tw; if (talk.blink && life > .5) this.blinker.ask();
-      if (tw > .3) { this.laughT = .02; this.bout = { d: .01, gap: 2.5, f: 4.6 }; } } // somebody who laughs does not burst out right after the last word
-    const calmFace = P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S), kind = tw * (this.playing === 'speech' ? 1 : .6); this.glow = Math.max(kind, this.glow * Math.exp(-dt / 2.5)); if (this.glow > .002) { const k = this.glow * calmFace * alone; for (let s = 0; s < 68; s++) w[s] += this.warm[s] * k; } // people look a little friendlier when they speak to someone, and it fades slowly afterwards
+    let seal = 0; if (tw > 0) { for (let s = 0; s < 68; s++) w[s] += talk.e[s] * tw; seal = talk.seal * tw; nod += talk.head[0] * tw; yaw += talk.head[1] * tw; roll += talk.head[2] * tw; lean += talk.lean * tw; if (talk.blink && life > .5) this.blinker.ask(); }
+    const calmFace = P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S), kind = tw; this.glow = Math.max(kind, this.glow * Math.exp(-dt / 4)); if (this.glow > .002) { const k = this.glow * calmFace * alone; for (let s = 0; s < 68; s++) w[s] += this.warm[s] * k; } // people look a little friendlier when they speak to someone, and it fades slowly afterwards
     // --- idle life
     const calm = life * (1 - still) * (1 - vw); this.breath.speech = tw > .5 ? talk.breath : null; const br = life * (this.breath.update(dt, (F.breath || 1) * (1 + .5 * laugh)) - .3) * (1 - .5 * vw);
     if (life) { this.micro.update(dt, calm * (1 - tw) * (P.feeling === 'Neutral' || !S ? 1 : .4), w); const m = this.micro.head; nod += m[0]; yaw += m[1]; roll += m[2];
