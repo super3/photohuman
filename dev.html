@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev</title><style>body{margin:0;background:#111}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Test page for tools/shot.mjs: builds the full engine and exposes it as window.engine.
+import { Engine } from './src/core/renderer.js'; import { assemble } from './src/assemble.js';
+const q = new URLSearchParams(location.search), c = document.getElementById('c'); c.width = +(q.get('w') || 640); c.height = +(q.get('h') || 480);
+window.errors = []; addEventListener('error', e => errors.push(e.message)); addEventListener('unhandledrejection', e => errors.push(String(e.reason?.stack || e.reason)));
+try { const e = window.engine = new Engine(c, { base: 'assets/' }); await assemble(e, { only: q.get('only')?.split(','), person: q.get('person') }); window.ready = true; } catch (x) { errors.push(String(x.stack || x)); window.ready = true; }
+</script>

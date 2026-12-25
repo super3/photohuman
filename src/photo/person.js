@@ -1,0 +1,83 @@
+// From a photo to a person: read the file, find the faces, fit the head, separate hair and skin, make the skin pictures, choose hair and colours, show the person.
+// Everything stays on this device; the photo itself is dropped as soon as the person exists. Can be cancelled at any moment.
+export const MAX = 2048, SMALL = 80; const { min, max, round, hypot } = Math, CODES = ['unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'];
+const TEXT = {
+  unreadable: 'This file could not be opened as a picture. Try a JPEG or PNG.', 'no-face': 'No face was found in this photo. Try one where the face is lit and in full view.', 'too-small': 'The face is too small in this photo. Choose one taken from closer up.',
+  'too-turned': 'The head is turned too far to the side. Choose a photo that shows both eyes.', covered: 'Too much of the face is covered. Choose a photo without a mask, hand or dark glasses in front of it.', model: 'Something needed for this could not be loaded or did not work. Check the connection and try again.', cancelled: 'Cancelled.',
+};
+export class PhotoError extends Error { constructor(code, message, cause) { super(message || TEXT[code] || code, cause ? { cause } : undefined); this.name = 'PhotoError'; this.code = code; } }
+const asError = e => e instanceof PhotoError ? e : e?.name === 'AbortError' ? new PhotoError('cancelled') : CODES.includes(e?.code) ? new PhotoError(e.code, e.code === 'model' ? '' : e.message, e) : new PhotoError('model', '', e);
+
+// ---- reading ----
+/** First bytes tell HEIC (iPhone) files apart, which way a JPEG has to be turned, and with which lens it was taken (35 mm equivalent, only if the picture was not cropped since). */
+async function peek(blob) {
+  const v = new DataView(await blob.slice(0, 1 << 18).arrayBuffer()), n = v.byteLength, str = (o, k) => { let s = ''; for (let i = 0; i < k && o + i < n; i++) s += String.fromCharCode(v.getUint8(o + i)); return s; }, r = { heic: n > 12 && str(4, 4) === 'ftyp' && /^(hei|hev|mif1|msf1)/.test(str(8, 4)), turn: 1, w: 0, h: 0 }; if (n < 4 || v.getUint16(0) !== 0xFFD8) return r;
+  for (let o = 2; o + 9 < n;) {
+    if (v.getUint8(o) !== 0xFF) break; const m = v.getUint8(o + 1), len = v.getUint16(o + 2);
+    if (m === 0xE1 && str(o + 4, 4) === 'Exif') {
+      const b = o + 10, le = str(b, 2) === 'II', u16 = q => q + 2 <= n ? v.getUint16(q, le) : 0, u32 = q => q + 4 <= n ? v.getUint32(q, le) : 0, tags = d => { const t = {}; for (let i = 0, c = min(u16(d), 200); i < c; i++) { const q = d + 2 + i * 12; t[u16(q)] = u16(q + 2) === 4 ? u32(q + 8) : u16(q + 8); } return t; };
+      const A = tags(b + u32(b + 4)), B = A[0x8769] ? tags(b + A[0x8769]) : {}; r.turn = A[0x112] >= 1 && A[0x112] <= 8 ? A[0x112] : 1; r.f35 = B[0xA405] || 0; r.ew = B[0xA002] || 0; r.eh = B[0xA003] || 0;
+    } else if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) { r.h = v.getUint16(o + 5); r.w = v.getUint16(o + 7); break; } else if (m === 0xDA) break; o += 2 + len;
+  } return r;
+}
+const canvas = (w, h) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+/** File | Blob | ImageBitmap -> Photo: upright, sRGB, longest side at most 2048. */
+export async function readPhoto(src) {
+  let bmp = src, turn = 1, lens = 0; const own = src instanceof Blob; if (!src) throw new PhotoError('unreadable');
+  if (own) {
+    if (!src.size || src.size > 1.2e8) throw new PhotoError('unreadable', src.size ? 'This file is too large. Choose a picture under 100 MB.' : ''); const p = await peek(src); try { bmp = await createImageBitmap(src, { imageOrientation: 'from-image' }).catch(e => { if (e instanceof TypeError) return createImageBitmap(src); throw e; }); }
+    catch (e) { throw new PhotoError('unreadable', p.heic ? 'This is a HEIC picture from an iPhone, which this browser cannot open. Share it as a JPEG, or set the camera to “Most Compatible” under Settings, Camera, Formats.' : p.w * p.h > 1e8 ? 'This picture is too large for this device. Choose a smaller one.' : '', e); }
+    if (p.f35 >= 10 && p.f35 <= 300 && max(p.ew, p.eh) === max(p.w, p.h) && min(p.ew, p.eh) === min(p.w, p.h)) lens = p.f35 / 43.27;
+    if (p.turn > 4 && p.w !== p.h && bmp.width === p.w && bmp.height === p.h) turn = p.turn; // an older browser that ignores the camera's rotation mark
+  }
+  try {
+    const bw = bmp.width || bmp.naturalWidth, bh = bmp.height || bmp.naturalHeight; if (!bw || !bh) throw new PhotoError('unreadable'); if (min(bw, bh) < 96) throw new PhotoError('too-small', 'This picture is too small. Choose one with more pixels.');
+    const s = min(1, MAX / max(bw, bh)), w = max(1, round(bw * s)), h = max(1, round(bh * s)), sw = turn > 4 ? h : w, sh = turn > 4 ? w : h; let c, from = bmp, fw = bw, fh = bh;
+    while (fw > w * 2) { const nw = max(w, fw >> 1), nh = max(h, fh >> 1), t = canvas(nw, nh); draw(t.getContext('2d'), from, nw, nh); if (from !== bmp) from.width = 0; from = t; fw = nw; fh = nh; } // halving keeps fine detail clean in every browser
+    c = canvas(sw, sh); const g = c.getContext('2d', { willReadFrequently: true }); if (!g) throw new PhotoError('unreadable', 'This picture is too large for this device. Choose a smaller one.'); g.fillStyle = '#888'; g.fillRect(0, 0, sw, sh); if (turn > 4) g.setTransform(...{ 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, sw, 0], 7: [0, -1, -1, 0, sw, sh], 8: [0, -1, 1, 0, 0, sh] }[turn]); draw(g, from, w, h); if (from !== bmp) from.width = 0;
+    const d = g.getImageData(0, 0, sw, sh).data; c.width = c.height = 0; if (blank(d)) throw new PhotoError('unreadable', 'This browser hides picture contents from pages (a privacy setting). Allow canvas access for this page, then try again.'); return { width: sw, height: sh, data: d, ...(lens && { focal: lens * hypot(sw, sh) }) };
+  } finally { if (own) bmp.close?.(); }
+}
+const draw = (g, im, w, h) => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); };
+/** Some privacy settings answer with one flat colour. */
+const blank = d => { for (let i = 4; i < d.length; i += 4 * 997) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) return false; return true; };
+
+/** RGBA or single-channel picture -> JPEG. */
+async function jpeg(px, size, quality) {
+  let d = px; if (px.length === size * size) { d = new Uint8ClampedArray(size * size * 4); for (let i = 0; i < px.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = px[i]; d[i * 4 + 3] = 255; } } else if (!(d instanceof Uint8ClampedArray)) d = new Uint8ClampedArray(d.buffer, d.byteOffset, d.length);
+  const c = canvas(size, size); c.getContext('2d').putImageData(new ImageData(d, size, size), 0, 0); const b = c.convertToBlob ? await c.convertToBlob({ type: 'image/jpeg', quality }) : await new Promise(r => c.toBlob(r, 'image/jpeg', quality)); c.width = c.height = 0; if (!b) throw new PhotoError('model'); return b;
+}
+/** The whole chain; see docs/PHOTO.md. engine.people.fromPhoto calls this. opts.show(entry) replaces the built-in way of showing the person. */
+export async function fromPhoto(engine, source, opts = {}) {
+  const { onStep = () => {}, choose, signal, show } = opts;
+  const base = engine.base, info = { fraction: 0, photo: null, face: null, fit: null }, gone = () => { if (signal?.aborted) throw new PhotoError('cancelled'); }, step = (name, fraction, more) => { gone(); if (name === info.name) fraction = max(fraction, info.fraction); /* never backwards */ Object.assign(info, { name, fraction }, more); try { onStep(name, { ...info }); } catch (e) { console.warn(e); } };
+  /** Waits for a part, but lets go at once when cancelled; a part that answers later is ignored. */
+  const until = p => new Promise((ok, no) => { const stop = () => no(new PhotoError('cancelled')); if (signal?.aborted) { Promise.resolve(p).catch(() => {}); return stop(); } signal?.addEventListener('abort', stop); Promise.resolve(p).then(ok, no).finally(() => signal?.removeEventListener('abort', stop)); });
+  /** The same for a part that cannot say how far it is: the bar creeps towards `to`, so nobody thinks it has stopped. */
+  const creep = (name, to, p, secs = 9) => { const t = setInterval(() => { if (!signal?.aborted) step(name, info.fraction + (to - info.fraction) * min(1, .25 / secs)); }, 250); return until(p).finally(() => clearInterval(t)); };
+  let entry = null, shown = false; try {
+    step('read', 0); let photo = await until(readPhoto(source)); step('read', 1, { photo }); step('find', 0); const [D, F, S, T, L] = await until(Promise.all([import('./detect.js'), import('./fit.js'), import('./segment.js'), import('./texture.js'), import('./look.js')]));
+    let faces = await until(D.findFaces(photo, { base, signal, onProgress: f => { if (!signal?.aborted) step('find', f * .9); } })); if (!faces?.length) throw new PhotoError('no-face'); const size = f => Math.sqrt(f.box[2] * f.box[3]); faces = faces.filter(f => size(f) > size(faces[0]) * .3); if (size(faces[0]) < SMALL) throw new PhotoError('too-small'); faces = faces.filter(f => size(f) >= SMALL); let k = 0; if (faces.length > 1 && choose) { step('find', .9); k = await until(choose(faces, photo)); if (k == null || !faces[k]) throw new PhotoError('cancelled'); }
+    const face = faces[k]; step('find', 1, { face }); step('shape', 0); const fit = await until(F.fitFace(photo, face, { base, signal, onProgress: f => { if (!signal?.aborted) step('shape', f); } })); const rig = L.rigOf(engine); step('shape', 1, { fit });
+    step('skin', 0); const masks = await until(S.segment(photo, face, { base, signal, onProgress: f => { if (!signal?.aborted) step('skin', f * .15); } })); if (L.coverage(L.patchOf(photo, fit, masks, rig, { res: 600 })) > .42) throw new PhotoError('covered');
+    const skin = await until(T.bakeSkin(photo, fit, masks, { base, size: MAX, signal, human: engine.human, onProgress: f => { if (!signal?.aborted) step('skin', .15 + f * .8); } })); step('skin', .95); const albedo = await until(jpeg(skin.albedo, skin.size, .92)), relief = await until(jpeg(skin.relief, skin.size, .95)); skin.albedo = skin.relief = null; step('skin', 1);
+    step('hair', 0); const look = await creep('hair', .5, L.readLook(photo, fit, masks, skin, rig, { signal, onProgress: f => { if (!signal?.aborted) step('hair', f * .5); } }), 25); opts.inspect?.({ fit, masks, skin: { tone: skin.tone, light: skin.light }, look }); const { notes = [], measured, ...params } = look; info.photo = null; photo = null; // the photo is not needed any more
+    gone(); entry = await engine.people.add({ params, notes: [...(skin.notes || []), ...notes], quality: skin.quality, base: fit.base, joints: fit.joints, eyes: fit.eyes.map(e => Array.from(e)), albedo, relief, thumb: null }); step('hair', .55);
+    await creep('hair', .65, show ? show(entry) : engine.people.load(entry.id)); const hair = engine.hair, grown = await creep('hair', .8, Promise.race([Promise.resolve(hair?.ready?.()).then(() => true), new Promise(r => setTimeout(r, 30000))])); /* this person's hair, or the little picture would show somebody else's */ await until(engine.settled?.(4000)); shown = true; step('hair', .8);
+    // from here on the person exists: stopping only skips the small picture, which people.load() then makes later
+    const th = grown && !hair?.busy && await creep('hair', 1, portrait(engine, signal), 20).catch(() => null); if (th) await engine.people.setThumb(entry.id, th); else later(engine, entry.id); if (!signal?.aborted) step('done', 1, { entry }); return entry;
+  } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (x.code === 'model') console.warn(x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
+}
+/** The light somebody from a photo is first shown in: the window of the usual room more in front and a little brighter, close to how most photos are lit. PLAIN is the room as the cast has it. */
+export const PLAIN = { envYaw: 0, exposure: 1 }, LIGHT = { envYaw: 25, exposure: 1.2 }, litBy = (P, L) => P.env === 'office' && P.envIntensity === 1 && !P.key.on && !P.rim.on && P.envYaw === L.envYaw && P.exposure === L.exposure;
+/** The little picture once this person's hair is there, which takes a slow computer a minute, and nothing else is going on. */
+async function later(engine, id) {
+  const P = engine.people; for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 2000)); if (P.current?.id !== id) return; /* shown again later, load() makes it */ if (engine.photo || P.making || P.blended || engine.hair?.busy || globalThis.document?.documentElement.classList.contains('demo')) continue; const b = await portrait(engine); if (b && P.current?.id === id) return P.setThumb(id, b); }
+}
+/** Small picture for the picker, framed like the cast's. The live view stands still for the moment it takes. */
+export async function portrait(engine, signal) {
+  if (engine.hair?.busy) await Promise.race([engine.hair.ready?.(), new Promise(r => setTimeout(r, 30000))]); if (engine.photo || engine.hair?.busy || signal?.aborted) return null; const P = engine.params, cam = Object.getOwnPropertyDescriptor(engine, 'camera'), C = { target: [0, 1.575, .02], yaw: -14, pitch: 2, dist: .82, fov: 23 }, alive = P.acting?.alive, focus = engine.focus; const fixed = new Proxy(C, { set: () => true }), plain = litBy(P, PLAIN), turn = engine.env.yaw; let im;
+  try { if (P.acting) P.acting.alive = false; if (plain) { P.exposure = LIGHT.exposure; engine.env.yaw = LIGHT.envYaw * Math.PI / 180; } engine.focus = null; Object.defineProperty(engine, 'camera', { configurable: true, get: () => fixed, set() {} }); engine.render = () => {}; const show = engine._finish; engine._finish = (tex, out, ...a) => out && show.call(engine, tex, out, ...a); im = await engine.renderPhoto({ width: 288, height: 360, samples: 24, budgetMs: 40, signal }); }
+  catch (e) { console.info('thumbnail: ' + e.message); } finally { delete engine.render; delete engine._finish; Object.defineProperty(engine, 'camera', cam); engine.focus = focus; if (plain) { P.exposure = PLAIN.exposure; engine.env.yaw = turn; } if (P.acting) P.acting.alive = alive; engine.reset = true; } if (!im) return null;
+  const c = canvas(im.width, im.height); c.getContext('2d').putImageData(new ImageData(im.data, im.width, im.height), 0, 0); const b = c.convertToBlob ? await c.convertToBlob({ type: 'image/jpeg', quality: .86 }) : await new Promise(r => c.toBlob(r, 'image/jpeg', .86)); c.width = c.height = 0; return b;
+}

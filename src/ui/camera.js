@@ -1,0 +1,95 @@
+// Orbit camera: drag, inertia, wheel, pinch, pan, double-click focus, views, and framing of the visible part of the canvas.
+// The rig thinks in "span" (metres that fit the visible area at the point looked at), so a view looks the same in any window and with any lens.
+import { clamp, lerp, ease, calm } from './dom.js';
+const D = Math.PI / 180, wrap = a => ((a + 540) % 360 + 360) % 360 - 180, copy = s => ({ f: s.f.slice(), yaw: s.yaw, pitch: s.pitch, span: s.span, fov: s.fov });
+export const PITCH = [-32, 62], SPAN = [.075, 2.3];
+export class CameraRig {
+  constructor(engine, el) {
+    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.moved = 0; this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
+    this.now = copy({ ...this.viewPose('face'), yaw: 0, pitch: 1.5, fov: 23 }); this.goal = copy(this.now); this._bind();
+  }
+  on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
+  eyeY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
+  /** Extra room above the head for hair that stands up, in metres. */
+  tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
+  viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135; return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
+  /** Moves to 'face', 'chest' or 'body'. Asking for the present view again turns the person to the front. */
+  setView(v, { instant = false, front = false } = {}) {
+    const again = this.view === v && !this.tween, p = this.viewPose(v), g = this.goal; const yaw = front || again || Math.abs(wrap(g.yaw)) > 75 ? 0 : g.yaw; const t = { ...p, yaw, pitch: v === 'body' ? clamp(g.pitch, -4, 8) : front || again ? 1.5 : clamp(g.pitch, -8, 14), fov: g.fov }; this.view = v; this.sharp = null; this.go(t, instant ? 0 : .95); this._emit();
+  }
+  /** Natural focus for a given width of view: the face when close, the middle of the body when far. */
+  home(span) { const [a, b, c] = ['face', 'chest', 'body'].map(v => this.viewPose(v)), L = Math.log, k = span < b.span ? clamp(L(span / a.span) / L(b.span / a.span)) : clamp(L(span / b.span) / L(c.span / b.span)), [p, q] = span < b.span ? [a, b] : [b, c]; return p.f.map((x, i) => lerp(x, q.f[i], k)); }
+  /** Animated move; secs 0 jumps. */
+  go(t, secs = .9) {
+    this.vel = [0, 0]; const to = copy({ ...this.goal, ...t }); this.goal = to; if (!secs || calm.matches) { this.now = copy(to); this.tween = null; this.e.reset = true; return; }
+    const from = copy(this.now); from.yaw = to.yaw + wrap(from.yaw - to.yaw); this.tween = { from, to, t: 0, secs };
+  }
+  setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
+  /** Limits: the focus stays on the person, and more so the wider the view. */
+  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, ...PITCH); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
+  _clear(f, d) {
+    const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {
+      const o = [0, 1, 2].map(i => (f[i] - c[i]) / r[i]), v = [0, 1, 2].map(i => d[i] / r[i]), A = v[0] ** 2 + v[1] ** 2 + v[2] ** 2, B = o[0] * v[0] + o[1] * v[1] + o[2] * v[2], C = o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - 1, q = B * B - A * C; if (q > 0) t = Math.max(t, (-B + Math.sqrt(q)) / A);
+    } return t + .055;
+  }
+  /** Fills engine.camera for the present pose so that the focus sits in the middle of rect (CSS px, inside a canvas of size). */
+  frame(rect = this.rect, size = this.size, s = this.now) {
+    const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), V = { ...rect, y: rect.y + up, h: rect.h - up - wide * this.pad }, q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
+    const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist;
+    const dx = V.x + V.w / 2 - size.w / 2, dy = V.y + V.h / 2 - size.h / 2, a = Math.atan(dx / fpx), b = Math.atan(-dy / fpx * Math.cos(a)), y2 = y + a / Math.max(.3, Math.cos(p)), p2 = p + b, d2 = [Math.sin(y2) * Math.cos(p2), Math.sin(p2), Math.cos(y2) * Math.cos(p2)];
+    const asp = size.w / size.h, t = size.h / (2 * fpx) / (asp < 1 ? Math.min(1.45, 1 / asp) : 1), C = this.e.camera; C.target = [0, 1, 2].map(i => eye[i] - d2[i] * dist); C.yaw = y2 / D; C.pitch = p2 / D; C.dist = dist; C.fov = 2 * Math.atan(t) / D;
+    const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0); this.view3 = { eye, d2, fpx, V, dx, dy, depth };
+    this.e.focus = this.sharp ? Math.max(.1, depth(this.sharp)) : this.near != null ? Math.max(.1, dist + this.near) : null;
+  }
+  /** The lens is sharp on the eyes while they can be seen; otherwise on whatever is in the middle of the view, so shoes, hands and the back of the head are clear too. */
+  _focus(dt) {
+    const E = this.e, H = E.human, w = this.view3; if (this.sharp || !E.eyeWorld || !H?.head || !w) { this.near = null; return; } const { eye, d2, fpx, V } = w, J = H.head, face = J[8] * d2[0] + J[9] * d2[1] + J[10] * d2[2], cy = Math.hypot(d2[0], d2[2]) || 1, X = [d2[2] / cy, 0, -d2[0] / cy], Y = [d2[1] * X[2], d2[2] * X[0] - d2[0] * X[2], -d2[1] * X[0]];
+    let to = null; if (face > -.12) for (const e of [0, 1]) { const q = E.eyeWorld(e), z = w.depth(q); if (z < .05) continue; const v = [0, 1, 2].map(i => q[i] - eye[i]), px = (v[0] * X[0] + v[1] * X[1] + v[2] * X[2]) / z * fpx - w.dx, py = -(v[0] * Y[0] + v[1] * Y[1] + v[2] * Y[2]) / z * fpx - w.dy; if (Math.abs(px) < V.w * .5 && Math.abs(py) < V.h * .5) to = Math.min(to ?? 1e9, z - .008); }
+    const eyes = to != null; if (!eyes) { const t = performance.now(), key = [...eye, ...d2].map(x => x.toFixed(3)).join(); if (key !== this._fk && t - (this._ft || 0) > 140) { this._fk = key; this._ft = t; const x = V.x + V.w / 2, y = V.y + V.h / 2, p = this.pick(x, y, 16) || this.pick(x, y, V.h * .22); if (p) this._mid = p; } if (!this._mid) return; to = w.depth(this._mid); }
+    const goal = to - this.dist; if (this.near == null) { if (eyes) return; this.near = (E.focusDist ?? to) - this.dist; } this.near = lerp(this.near, goal, calm.matches ? 1 : 1 - Math.exp(-dt * 8)); if (eyes && Math.abs(this.near - goal) < .003) this.near = null;
+  }
+  update(dt) {
+    const g = this.goal, n = this.now; if (this.view && !this.drag && !this.tween) { const p = this.viewPose(this.view); if (Math.abs(p.f[1] - g.f[1]) > 1e-4 || Math.abs(p.span - g.span) > 1e-4) { g.f = p.f; g.span = p.span; } }
+    if (this.tween) { const w = this.tween; w.t += dt / w.secs; const k = ease(w.t), a = w.from, b = w.to; n.f = a.f.map((x, i) => lerp(x, b.f[i], k)); n.yaw = lerp(a.yaw, b.yaw, k); n.pitch = lerp(a.pitch, b.pitch, k); n.span = Math.exp(lerp(Math.log(a.span), Math.log(b.span), k)); n.fov = lerp(a.fov, b.fov, k); if (w.t >= 1) { this.tween = null; this._emit(); } }
+    else {
+      if (!this.drag && (this.vel[0] || this.vel[1])) { g.yaw += this.vel[0] * dt; g.pitch += this.vel[1] * dt; const k = Math.exp(-dt * 4.2); this.vel[0] *= k; this.vel[1] *= k; if (Math.hypot(...this.vel) < .4) this.vel = [0, 0]; }
+      if (this.spin) g.yaw += this.spin * dt; this._limit(g); const k = calm.matches ? 1 : 1 - Math.exp(-dt * 16); n.f = n.f.map((x, i) => lerp(x, g.f[i], k)); n.yaw = lerp(n.yaw, g.yaw, k); n.pitch = lerp(n.pitch, g.pitch, k); n.span = lerp(n.span, g.span, k); n.fov = lerp(n.fov, g.fov, k);
+    }
+    this._focus(dt); this.frame();
+  }
+  axes() { const y = this.now.yaw * D, p = this.now.pitch * D; return [[Math.cos(y), 0, -Math.sin(y)], [-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)]]; }
+  _free() { if (this.view) { this.view = null; this._emit(); } if (this.tween) { this.tween = null; this.goal = copy(this.now); } }
+  orbit(dx, dy) { this.tween && (this.tween = null, this.goal = { ...copy(this.now), f: this.goal.f, span: this.goal.span }); this.goal.yaw += dx; this.goal.pitch = clamp(this.goal.pitch + dy, ...PITCH); }
+  pan(dx, dy) { this._free(); const [X, Y] = this.axes(), g = this.goal; for (let i = 0; i < 3; i++) g.f[i] += (-X[i] * dx + Y[i] * dy) / this.ppm; this._limit(g); }
+  /** Zoom by a factor (>1 = wider) keeping the point under x,y (relative to the canvas) in place. */
+  zoom(k, x, y) {
+    this._free(); const g = this.goal, s0 = g.span, s1 = clamp(s0 * k, ...SPAN), V = this.rect, t = performance.now(); if (x != null && t - (this._zt || 0) > 350) this._hit = !!this.pick(x, y, 30); this._zt = t; // over empty background, zoom towards the middle instead
+    if (k > 1) { const a = this.home(s1), w = clamp((1 - s0 / s1) * 1.1); g.f = g.f.map((v, i) => lerp(v, a[i], w)); } else if (x != null && this._hit) { const [X, Y] = this.axes(), m = (1 - s1 / s0) / (this.ppm * this.now.span / s0), ox = (x - V.x - V.w / 2) * m, oy = (V.y + V.h / 2 - y) * m; for (let i = 0; i < 3; i++) g.f[i] += X[i] * ox + Y[i] * oy; } g.span = s1; this._limit(g);
+  }
+  /** Nearest visible vertex under a canvas point, in world space, or null. Uses the rest shape carried by the head's movement. */
+  pick(x, y, radius = 14) {
+    const H = this.e.human, m = this.e.vp; if (!m || !H?.rest) return null; const W = this.size.w, h = this.size.h, J = H.head, r = H.rest, tol = radius ** 2; let best = 1e9, out = null;
+    for (let i = 0; i < H.nGeo; i++) { let a = r[i * 3], b = r[i * 3 + 1], c = r[i * 3 + 2]; if (i < H.nHead && b > H.joints[13]) { const t0 = J[0] * a + J[4] * b + J[8] * c + J[12], t1 = J[1] * a + J[5] * b + J[9] * c + J[13]; c = J[2] * a + J[6] * b + J[10] * c + J[14]; a = t0; b = t1; } const w = m[3] * a + m[7] * b + m[11] * c + m[15]; if (w < .05 || w > best) continue; const px = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / w * .5 + .5) * W - x, py = (.5 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / w * .5) * h - y; if (px * px + py * py < Math.max(tol, (this.ppm * .008) ** 2)) { best = w; out = [a, b, c]; } }
+    return out;
+  }
+  refocus(x, y) { const p = this.pick(x, y); if (!p) return false; this._free(); const E = this.eyeY(), face = Math.hypot(p[0], p[1] - E, p[2] - .08) < .16; this.sharp = face && p[2] > .03 ? null : p; this.go({ f: p, span: Math.min(this.goal.span, Math.max(.16, this.goal.span * .62)) }, .7); return true; }
+
+  _bind() {
+    const el = this.el, P = new Map(); let mode = null, last = null, pinch = null, tap = 0, tapAt = [0, 0]; const pos = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const mid = () => { const [a, b] = [...P.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; };
+    el.addEventListener('pointerdown', e => { if (!this.enabled) return; el.setPointerCapture(e.pointerId); el.focus({ preventScroll: true }); P.set(e.pointerId, pos(e)); this.vel = [0, 0]; this.moved = 0; mode = P.size > 1 ? 'pinch' : e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : e.altKey ? 'light' : 'orbit'; if (mode === 'pinch') pinch = mid(); last = { t: performance.now(), p: pos(e) }; this.drag = mode; el.classList.add('drag'); if (e.button === 1) e.preventDefault(); });
+    el.addEventListener('pointermove', e => {
+      if (!P.has(e.pointerId) || !this.enabled) return; const q = pos(e), o = P.get(e.pointerId), dx = q[0] - o[0], dy = q[1] - o[1]; P.set(e.pointerId, q); this.moved += Math.abs(dx) + Math.abs(dy);
+      if (mode === 'pinch' && P.size > 1) { const m = mid(); this.pan(m.x - pinch.x, m.y - pinch.y); if (m.d > 8 && pinch.d > 8) this.zoom(pinch.d / m.d, m.x, m.y); pinch = m; return; } if (mode === 'pan') return this.pan(dx, dy); if (mode === 'light') return this.onlight?.(dx * .5);
+      if (mode === 'orbit') { const s = .32 * (500 / Math.max(320, Math.min(this.rect.w, this.rect.h, 900))); this.orbit(-dx * s, dy * s * .8); const t = performance.now(), d = Math.max(4, t - last.t) / 1000; last.t = t; this.vel = [lerp(this.vel[0], -dx * s / d, .4), lerp(this.vel[1], dy * s * .8 / d, .4)]; }
+    });
+    const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) { mode = P.size > 1 ? 'pinch' : 'orbit'; this.vel = [0, 0]; return; } if (performance.now() - (last?.t ?? 0) > 80 || calm.matches || mode !== 'orbit') this.vel = [0, 0]; else this.vel = this.vel.map(v => clamp(v, -260, 260)); mode = this.drag = null; el.classList.remove('drag'); this.settled?.();
+      if (e.type === 'pointerup' && e.pointerType !== 'mouse' && this.moved < 12) { const n = performance.now(), q = pos(e); if (n - tap < 340 && Math.hypot(q[0] - tapAt[0], q[1] - tapAt[1]) < 30) { this.refocus(...q); tap = 0; } else { tap = n; tapAt = q; } } };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('dblclick', e => { if (this.enabled && e.pointerType !== 'touch') this.refocus(...pos(e)); }); el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('wheel', e => { e.preventDefault(); if (!this.enabled) return; const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1); this.zoom(Math.exp(clamp(d, -160, 160) * (e.ctrlKey ? .009 : .0014)), ...pos(e)); this.settled?.(); }, { passive: false });
+    el.addEventListener('keydown', e => { if (!this.enabled || e.ctrlKey || e.metaKey) return; const s = e.shiftKey ? 3 : 1, k = e.key, o = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[k]; if (o) this.orbit(o[0] * s, o[1] * s); else if (k === '+' || k === '=') this.zoom(.86); else if (k === '-' || k === '_') this.zoom(1 / .86); else return; e.preventDefault(); this.settled?.(); });
+  }
+  save() { const g = this.goal, r = x => Math.round(x * 1e4) / 1e4; return { view: this.view, yaw: r(wrap(g.yaw)), pitch: r(g.pitch), span: r(g.span), fov: r(g.fov), f: g.f.map(r) }; }
+  restore(s) { if (!s) return; const n = (x, d) => Number.isFinite(x) ? x : d, g = this.goal; const t = { yaw: n(s.yaw, g.yaw), pitch: n(s.pitch, g.pitch), span: n(s.span, g.span), fov: clamp(n(s.fov, g.fov), 8, 60), f: Array.isArray(s.f) && s.f.length === 3 && s.f.every(Number.isFinite) ? s.f.slice() : g.f }; this.view = ['face', 'chest', 'body'].includes(s.view) ? s.view : null; if (this.view) Object.assign(t, this.viewPose(this.view)); this.goal = copy(t); this._limit(this.goal); this.now = copy(this.goal); this._emit(); }
+}
