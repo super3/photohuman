@@ -12,7 +12,7 @@ from collections import defaultdict
 from scipy.spatial import cKDTree, Delaunay
 import numba as nb
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); A=os.path.join(ROOT,'assets'); OUT=os.path.join(A,'garments')
-rng=np.random.default_rng(7); B_STANCE=json.load(open(f'{A}/human.json')).get('stance',1)
+rng=np.random.default_rng(7); B_META=json.load(open(f'{A}/human.json')); B_STANCE=B_META.get('stance',1); B_MIX=[q['name'] for q in B_META.get('bodyMix',[]) if [*q['of']]==['figure']]      # B_MIX: shapes the ordinary man has beyond the slider
 def cr2(a,b): return a[...,0]*b[...,1]-a[...,1]*b[...,0]
 def norm(v): return v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -30,13 +30,14 @@ class Body:
         s.F=np.concatenate([rG[g('idx_skinHead')].reshape(-1,3),rG[g('idx_skinBody')].reshape(-1,3)]); s.F=s.F[s.region[s.F][:,:,7].min(1)>0] # outer skin only
         s.W=np.zeros((len(s.P),16)); si,sw=g('skinIdx'),g('skinWgt')/255.
         for k in range(4): np.add.at(s.W,(np.arange(len(s.P)),si[:,k]),sw[:,k])
-        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint')
+        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint'); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta'))] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
         F=s.F; s.sb=np.concatenate([np.c_[s.used,s.used,s.used],F,np.c_[F[:,0],F[:,1],F[:,1]],np.c_[F[:,1],F[:,2],F[:,2]],np.c_[F[:,2],F[:,0],F[:,0]]])  # collision samples: corners, centres, edge middles
         s.sb=np.unique(np.sort(s.sb,1),axis=0); s.sb=s.sb[thin(s.P[s.sb].mean(1),.0045)]; s.N=s.normals(s.P)
     def at(s,**k):
         """The same body with sliders moved, e.g. at(figure=-1)."""
         b=copy.copy(s); b.P,b.J=s.P.copy(),s.J.copy()
         for n,w in k.items(): i=s.meta['bodySliders'].index(n); b.P+=w*s.bodyDelta[i]; b.J+=w*s.bodyJoint[i]
+        for of,d in s.mix: b.P[s.mixIdx,2]+=d*np.prod([max(0,q*k.get(n,0)) for n,q in of.items()])       # what several sliders together ask for: a man's chest
         b.N=b.normals(b.P); return b
     def normals(s,P):
         n=np.zeros_like(P); f=np.cross(P[s.F[:,1]]-P[s.F[:,0]],P[s.F[:,2]]-P[s.F[:,0]])
@@ -702,7 +703,7 @@ def save(g,meta,id):
         while len(blob)%4: blob.append(0)
         e['dtype']=str(a.dtype); e['off']=len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); man[k]=e
     c=np.array([0,.9,0]); put('pos',g['P']-c,1); 'PF' in g and put('posF',g['PF']-c,1); put('ring',g['ring'].astype(np.uint16)); put('skinIdx',g['skinIdx']); put('skinWgt',g['skinWgt']); put('bindIdx',g['bindIdx']); put('bindWgt',np.round(g['bindWgt']*65535).astype(np.uint16)); put('gap',g['gap'],1); put('rGeo',g['rg'].astype(np.uint16)); put('rUV',(g['uv']/g['size']).astype(np.float32)); put('rTan',g['tanIdx'].astype(np.uint16)); put('rAng',np.c_[g['tanAng'],g['hand']*3.],1); put('rSeam',np.clip(np.c_[g['dist'],g['along']],-3,3),1); put('rInfo',np.c_[g['part'],g['style']].astype(np.uint8)); put('idx',g['I'].astype(np.uint16)); 
-    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
+    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,mixed=B_MIX,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
 
 def complete(g,B,openings,neck=.6):
     g['ring']=rings(len(g['P']),g['F']); g['N']=ring_normals(g['P'],g['ring']); tangents(g); bind(B,g,neck); g['hidden']=hidden(B,g,openings); return g

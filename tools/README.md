@@ -25,6 +25,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | Tool | Makes |
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
+| `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
 | `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles |
 | `bake_env.py`, `bake_floor.py` | `assets/env/*`: rooms, their lights and floors |
@@ -46,5 +47,7 @@ python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/peop
 ```
 
 Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Four faces were touched up afterwards: `people/retouch.py <in> <out>` (Kenji, Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; `retouch.py` always does all four, so copy back only the face you baked again. `people/thumbs.mjs` makes the little portraits and comes last.
+
+After a change of a man's chest (`chestMan` in `bodymix.py`): `python3 tools/bodymix.py`, then `python3 tools/bake_garments.py sweatshirt hoodie turtleneck shirt tee --sim --only man --cache DIR`, with the folder of the last full bake: the women's drapes are taken from there (without `--only man` it makes them again). The other tables need no new drape.
 
 After a change of the body itself, run in this order: `bake_geometry.py`, `people/shape.py`, `people/cast.py`, `bake_skin.py masks zones body`, `bake_garments.py --sim`. `people/shape.py` starts from `people/source/` again and so brings back the frown of Samuel and Tomas. Right after it run `python3 tools/people/relax.py assets/people /tmp/relaxed` and copy only `mesh.bin` and `scale.json` of these two back to `assets/people/`; their pictures are already done.

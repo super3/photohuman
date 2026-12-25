@@ -405,9 +405,9 @@
 "shape": [
 17821
 ],
+"scale": 1.5259021896696422e-05,
 "dtype": "uint16",
-"off": 9596788,
-"scale": 1.5259021896696422e-05
+"off": 9596788
 },
 "curlIdx": {
 "shape": [
@@ -421,9 +421,54 @@
 4544,
 3
 ],
+"scale": 0.00015409151633834675,
 "dtype": "int8",
-"off": 9641520,
-"scale": 0.00015409151633834675
+"off": 9641520
+},
+"mixIdx": {
+"shape": [
+1462
+],
+"dtype": "uint16",
+"off": 9655152
+},
+"mixDelta": {
+"shape": [
+4,
+1462
+],
+"scale": 4.436531257792251e-07,
+"dtype": "int16",
+"off": 9658076
+}
+},
+"bodyMix": [
+{
+"name": "chestMan",
+"of": {
+"figure": 1
+}
+},
+{
+"name": "chestHeavy",
+"of": {
+"figure": 1,
+"weight": 1
+}
+},
+{
+"name": "chestStrong",
+"of": {
+"figure": 1,
+"muscle": 1
+}
+},
+{
+"name": "chestRound",
+"of": {
+"figure": 1,
+"waist": 1
 }
 }
+]
 }
