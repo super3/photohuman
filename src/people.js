@@ -1,7 +1,7 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
 // Loads a person's shape, skin textures and settings, hands them to every module, and blends two people. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
-import { F, download, imageTexture, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
+import { F, download, imageTexture, picture, plainPixels, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
@@ -126,7 +126,7 @@ export async function create(engine) {
   engine.addModule(self); return self;
 }
 async function blobTexture(gl, blob, srgb) {
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
+  const bmp = await picture(gl, blob), [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  plainPixels(gl); gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
   const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt: srgb ? 'SRGB8' : 'RGBA8' }; bmp.close(); sampling(gl, o, { filter: 'mip', aniso: 8 }); return o;
 }

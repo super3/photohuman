@@ -1,6 +1,6 @@
 // The wardrobe: loads simulated garments (assets/garments, made by tools/bake_garments.py), fits them to the current body and colours them.
 import { unpack, fetchBytes } from './core/human.js';
-import { imageTexture, sampling, freeTex, download } from './core/gl.js';
+import { imageTexture, picture, plainPixels, sampling, freeTex, download } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 import { Cloth } from './cloth/cloth.js';
 
@@ -245,8 +245,8 @@ function loadTiles(engine) {
   const { gl } = engine, S = 512, n = Object.keys(TILES).length, tex = gl.createTexture(), o = { tex, target: gl.TEXTURE_2D_ARRAY, w: S, h: S }, jobs = new Map(), got = {}; let stale = true;
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, S, S, n);
   const fetchTile = async k => {
-    const img = await createImageBitmap(await download(`${engine.base}tex/cloth_${k}.png`, r => r.blob()), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, TILES[k][0], S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); img.close(); got[k] = 1; stale = true;
+    const img = await picture(gl, await download(`${engine.base}tex/cloth_${k}.png`, r => r.blob()));
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); plainPixels(gl); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, TILES[k][0], S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); img.close(); got[k] = 1; stale = true;
   };
   const one = k => { if (!jobs.has(k)) { got[k] = 0; jobs.set(k, fetchTile(k)); jobs.get(k).catch(() => { got[k] = -1; setTimeout(() => jobs.delete(k), 5000); }); } return jobs.get(k); }, mips = () => { if (stale) sampling(gl, o, { filter: 'mip', wrap: 'repeat', aniso: 8 }); stale = false; };
   o.load = names => Promise.all(names.map(one)).then(mips); o.need = k => { if (!jobs.has(k)) o.load([k]).catch(() => { }); if (got[k] > 0) mips(); return got[k]; }; return o;

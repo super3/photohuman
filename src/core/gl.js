@@ -25,12 +25,27 @@ export function sampling(gl, o, { filter = 'linear', wrap = 'clamp', aniso = 0 }
 export async function download(url, read = r => r.arrayBuffer()) {
   for (let k = 1; ; k++) try { const r = await fetch(url); if (!r.ok) throw Object.assign(new Error(`${r.status} ${url}`), { missing: r.status === 404 }); return await read(r); } catch (e) { if (k > 2 || e.missing) throw e; await new Promise(r => setTimeout(r, 600 * k)); }
 }
+// One pixel, colour 200 100 50, alpha 0
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mM4kWLEAAAEtQFff9OSwAAAAABJRU5ErkJggg=='; let keeps = null;
+/** Does createImageBitmap leave the colours alone where alpha is low? Safari multiplies them by alpha whatever it is asked, which wipes out masks that use all four channels as numbers. */
+const exact = gl => keeps ||= (async () => {
+  try {
+    const m = await createImageBitmap(new Blob([Uint8Array.from(atob(PIXEL), c => c.charCodeAt(0))], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = gl.createTexture(), f = gl.createFramebuffer(), o = new Uint8Array(4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); plainPixels(gl); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(t); m.close(); return Math.abs(o[0] - 200) < 3 && Math.abs(o[1] - 100) < 3;
+  } catch { return false; }
+})();
+/** The file's own numbers go into the texture: not flipped, not multiplied by alpha, no colour profile. */
+export const plainPixels = gl => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); };
+/** A picture file, ready for texImage2D and with its colours untouched. Call close() afterwards. */
+export async function picture(gl, blob) {
+  if (blob.type === 'image/jpeg' || await exact(gl)) return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const im = new Image(), u = URL.createObjectURL(blob); im.src = u; try { await im.decode(); } catch (e) { URL.revokeObjectURL(u); throw e; } im.close = () => URL.revokeObjectURL(u); return im; // decoded a second time while it is uploaded, this time without the multiplication
+}
 /** Loads an image file as a mipmapped texture. srgb: decode to linear when sampled. Images are kept top row first (v = 0 at the top of the file). */
 export async function imageTexture(gl, url, { srgb = false, wrap = 'clamp', aniso = 8, filter = 'mip' } = {}) {
-  const bmp = await createImageBitmap(await download(url, r => r.blob()), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await picture(gl, await download(url, r => r.blob()));
   const [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
+  plainPixels(gl); gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
   const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt: srgb ? 'SRGB8' : 'RGBA8' }; bmp.close(); sampling(gl, o, { filter, wrap, aniso }); return o;
 }
 export function solid(gl, rgba) { return texture(gl, 1, 1, 'RGBA8', new Uint8Array(rgba)); }
