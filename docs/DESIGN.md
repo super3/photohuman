@@ -60,12 +60,18 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | core, env, post, assemble | `src/core/*`, `src/shaders/*`, `src/assemble.js`, `dev.html`, `tools/shot.mjs` |
 | people | `tools/people/*`, `assets/people/*`, `src/people.js` |
 | skin | `src/materials/skin.js`, `tools/bake_skin.py`, `assets/tex/skin_*` |
-| eyes, mouth | `src/materials/eyes.js`, `src/materials/mouth.js`, `tools/bake_eyes.py`, `assets/tex/{eye,mouth}_*` |
+| eyes, mouth | `src/materials/eyes.js`, `src/materials/mouth.js`, `tools/bake_eyes.py`, `tools/bake_teeth.py`, `assets/tex/{eye,mouth}_*` |
 | hair | `src/hair/*` |
 | clothes | `src/materials/cloth.js`, `src/clothes.js`, `tools/bake_garments.py`, `assets/garments/*` |
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
 | acting | `src/acting/*`, `vendor/*`, `assets/voice/*` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
+
+### Teeth and gums
+GNM's own teeth are coarse, taper towards each other and move apart from person to person, which left dark gaps in wide smiles. They are not drawn (except as clay when nothing else is loaded); they only say where a person's teeth are, now and in every expression.
+- **Shape** (`tools/bake_teeth.py`, from code only): two rows of 14 teeth with gums, palate and floor of the mouth, laid out along a line and then along the arch of GNM's average teeth. Neighbours share their contact points, so there are no gaps by construction; the gum fills the space above. Widths, lengths and shapes are in the tables `UPPER` and `LOWER`. Result: `assets/tex/mouth_teeth.bin` (layout in `pack()`).
+- **Place** (`rows()` in `src/materials/mouth.js`): each row is bent as a whole by a quadratic function of the position, fitted every time the face changes to 128 points of GNM's teeth with a matrix from the file. A smooth bend moves and scales the teeth together with their contacts, so sliders, photo people and expressions cannot open gaps.
+- **Bite** (`settle()`): lower front teeth that would stand inside the upper ones are set behind and below them. What is left of the overlap is `human.bite`; `Face.finish()` opens the jaw that far when it is pushed forward or sideways.
 
 ### Glasses
 `params.glasses = {style, color, size, height, tint, tintColor}`: style 'none' or a key of `FRAMES`, color a key of `COLORS`, size about 1, height in mm (below 0 = further down the nose), tint 0..1, tintColor a key of `TINTS` (all in `src/frames.js`). No assets: everything is computed.

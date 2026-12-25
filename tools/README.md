@@ -25,7 +25,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | Tool | Makes |
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
-| `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
+| `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles |
 | `bake_env.py`, `bake_floor.py` | `assets/env/*`: rooms, their lights and floors |
 | `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
