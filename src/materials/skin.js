@@ -11,11 +11,13 @@ const lin = c => Array.isArray(c) ? c : [1, 3, 5].map(i => { const v = (parseInt
 const RIM_V = .0427;                        // bottom edge of the head UV square = the seam round the neck and shoulders
 const DEF = { tone: 0, warmth: 0, redness: 0, freckles: 0, shine: 1, pores: 1, relief: 1, wrinkles: 1, softness: 1, fuzz: 1, lipColor: '#ad4b4e', lipTint: 0, lipGloss: 0, blush: 0, stubble: 0, scalp: 0, stubbleColor: '#3f3530' };
 
-/* Relief picture (grey .5 = flat, 0..1 = -.5..+.5 mm, see src/photo/texture.js) -> slope (dh/du, dh/dv in metres per uv unit), height in mm, squared slope. Mips of the last channel tell how much roughness was averaged away. */
-const FS_DETAIL = `in vec2 vUV;out vec4 o;uniform sampler2D tIn;uniform float uGain;
-float h(float x,float y){return textureLod(tIn,vUV+vec2(x,y)/vec2(textureSize(tIn,0)),0.).r-.5;}
-void main(){vec2 n=vec2(textureSize(tIn,0));float a=h(-.5,-.5),b=h(.5,-.5),c=h(-.5,.5),d=h(.5,.5),L=h(-1.5,0.),R=h(1.5,0.),U=h(0.,-1.5),D=h(0.,1.5); /* half-texel taps smooth away the steps of the picture */
- vec2 s=vec2((R-L)/3.*.6+(b+d-a-c)*.5*.4,(U-D)/3.*.6+(a+b-c-d)*.5*.4)*n*1e-3*uGain;o=vec4(s,(a+b+c+d)*.25*uGain,dot(s,s));}`; /* v grows upwards, rows grow downwards */
+/* Relief picture (brightness .5 = flat, 0..1 = -.5..+.5 mm; blue minus red = folds, 110/255 for 1.2 mm; see src/photo/texture.js) -> slope (dh/du, dh/dv in metres per uv unit), depth in mm, squared slope. Mips of the last channel tell how much roughness was averaged away. */
+const FS_DETAIL = `in vec2 vUV;out vec4 o;uniform sampler2D tIn;uniform float uGain,uFold;
+vec2 h(float x,float y){vec3 c=textureLod(tIn,vUV+vec2(x,y)/vec2(textureSize(tIn,0)),0.).rgb;return vec2(dot(c,vec3(.299,.587,.114))-.5,(c.b-c.r)*2.782);}
+void main(){vec2 n=vec2(textureSize(tIn,0)),a=h(-.5,-.5),b=h(.5,-.5),c=h(-.5,.5),d=h(.5,.5),L=h(-1.5,0.),R=h(1.5,0.),U=h(0.,-1.5),D=h(0.,1.5); /* half-texel taps smooth away the steps of the picture */
+ vec2 g=vec2(uGain,0.);vec2 s=vec2(dot((R-L)/3.*.6+(b+d-a-c)*.5*.4,g),dot((U-D)/3.*.6+(a+b-c-d)*.5*.4,g)); /* v grows upwards, rows grow downwards */
+ float f=0.,w=0.,e=0.;for(int i=0;i<8;i++){float t=float(i)*.7854;vec2 q=vec2(cos(t),sin(t));float r=h(q.x*2.5,q.y*2.5).y;s+=vec2(q.x,-q.y)*r*uFold*.1;f+=r*.125;w+=h(q.x*11.,q.y*11.).y*.125;} /* folds are wide: their slope comes from a ring of eight */
+ o=vec4(s*n*1e-3,((a+b+c+d)*.25).x*uGain+(f-w)*.2,dot(s,s)*1e-6*n.x*n.x);}`;
 /* Average colours at a few places of the albedo: 0-3 lips, 4-7 skin around them and cheeks, 8-15 along the neck rim. */
 const FS_PROBE = `out vec4 o;uniform sampler2D tIn;void main(){int i=int(gl_FragCoord.x);
  vec2 p=i<4?vec2(i%2==0?.485:.515,i<2?.4815:.4635):i<8?vec2(i%2==0?.415:.585,i<6?.535:.72):vec2(.08+float(i-8)*.12,.052);
@@ -154,7 +156,7 @@ export async function create(engine) {
   const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null;
   const look = { mean: [.5, .3, .22], lip: [.4, .18, .16], plain: 0, melanin: .2 };
   /** Turns a relief picture into slopes with a mip chain. */
-  const detail = rel => { const n = Math.min(rel.w > 1 ? rel.w : 4, 2048); if (!det || det.w !== n) { freeTarget(gl, det); det = target(gl, n, n, ['RGBA16F']); } fullscreen(gl, pDetail, det, { tIn: rel, uGain: self.lineGain }); const t = det.tex[0]; sampling(gl, t, { filter: 'mip', aniso: 4 }); T.tDet = t; };
+  const detail = rel => { const n = Math.min(rel.w > 1 ? rel.w : 4, 2048); if (!det || det.w !== n) { freeTarget(gl, det); det = target(gl, n, n, ['RGBA16F']); } fullscreen(gl, pDetail, det, { tIn: rel, uGain: self.lineGain, uFold: self.foldGain }); const t = det.tex[0]; sampling(gl, t, { filter: 'mip', aniso: 4 }); T.tDet = t; };
   const probeSkin = alb => {
     fullscreen(gl, pProbe, probe, { tIn: alb }); const d = new Float32Array(64); gl.bindFramebuffer(gl.FRAMEBUFFER, probe.fb); gl.readPixels(0, 0, 16, 1, gl.RGBA, gl.FLOAT, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const avg = (a, b) => [0, 1, 2].map(k => { let s = 0; for (let i = a; i < b; i++) s += d[i * 4 + k]; s /= b - a; return s > .001 ? Math.min(s, 1) : .001; }), lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; const face = avg(4, 8), lip = avg(0, 4), rim = avg(8, 16);
@@ -180,7 +182,7 @@ export async function create(engine) {
   const material = engine.addMaterial(new MeshMaterial(engine, { name: 'skin', vertex: VS, fragment: FS, uniforms, draw: (e, p, pass) => { parts(e, p); if (pass === 'SHADE' && e.params.layers.wire > .003) drawWire(e); } }));
   const range = (key, label, min, max, group, hint, step = .01) => ({ tab: 'Skin', group, key: 'skin.' + key, label, type: 'range', min, max, step, hint });
   const self = {
-    material, look, textures: T, lineGain: 1.4,
+    material, look, textures: T, lineGain: 1.4, foldGain: 1.4,
     setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel); probeSkin(T.tAlb); },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } },
     controls: [
