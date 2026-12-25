@@ -8,6 +8,7 @@ import { jobOf, match, settle } from './hairmatch.js';
 import { uniformsOf, DEFAULTS, beardGreys } from '../hair/hair.js';
 import { SCALP } from '../hair/styles.js';
 import { readGlasses } from '../readglasses.js';
+import { lobesIn, readEarrings } from '../readearrings.js';
 import { startWorker } from './worker.js';
 const { abs, min, max, exp, log, sqrt, floor, round, hypot, atan2, PI, sin, cos } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, clamp = (x, a, b) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const LIN = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
@@ -30,6 +31,8 @@ export function poseOf(fit, rig) {
   const T = rig.tpl, n = rig.nHead, idx = []; for (let i = 0; i < n; i += 3) if (rig.region[i * 8 + 7] && !rig.region[i * 8 + 1] && !rig.region[i * 8 + 3] && (T[i * 3 + 1] > 1.625 || T[i * 3 + 1] > 1.56 && T[i * 3 + 2] < .06)) idx.push(i);
   let P = fit.posed, A = similarity(fit.base, P, idx); if (rig.h2g) { const o = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) o[rig.h2g[i] * 3 + k] = fit.posed[i * 3 + k]; const B = similarity(fit.base, o, idx); if (B.err < A.err) { A = B; P = o; } } return { ...A, P };
 }
+/** Close-ups of the ear lobes that can be seen, for segment(). */
+export const lobeViews = (fit, rig) => lobesIn(fit, rig, poseOf(fit, rig)).map(e => e.views).filter(v => v.length);
 /** Head pose and a fixed point in the middle of the skull (rest shape), the origin of all maps here. */
 export function frameOf(fit, rig) { const pose = poseOf(fit, rig), B = fit.base; let m = [0, 0, 0], k = 0; for (let i = 0; i < rig.nHead; i += 5) if (rig.tpl[i * 3 + 1] > 1.6 && rig.tpl[i * 3 + 2] < .06) { for (let e = 0; e < 3; e++) m[e] += B[i * 3 + e]; k++; } return { pose, mid: [m[0] / k, m[1] / k - .045, .03] }; }
 const maskAt = (m, W, H, [bx, by], x, y) => { const u = floor(x) - bx, v = floor(y) - by; return u < 0 || v < 0 || u >= W || v >= H ? 0 : m[v * W + u]; };
@@ -217,6 +220,7 @@ export function guessLook(photo, fit, masks, skin, rig, p = patchOf(photo, fit, 
   // eyes
   if (rig.eyeTris) { const e = irisOf(p, photo, fit, rig, k); X.iris = e; const c = irisName(e, k); X.eye = c; if (c) out.eyes.color = c.own || c.name; else { out.eyes.color = 'brown'; notes.push('The eyes are too narrow or too dark here to read their colour, so it is a guess.'); } }
   { let a = 0, b = 0; for (let i = 0; i < p.n; i++) if (p.id[i] >= 0 && p.id[i] < p.nT && p.T[i * 3 + 1] > 1.575 && p.T[i * 3 + 1] < 1.628 && p.T[i * 3 + 2] > .07) { b++; if (p.M.other[i] > .5) a++; } X.glasses = b ? a / b : 0; const g = readGlasses(p, fit, rig, { light: k, worn: X.glasses }); if (g) { out.glasses = g; notes.push('The glasses are the closest of ours. Pick others under Clothes.'); } else if (X.glasses > .006) notes.push('Glasses are left out.'); }
+  if (masks.near?.length) { const e = readEarrings(photo, fit, rig, p.pose, masks, { light: k }); if (e) { out.earrings = e; notes.push('The earrings are the closest of ours. Pick others under Clothes.'); } }
   if (X.tied) out.hair.style = SCALP.ponytail ? 'ponytail' : 'slick'; else if (K_BRAID(X) && SCALP.braids) out.hair.style = 'braids';
   if (H.hat) notes.push('A hat or scarf covers the hair, so the hair is a guess.');
   // shirt colour
