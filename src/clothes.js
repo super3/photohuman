@@ -109,15 +109,16 @@ export async function create(engine) {
     for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i] + D[i];
   }
   /** Cloth hangs: below a fuller bust or belly it falls instead of following the skin back in, and on a slimmer body it does not stand out below. Works on the distance from the middle of the body, by angle and height. */
-  function hang({ rest, template: P, nHead, nBody, a: A }, g, b0, D, E) {
+  function hang(h, g, b0, D, E) {
+    const { rest, template: P, nHead, nBody, a: A } = h, man = g.turn ? Math.min(1, Math.max(0, h.sliders.body.figure || 0)) : 0, SN = man && bodyNormals(h);
     const n = g.n, NA = 48, dy = .02, B = g.bindIdx, W = g.bindWgt, k = (g.def.cling ? .5 : .22) * dy;
     const H = g.hang ||= (() => {
       let lo = 9, cz = 0, L = [], far = []; for (let i = 0; i < n; i++) { let a = 0; for (let k = 0; k < 4; k++) if (g.skinIdx[i * 4 + k] > 8) a += g.skinWgt[i * 4 + k]; if (a < 110 && g.base[i * 3 + 1] < 1.33) { L.push(i); far.push(1 - smooth(0, 100, a)); lo = Math.min(lo, g.base[i * 3 + 1]); cz += g.base[i * 3 + 2]; } }
       cz /= L.length; const NY = Math.ceil((1.33 - lo) / dy) + 1, c = new Uint16Array(L.length * 4), w = new Float32Array(L.length * 4), G = () => new Float32Array(NA * NY);
       L.forEach((i, m) => { const a = (Math.atan2(g.base[i * 3], g.base[i * 3 + 2] - cz) / (2 * Math.PI) + 1) % 1 * NA, y = (g.base[i * 3 + 1] - lo) / dy, a0 = Math.floor(a), y0 = Math.min(NY - 2, Math.floor(y)), u = a - a0, v = y - y0; for (let q = 0; q < 4; q++) { c[m * 4 + q] = (y0 + (q >> 1)) * NA + (a0 + (q & 1)) % NA; w[m * 4 + q] = (q & 1 ? u : 1 - u) * (q >> 1 ? v : 1 - v); } });
       const skin = []; for (let i = nHead; i < nBody; i++) { const y = P[i * 3 + 1]; let a = 0; for (let k = 0; k < 4; k++) if (A.skinIdx[i * 4 + k] > 8 && A.skinIdx[i * 4 + k] < 17) a += A.skinWgt[i * 4 + k]; if (a < 25 && y > lo - .02 && y < 1.36) skin.push(i); }
-      return { L, far, cz, NY, c, w, skin, R0: G(), R: G(), F: G(), T: G(), S: G(), Y: G(), V: G(), r: new Float32Array(L.length) };
-    })(), { L, far, NY, c, w, skin, R0, R: R1, F, T, S, Y, V, r } = H;
+      return { L, far, lo, cz, NY, c, w, skin, R0: G(), R: G(), F: G(), T: G(), S: G(), Y: G(), V: G(), r: new Float32Array(L.length) };
+    })(), { L, far, lo, NY, c, w, skin, R0, R: R1, F, T, S, Y, V, r } = H;
     let mz = 0; for (const i of L) mz += D[i * 3 + 2]; mz = H.cz + mz / L.length;
     const grid = (G, f) => {   // mean over what falls in a cell; empty cells take the mean of their neighbours
       G.fill(0); S.fill(0); L.forEach((i, m) => { const v = f(i, m); for (let q = 0; q < 4; q++) { G[c[m * 4 + q]] += w[m * 4 + q] * v; S[c[m * 4 + q]] += w[m * 4 + q]; } }); for (let j = 0; j < G.length; j++) if (S[j] > 1e-3) G[j] /= S[j]; else S[j] = 0;
@@ -126,20 +127,26 @@ export async function create(engine) {
     grid(R0, i => Math.hypot(b0[i * 3], b0[i * 3 + 2] - H.cz)); grid(R1, (i, m) => r[m] = Math.hypot(b0[i * 3] + D[i * 3], b0[i * 3 + 2] + D[i * 3 + 2] - mz));
     const soft = T => { for (let y = 0; y < NY; y++) for (let a = 0; a < NA; a++) { const o = Math.max(0, y - 1) * NA, q = Math.min(NY - 1, y + 1) * NA, l = (a + NA - 1) % NA, e = (a + 1) % NA, m = y * NA; S[m + a] = (4 * T[m + a] + 2 * (T[m + l] + T[m + e] + T[o + a] + T[q + a]) + T[o + l] + T[o + e] + T[q + l] + T[q + e]) / 16; } T.set(S); }; for (let i = 0; i < 4; i++) { soft(R0); soft(R1); }   // folds are none of its business
     grid(F, i => { let x = 0, z = 0; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, u = W[i * 4 + k]; x += u * rest[v]; z += u * rest[v + 2]; } return Math.hypot(x, z - mz) + Math.min(.012, g.gap[i]); });
-    grid(Y, i => b0[i * 3 + 1] + D[i * 3 + 1]); const low = worn.find(e => e.def.kind === 'bottom'), under = (i, off) => {
+    grid(Y, i => b0[i * 3 + 1] + D[i * 3 + 1]); const low = worn.find(e => e.def.kind === 'bottom'), under = (i, off, up = 0, side = 0) => {
       const x = rest[i * 3], y = rest[i * 3 + 1], z = rest[i * 3 + 2] - mz, a = (Math.atan2(x, z) / (2 * Math.PI) + 1) % 1 * NA, l = Math.hypot(x, z) + off, a0 = Math.floor(a);
-      for (const q of [a0, (a0 + 1) % NA]) { let j = 0; while (j < NY - 2 && Y[(j + 1) * NA + q] < y) j++; if (y < Y[q] - .02 || y > Y[(NY - 1) * NA + q]) continue; for (const o of [j * NA + q, (j + 1) * NA + q]) F[o] = Math.max(F[o], l); }
+      for (const p of [a0, a0 + 1]) { const q = p % NA; let j = 0; while (j < NY - 2 && Y[(j + 1) * NA + q] < y) j++; if (y < Y[q] - .02 || y > Y[(NY - 1) * NA + q]) continue; for (const o of [j * NA + q, (j + 1) * NA + q]) F[o] = Math.max(F[o], l + up * Math.min(.03, Math.max(-.03, Y[o] - y)) + side * (p - a)); }
     };
-    for (const i of skin) under(i, .010); if (low?.off) for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .8) under(low.off + i, .004);   // the skin and the trousers themselves, where they are now
+    for (const i of skin) {   // a man's cloth lies on the slope of his chest: its height is carried from the point of the skin to the point of the grid along that slope. Without that every slope stands off by a centimetre or two and ends in a point where a bust would have one
+      if (!man) { under(i, .010); continue; } const k = i * 3, x = rest[k], z = rest[k + 2] - mz, l = Math.hypot(x, z) || 1, c = Math.max(.35, (SN[k] * x + SN[k + 2] * z) / l); under(i, .010 - .006 * man * smooth(1.08, 1.2, P[k + 1]), -man * SN[k + 1] / c, -man * (SN[k] * z - SN[k + 2] * x) / c * 2 * Math.PI / NA);
+    }
+    if (low?.off) for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .8) under(low.off + i, .004 + .003 * man);   // the skin and the trousers themselves, where they are now
     for (let a = 0; a < NA; a++) {
-      const at = y => y * NA + a; T[at(NY - 1)] = R1[at(NY - 1)];
-      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -k), R1[j]))); }
+      const at = y => y * NA + a; T[at(NY - 1)] = R1[at(NY - 1)]; const fall = y => k * (1 - .8 * man * smooth(1.02, 1.12, lo + y * dy));   // from a man's chest it hangs straight down
+      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -fall(y)), R1[j]))); }
       for (let y = 0, u = 0; y < NY; y++) { const j = at(y); u = y ? Math.max(T[j], u - .35 * dy) : T[j]; if (T[j] < R1[j]) T[j] = Math.min(R1[j], u); }   // from the chest down to a belly it is one straight line
     }
     for (let a = 0; a < NA; a++) for (let y = NY - 2, v = V[(NY - 1) * NA + a] = 0; y >= 0; y--) { const j = y * NA + a, l = Math.max(.01, Y[j + NA] - Y[j]); v += l * Math.hypot(1, (R0[j] - R0[j + NA]) / dy) - Math.hypot(l, T[j] - T[j + NA]); V[j] = .45 * Math.min(.03, Math.max(-.025, v)); }   // cloth does not stretch: what no longer runs over a belly hangs lower
     for (let j = 0; j < T.length; j++) T[j] -= R1[j];
     soft(T); for (let i = 0; i < 10; i++) soft(V);
-    L.forEach((i, m) => { let d = 0, v = 0; for (let q = 0; q < 4; q++) { const j = c[m * 4 + q]; d += w[m * 4 + q] * T[j]; v += w[m * 4 + q] * V[j]; } const q = i * 3, s = (1 - smooth(1.27, 1.33, g.base[q + 1])) * far[m], e = d * s / Math.max(.02, r[m]); E[q + 1] = -v * (1 - smooth(.92, 1.1, g.base[q + 1])); E[q] = (b0[q] + D[q]) * e; E[q + 2] = (b0[q + 2] + D[q + 2] - mz) * e; });
+    L.forEach((i, m) => {
+      let d = 0, v = 0, f = 0; for (let q = 0; q < 4; q++) { const j = c[m * 4 + q]; d += w[m * 4 + q] * T[j]; v += w[m * 4 + q] * V[j]; f += w[m * 4 + q] * F[j]; }
+      const q = i * 3; if (man) d += man * (1 - smooth(1.06, 1.14, g.base[q + 1])) * Math.max(0, f - r[m] - d);   /* a fold that dips in keeps clear of the waistband behind it, too */ const s = (1 - smooth(1.27, 1.33, g.base[q + 1])) * far[m], e = d * s / Math.max(.02, r[m]); E[q + 1] = -v * (1 - smooth(.92, 1.1, g.base[q + 1])); E[q] = (b0[q] + D[q]) * e; E[q + 2] = (b0[q + 2] + D[q + 2] - mz) * e;
+    });
   }
   /** A shoe grows and moves as one piece with its foot; the sock follows the leg. */
   function shoes({ rest, template: T, nHead, nBody }, g, D, E) {

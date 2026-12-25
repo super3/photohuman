@@ -91,14 +91,13 @@ def shapes(P, T, arm):
     for _ in range(6): w = soft(w)
     w = np.where(P[:, 2:] > -.02, w, 0); w = w * w * (3 - 2 * w); return np.array([.01 / a * t(P) * w[:, 0] for _, _, a, t in MIX])
 def add(folder):
-    m = json.load(open(folder + '/human.json')); b = open(folder + '/human.bin', 'rb').read(); size = {'float32': 4, 'uint32': 4, 'int16': 2, 'uint16': 2, 'uint8': 1, 'int8': 1}; A = {k: a for k, a in m['arrays'].items() if not k.startswith('mix')}; blob = bytearray(); man = {}
+    m = json.load(open(folder + '/human.json')); b = open(folder + '/human.bin', 'rb').read(); A = {k: a for k, a in m['arrays'].items() if not k.startswith('mix')}; blob = bytearray(); man = {}
     def raw(k): a = A[k]; return np.frombuffer(b, a['dtype'], int(np.prod(a['shape'])), a['off']).reshape(a['shape'])
     def g(k): return raw(k) * A[k].get('scale', 1)
     def put(k, x, **more): blob.extend(b'\0' * (-len(blob) % 4)); man[k] = dict(shape=list(x.shape), **more, dtype=str(x.dtype), off=len(blob)); blob.extend(np.ascontiguousarray(x).tobytes())
     r = raw('rGeo').astype(int); T = np.concatenate([r[raw('idx_' + k)].reshape(-1, 3) for k in ('skinHead', 'skinBody')]); rig = m.get('rig', {}); arms = [i for i, k in enumerate(m['joints'] + rig.get('joints', []) + [h['name'] for h in rig.get('helpers', [])]) if any(q in k for q in ('_arm', '_elbow', '_hand'))]
     P = g('base').astype(float) + g('bodyDelta')[m['bodySliders'].index('figure')]; arm = (raw('skinWgt') / 255. * np.isin(raw('skinIdx'), arms)).sum(1); D = shapes(P, T, arm); i = np.where(np.abs(D).max(0) > 4e-5)[0]; D = D[:, i]; s = float(np.abs(D).max()) / 32767
     for k in sorted(A, key=lambda k: A[k]['off']): put(k, raw(k), **({'scale': A[k]['scale']} if 'scale' in A[k] else {}))
-    put('mixIdx', i.astype(np.uint16)); put('mixDelta', np.round(D / s).astype(np.int16), scale=s); m['arrays'] = man; m['bodyMix'] = [dict(name=n, of=o) for n, o, *_ in MIX]
-    open(folder + '/human.bin.tmp', 'wb').write(blob); json.dump(m, open(folder + '/human.json.tmp', 'w'), indent=0); [os.replace(f'{folder}/{f}.tmp', f'{folder}/{f}') for f in ('human.bin', 'human.json')]; print('body mixes', {n: round(float(np.abs(d).max() * a * 1e3), 1) for (n, _, a, _), d in zip(MIX, D)}, 'mm,', len(i), 'vertices,', round((len(blob) - A_end(A, size)) / 1e3, 1), 'KB more')
-def A_end(A, size): return max(a['off'] + int(np.prod(a['shape'])) * size[a['dtype']] for a in A.values())
+    old = len(blob); put('mixIdx', i.astype(np.uint16)); put('mixDelta', np.round(D / s).astype(np.int16), scale=s); m['arrays'] = man; m['bodyMix'] = [dict(name=n, of=o) for n, o, *_ in MIX]
+    open(folder + '/human.bin.tmp', 'wb').write(blob); json.dump(m, open(folder + '/human.json.tmp', 'w'), indent=0); [os.replace(f'{folder}/{f}.tmp', f'{folder}/{f}') for f in ('human.bin', 'human.json')]; print('body mixes', {n: round(float(np.abs(d).max() * a * 1e3), 1) for (n, _, a, _), d in zip(MIX, D)}, 'mm,', len(i), 'vertices,', round((len(blob) - old) / 1e3, 1), 'KB more')
 if __name__ == '__main__': add(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets'))
