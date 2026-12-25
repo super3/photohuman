@@ -5,6 +5,7 @@ import { Human } from './human.js';
 import { Environment } from './env.js';
 import { COMMON, VERTEX } from '../shaders/common.glsl.js';
 import * as POST from './post.glsl.js';
+import { Room } from './room.js';
 
 const FRAME_FIELDS = [
   ['uVP', 'mat4'], ['uVPnj', 'mat4'], ['uPrevVP', 'mat4'], ['uView', 'mat4'], ['uInvVP', 'mat4'], // jittered, unjittered, previous unjittered
@@ -46,7 +47,7 @@ export class Engine {
     this.block = new Block(gl, 'Frame', FRAME_FIELDS); this.prefix = this.block.glsl + COMMON;
     this.dummy3D = texture(gl, 1, 1, 'R8', new Uint8Array([0]), { target: gl.TEXTURE_3D, depth: 1 }); this.white = solid(gl, [255, 255, 255, 255]); this.black = solid(gl, [0, 0, 0, 0]);
     this.hairVolume = { tex: this.dummy3D, matrix: M.ident(), density: 0, reach: .06, on: false }; // set by the hair module
-    this.post = {}; for (const [k, src] of Object.entries(POST)) this.post[k] = new Program(gl, k, FULL_VS, this.prefix + src, k === 'SSS' ? { SSS_N: 22 } : {});
+    this.post = {}; for (const [k, src] of Object.entries(POST)) this.post[k] = new Program(gl, k, FULL_VS, this.prefix + src, k === 'SSS' ? { SSS_N: 22 } : {}); this.room = new Room(gl, this.prefix);
     this.prevVP = null;
   }
   async init(onProgress = () => {}) {
@@ -71,7 +72,7 @@ export class Engine {
     R.g = target(gl, w, h, ['RGBA16F', 'RGBA16F', 'RGBA16F', 'RGBA16F'], { depth: 'tex', filter: 'linear' });
     const pre = R.pre = target(gl, w, h, ['RG16F'], {}); gl.bindFramebuffer(gl.FRAMEBUFFER, pre.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, R.g.depth.tex, 0);
     if (!photo) { R.ao = target(gl, w, h, ['RG16F']); R.ao2 = target(gl, w, h, ['RG16F'], { filter: 'linear' }); R.dof = target(gl, w, h, ['RGBA16F'], { filter: 'linear' }); R.coc = target(gl, Math.ceil(w / 8), Math.ceil(h / 8), ['R16F'], { filter: 'linear' }); }
-    R.room = target(gl, Math.ceil(w / 4), Math.ceil(h / 4), ['RGBA16F'], { filter: 'linear' }); R.sss = target(gl, w, h, ['RGBA16F']);
+    this.room.targets(R, w, h, photo); R.sss = target(gl, w, h, ['RGBA16F']);
     const smp = Math.min(this.params.hairSamples, gl.getParameter(gl.MAX_SAMPLES)); R.hms = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { depth: true, samples: Math.max(2, smp) }); R.h0 = target(gl, w, h, ['RGBA16F']); R.h1 = target(gl, w, h, ['RGBA16F']);
     R.c = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { filter: 'linear' }); R.hist = [0, 1].map(() => target(gl, w, h, [photo ? 'RGBA32F' : 'RGBA16F'], { filter: photo && !this.floatLinear ? 'nearest' : 'linear' }));
     R.bl = []; for (let i = 0, x = w >> 1, y = h >> 1; i < 5 && x > 4 && y > 4; i++, x >>= 1, y >>= 1) R.bl.push([target(gl, x, y, ['RGBA16F'], { filter: 'linear' }), target(gl, x, y, ['RGBA16F'], { filter: 'linear' })]);
@@ -85,7 +86,7 @@ export class Engine {
     // keep the horizontal framing usable in portrait windows
     const fov = asp < 1 ? 2 * Math.atan(Math.tan(c.fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : c.fov * M.DEG; this.fovy = fov;
     const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo);
-    const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view];
+    const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view], proj0 = proj.slice();
     const vpnj0 = M.mul(proj, view); let jx, jy;
     if (photo) {
       const s = photo.i; jx = M.halton(s + 1, 2) - .5; jy = M.halton(s + 1, 3) - .5; const g = 1.5; jx *= g; jy *= g; // thin lens: move the eye on the aperture disc and shear so the focus plane stays put
@@ -98,7 +99,7 @@ export class Engine {
     this.pxPerM = h / (2 * Math.tan(fov / 2)); B.set('uCam', [...eye, this.pxPerM]).set('uRes', [w, h, 1 / w, 1 / h]).set('uJit', [2 * jx / w, 2 * jy / h, jx, jy]).set('uTime', [this.time, this.dt || .016, this.frameNo, photo ? photo.i : 0]);
     const rot = this.env.rot(), I = P.envIntensity * (this.env.cur.meta.level || 1); B.set('uEnvRot', [rot[0], rot[1], I, this.env.maxMip]); const m = this.env.cur.meta; for (let i = 0; i < 9; i++) B.set('uSH', photo ? [0, 0, 0, 0] : [...m.sh[i], 0], i);
     // lights: {dir, irr, rad, spec}
-    const user = [], add = l => { const y = (l.yaw) * M.DEG, p = l.pitch * M.DEG, k = l.power, wm = l.warm; user.push({ dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [k * (1 + .18 * wm), k, k * (1 - .42 * wm)], rad: l.size * M.DEG, spec: 1 }); }; if (P.key.on) add(P.key); if (P.rim.on) add(P.rim); this.lamps = user; this._room(...centre, Math.tan(fov / 2), asp);
+    const user = [], add = l => { const y = (l.yaw) * M.DEG, p = l.pitch * M.DEG, k = l.power, wm = l.warm; user.push({ dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [k * (1 + .18 * wm), k, k * (1 - .42 * wm)], rad: l.size * M.DEG, spec: 1 }); }; if (P.key.on) add(P.key); if (P.rim.on) add(P.rim); this.lamps = user; this._ground(...centre, proj0, Math.tan(fov / 2), asp);
     let lights;
     if (photo) {
       const j = (l, q) => { const r = l.rad * Math.sqrt(M.halton(photo.i * 1 + 1, 11)), a = 2 * Math.PI * M.halton(photo.i + 1 + q * 37, 13), b = M.norm(M.cross(Math.abs(l.dir[1]) < .95 ? [0, 1, 0] : [1, 0, 0], l.dir)), t = M.cross(l.dir, b); return { ...l, dir: M.norm(M.add(l.dir, M.add(M.scale(b, Math.tan(r) * Math.cos(a)), M.scale(t, Math.tan(r) * Math.sin(a))))), rad: 0 }; };
@@ -121,8 +122,8 @@ export class Engine {
     }
     const k = this.reset || photo || !this.sharpAt ? 1 : 1 - Math.exp(-(this.dt || .016) * 7); return this.sharpAt = 1 / (1 / f * k + (1 - k) / (this.sharpAt || f));
   }
-  /** How the room is laid out for this camera, where the soles touch the floor and what stands on it. As the feet come into the picture the room settles around them; otherwise it is just far away, which keeps the familiar view behind a portrait. */
-  _room(eye, view, tan, asp) {
+  /** Where the soles touch the floor, what stands on it, and everything about this camera that the room and the floor need. */
+  _ground(eye, view, proj, tan, asp) {
     const H = this.human, G = this.ground ||= {}; if (G.v !== H.shapeVersion) {
       G.v = H.shapeVersion; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
       G.foot = [1, -1].map(s => { // the outline of each sole: a capsule that may be wider at the toes
@@ -131,11 +132,11 @@ export class Engine {
         const c = (l0 + w[0] + l1 - w[1]) / 2, h = Math.max(.02, (l1 - w[1] - l0 - w[0]) / 2); return [X + u * c, Z + v * c, u * h, v * h, w[0], w[1]]; });
       const k = H.sliders.body.weight || 0, hip = J[1], neck = J[13]; G.body = [...G.foot.map((f, i) => [[f[0] - f[2] * .5, y + .09, f[1] - f[3] * .5], .072 + .012 * k, [(i ? -1 : 1) * .088, hip - .03, J[2]]]), [[0, hip, J[2]], .15 + .03 * k, [0, neck - .1, J[14] - .02]], [[0, neck + .1, J[14] + .03], .088, [0, neck + .2, J[14] + .03]]];
     }
-    const E = this.env, m = E.cur.meta, h = m.height || 1.6, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan), st = G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y + .05, G.y + .5, eye[1]);
-    let ax = [-eye[0], -eye[2]], al = Math.hypot(...ax); if (al < .05) { ax = [Z[0], Z[2]]; al = Math.hypot(...ax) || 1; } const at = p => M.xform(W, p), f = E.cur.floor; if (st > 0 && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
-    G.u = { uRay: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0], uCap: [eye[0] * (1 - st), eye[1] + (G.y + h - eye[1]) * st, eye[2] * (1 - st), st], uGnd: [G.y, m.walls || 7, ax[0] / al, ax[1] / al] };
-    if (!st) { G.c = null; return; } const s = 1 / (5.2 * h), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
-    G.c = { tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, 0, G.in], uFoot: G.foot.flatMap(f => { const p = at([f[0], G.y, f[1]]); return [p[0], p[2], f[2], f[3], f[4], f[5], 0, 0]; }), uBody: G.body.flatMap(([a, r, b]) => [...at(a), r, ...at(b), 0]),
+    const E = this.env, m = E.cur.meta, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y + .05, G.y + .5, eye[1]); // the feet are in the picture, or nearly
+    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(W, p), f = E.cur.floor; if (G.seen && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
+    G.view = { proj, view, eye, turn: [Math.cos(E.yaw), Math.sin(E.yaw)], floor: G.y, ray: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0] };
+    const s = 1 / (5.2 * m.height), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
+    G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], uFoot: G.foot.flatMap(f => { const p = at([f[0], G.y, f[1]]); return [p[0], p[2], f[2], f[3], f[4], f[5], 0, 0]; }), uBody: G.body.flatMap(([a, r, b]) => [...at(a), r, ...at(b), 0]),
       uKeyD: [0, 1, 2].flatMap(i => key[i] ? [...key[i], Math.tan(Math.max(L[i].rad, SOFT) * 1.5)] : z4), uKeyC: [0, 1, 2].flatMap(i => kc[i] ? [...kc[i], 0] : z4), uAmb: amb, uGndE: amb.map((a, k) => a + kc.reduce((n, c) => n + c[k], 0) + this.lamps.reduce((n, l) => n + l.irr[k] * Math.max(0, l.dir[1]) / Math.PI, 0)) };
   }
   _each(fn) { for (const m of this.materials) if (m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
@@ -156,9 +157,9 @@ export class Engine {
       for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    const room = P.backdrop === 'room' ? P.layers.room : 0; const G = this.ground, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, this.env.yaw, bl, P.exposure, P.envIntensity, ...Object.values(G.u).flat().map(x => x.toFixed(5))].join() : '';
-    if (room > 0 && !photo?.i && (photo || R.room.key !== key)) { R.room.key = key; fullscreen(gl, this.post.ROOM, R.room, { tBg: this.env.cur.bg, uEnc: this.env.index.enc, uBlur: [P.aperture / 1000, 1 / this.focusDist, this.env.cur.bg.w / (2 * Math.PI), Math.max(.0018, 3.4 / this.pxPerM)], uWhite: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05), ...G.u }); }
-    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: R.room.tex[0], uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: this.env.index.enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tFloor: this.black, tShadow: this.shadowTex, ...this.ground.u, ...this.ground.c });
+    const room = P.backdrop === 'room' ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
+    if (room > 0 && !photo?.i && (photo || this.room.key !== key)) { this.room.key = key; this.room.draw(R, this.env.cur, enc, { ...V, width: w, lens: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], white: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05) }); }
+    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c });
   }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
   _bounds(w, h) {
@@ -178,7 +179,7 @@ export class Engine {
     await Promise.race([Promise.all(all).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
   }
   /** Whoever wants the finished picture waits for the floor as well, if this view shows it. */
-  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.stand > 0 && this.params.backdrop === 'room') await this.env.floor(); }
+  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room') await this.env.floor(); }
   /** One realtime frame at the canvas size times params.scale. */
   render(dt = 1 / 60) {
     const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];

@@ -1,7 +1,8 @@
 // Lighting environments: RGBE equirect -> filtered cubemap, spherical harmonics, compact key lights, and importance sampling for photo mode.
 import { Program, fullscreen, FULL_VS, imageTexture, sampling, freeTex } from './gl.js';
 import { fetchBytes } from './human.js';
-const N = 256, MIPS = 6, KEEP = 3;          // cube size, roughness levels, places whose pictures stay on the graphics chip (17 MB each)
+import { loadModel, freeModel } from './room.js';
+const N = 256, MIPS = 6, KEEP = 2;          // cube size, roughness levels, places whose pictures stay on the graphics chip (up to 45 MB each)
 const PRE_FS = `uniform sampler2D tEq; uniform int uFace; uniform float uRough; in vec2 vUV; out vec4 o;
 #define PI 3.14159265359
 vec3 fdir(vec2 p){p=p*2.-1.;return normalize(uFace==0?vec3(1,-p.y,-p.x):uFace==1?vec3(-1,-p.y,p.x):uFace==2?vec3(p.x,1,p.y):uFace==3?vec3(p.x,-1,-p.y):uFace==4?vec3(p.x,-p.y,1):vec3(-p.x,-p.y,-1));}
@@ -18,20 +19,20 @@ export class Environment {
   /** Loads and activates an environment. Resolves once it is on the GPU. */
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
-    if (this.wanted !== m.id) return this.cur; this.cur = c; this.version++; this.used = [m.id, ...this.used.filter(x => x !== m.id)]; for (const x of this.used.splice(KEEP)) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeTex(this.gl, o.bg); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return c;
+    if (this.wanted !== m.id) return this.cur; this.cur = c; this.version++; this.used = [m.id, ...this.used.filter(x => x !== m.id)]; for (const x of this.used.splice(KEEP)) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return c;
   }
   async _load(m) {
-    const gl = this.gl, [bin, bg] = await Promise.all([fetchBytes(this.url + m.id + '.bin'), imageTexture(gl, this.url + m.id + '.jpg', { wrap: 'repeat', aniso: 0 })]);
+    const gl = this.gl, [bin, model] = await Promise.all([fetchBytes(this.url + m.id + '.bin'), loadModel(gl, this.url + m.id, m.room)]);
     const q = new Uint8Array(bin), [w, h] = this.index.size, f = new Float32Array(w * h * 4), lum = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) { const e = q[i * 4 + 3] ? Math.pow(2, q[i * 4 + 3] - 136) : 0; for (let k = 0; k < 3; k++) f[i * 4 + k] = (q[i * 4 + k] + .5) * e; f[i * 4 + 3] = 1; lum[i] = .2126 * f[i * 4] + .7152 * f[i * 4 + 1] + .0722 * f[i * 4 + 2]; }
     const eq = { tex: gl.createTexture(), target: gl.TEXTURE_2D, w, h, wrapT: 'clamp' }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, eq.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, f); sampling(gl, eq, { filter: 'mip', wrap: 'repeat' });
     const cube = { tex: gl.createTexture(), target: gl.TEXTURE_CUBE_MAP }; gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube.tex); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, MIPS, gl.RGBA16F, N, N);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     const fb = gl.createFramebuffer(); for (let k = 0; k < MIPS; k++) for (let s = 0; s < 6; s++) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + s, cube.tex, k); fullscreen(gl, this.pPre, { fb, w: N >> k, h: N >> k }, { tEq: eq, uFace: s, uRough: k / (MIPS - 1) }); }
-    gl.deleteFramebuffer(fb); freeTex(gl, eq); return { meta: m, cube, bg, f, cdf: cdf(lum, w, h), w, h };
+    gl.deleteFramebuffer(fb); freeTex(gl, eq); return { meta: m, cube, model, f, cdf: cdf(lum, w, h), w, h };
   }
-  /** The floor seen from above, only fetched once somebody looks at the whole person. Resolves when it is on the GPU (null: this place has none, the room picture has to do). */
-  floor() { const c = this.cur; return c.wait ||= c.meta.height ? imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(t => c.floor = t).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }) : Promise.resolve(null); }
+  /** The floor seen from above, only fetched once somebody looks at the whole person. Resolves when it is on the GPU. */
+  floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(t => c.floor = t).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
   get maxMip() { return MIPS - 1; }
   /** cos/sin of the rotation that turns world directions into environment directions; extra = user rotation in radians */
   rot() { const t = -((this.cur.meta.behind - .5) * 2 * Math.PI + this.yaw); return [Math.cos(t), Math.sin(t)]; }
