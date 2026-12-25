@@ -1,5 +1,5 @@
-// Tells from a photo whether somebody wears earrings and which of ours come closest. The segmenter (photo/segment.js) looks at both lobes from close up for things worn; what it finds there is compared with our shapes,
-// laid over the picture where they would hang on this very head, and its colours say which metal it is. Better none than a wrong one. Pure functions, run in the look worker.
+// Tells from a photo whether somebody wears earrings and which of ours come closest. The segmenter (photo/segment.js) looks at both lobes from close up and says whether something is worn there and about where;
+// the photo itself then says what: our shapes are laid over it where they would hang on this very head, and the colours on them give the metal. Better none than a wrong one. Pure functions, run in the look worker.
 import { STYLES, SIZE, lobeParts, measureLobes } from './jewels.js';
 const { abs, min, max, hypot, sqrt, round, floor, PI, cos, sin } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), q_ = (v, q) => { const s = v.slice().sort((a, b) => a - b); return s[clamp(round(q * (s.length - 1)), 0, s.length - 1)] ?? 0; }, lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
 const VIEWS = [160, 110, 70], WEIGHT = [.3, .3, .4], G = 2, X0 = -36, Y0 = -14, W = 2 * 36 * G + 1, H = 86 * G + 1; // sides of the close-ups in mm and what each counts; the grid all is compared on: G points per mm round the hole
@@ -16,13 +16,19 @@ export function lobesIn(fit, rig, pose) {
     return { s, at: p, n: turn(n), thick, x, y, ppm, facing, views: facing > -.34 && ppm > .4 ? VIEWS.map(mm => [x - mm * ppm / 2, y - mm * ppm * .4, mm * ppm]) : [] }; });
 }
 
-/** masks: from segment(); masks.near is what it found in the views of each ear that has any. light: the photo's light per channel. Returns null without earrings, else {style, metal, size}, settings of the earrings module. */
-export function readEarrings(photo, fit, rig, pose, masks, { light = [1, 1, 1], debug } = {}) {
-  const near = masks.near || []; let k = 0; const ears = lobesIn(fit, rig, pose).map(e => ({ ...e, tris: rig.tris.subarray(0, rig.nHeadTris * 3), near: e.views.length ? near[k++] : [] })).filter(e => e.views.length && e.near?.length === e.views.length) /* fewer: nothing is worn there */.map(e => look(e, photo, fit, pose, masks, light));
-  const good = ears.filter(e => e.style).sort((a, b) => b.sure - a.sure), best = good[0] || null, out = best && { style: best.style, metal: best.metal, size: round(clamp(best.size, ...SIZE) * 20) / 20 }; return debug ? { ears, out } : out;
+/** masks: from segment(); masks.near is what it found in the views of each ear that has any. Returns null without earrings, else {style, metal, size}, settings of the earrings module. */
+export function readEarrings(photo, fit, rig, pose, masks, { debug } = {}) {
+  const near = masks.near || []; let k = 0; const ears = lobesIn(fit, rig, pose).map(e => ({ ...e, tris: rig.tris.subarray(0, rig.nHeadTris * 3), near: e.views.length ? near[k++] : [] })).filter(e => e.views.length && e.near?.length === e.views.length) /* fewer: nothing is worn there */.map(e => look(e, photo, fit, pose, masks));
+  const by = {}; for (const e of ears) if (e.kind) (by[e.kind] ||= []).push(e); const L = Object.values(by).map(E => ({ E, sure: E.reduce((s, e) => s + e.sure, 0) })).sort((a, b) => b.sure - a.sure); let out = null, tint = null;
+  const top = L.findIndex(l => l.E[0].kind === 'stud'); if (L.length > 1 && top >= 0) L.splice(top, 1); /* of a ring or drop sometimes only the top is noticed on the other side */
+  if (L.length && !(L[1]?.sure > .8 * L[0].sure) /* the ears tell different stories */) {
+    const { E } = L[0], w = E.reduce((s, e) => s + e.sure, 0), r = E.reduce((s, e) => s + e.r * e.sure, 0) / w, { kind } = E[0]; tint = metalOf(E, kind === 'stud'); let { metal } = tint;
+    const style = kind === 'ring' ? r < 8.6 ? 'huggie' : r < 18 ? 'hoop' : 'large' : kind === 'drop' ? 'drop' : kind === 'pearl' ? metal === 'black' ? null : 'pearl' : metal !== 'silver' ? 'ball' : 'stone', S = STYLES[style]; if (style === 'pearl') metal = 'silver';
+    if (style) out = { style, metal, size: round(clamp(kind === 'ring' ? r / S.ring : kind === 'drop' ? (r - 1) / 27 : r / S.r, ...SIZE) * 20) / 20 };
+  } return debug ? { ears, out, tint } : out;
 }
 
-function look(E, photo, fit, pose, masks, light) {
+function look(E, photo, fit, pose, masks) {
   const { ppm } = E, S = new Float32Array(W * H); // S: how sure the network is that something is worn there
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = E.x + (X0 + i / G) * ppm, y = E.y + (Y0 + j / G) * ppm; let a = 0, w = 0; E.views.forEach(([bx, by, b], v) => { const u = (x - bx) / b * 256 - .5, t = (y - by) / b * 256 - .5; if (u < 1 || t < 1 || u > 254 || t > 254) return; const p = u | 0, q = t | 0, f = u - p, g = t - q, m = E.near[v], o = q * 256 + p; a += WEIGHT[v] * ((m[o] * (1 - f) + m[o + 1] * f) * (1 - g) + (m[o + 256] * (1 - f) + m[o + 257] * f) * g) / 255; w += WEIGHT[v]; }); S[j * W + i] = w ? a / w : 0; }
   const at = (x, y) => { const i = round((x - X0) * G), j = round((y - Y0) * G); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };
@@ -34,7 +40,7 @@ function look(E, photo, fit, pose, masks, light) {
   Object.assign(R, { C, box: [x0, y0, x1, y1], area: px.length / G / G }); const h = y1 - y0, rel = (x, y) => { const o = at(x, y); return o < 0 ? 0 : min(1, S[o] / (peak * .7)); };
   // a stud: one round spot, nothing round it; where cheek or jaw are in front of the lobe nothing is expected
   const seen = coverOf(E, fit, pose), open = new Uint8Array(W * H); for (let y = -13; y <= 22; y += 1 / G) for (let x = -20; x <= 20; x += 1 / G) open[at(x, y)] = seen([x, y, E.at[2] - .004 * pose.s]) ? 1 : 0;
-  let stud = { score: 0 }; for (let r = 1.5; r <= 10; r += .5) for (let y = -4; y <= 9; y++) for (let x = -7; x <= 7; x++) {
+  R.open = (x, y) => { const o = at(x, y); return o >= 0 && !!open[o]; }; let stud = { score: 0 }; for (let r = 1.5; r <= 10; r += .5) for (let y = -4; y <= 9; y++) for (let x = -7; x <= 7; x++) {
     const ring_ = f => { let a = 0, n = 0; for (let i = 0; i < 12; i++) { const o = at(x + cos(i * PI / 6) * f, y + sin(i * PI / 6) * f); if (o >= 0 && open[o]) { n++; a += min(1, S[o] / (peak * .7)); } } return n < 4 ? NaN : a / n; }, q = (ring_(r * .55) + rel(x, y) + ring_(r * .9)) / 3 - ring_(r + 1.8); if (!(q > stud.score)) continue;
     let own = 0; for (const [u, v, w] of px) if ((u - x) ** 2 + (v - y) ** 2 < (r + 1.5) ** 2) own += w; const score = q * sqrt(own / mass); if (score > stud.score && (r < 4 || own > mass * .75)) stud = { score, q, r, x, y, hold: own / mass }; }
   R.stud = stud;
@@ -53,26 +59,51 @@ function look(E, photo, fit, pose, masks, light) {
   if (h > 6) { const more = (r, t, dx, dy) => { const q = hoop(r, t, dx, dy); if (q.score > ring.score) ring = q; }; for (let r = 4.5; r < 36; r *= 1.12) if (abs(2 * r - h) < 6 + r) for (const t of [-.9, -.6, -.3, 0, .3, .6, .9]) for (const dx of [-3, 0, 3]) for (const dy of [-3, 0, 3, 6]) more(r, t, dx, dy);
     if (ring.score) for (const k of [1, .5]) { const b = ring; for (const r of [.94, 1, 1.06]) for (const t of [-.15, 0, .15]) for (const dx of [-1.3, 0, 1.3]) for (const dy of [-1.3, 0, 1.3]) more(b.r * r ** k, b.t + t * k, b.dx + dx * k, b.dy + dy * k); } }
   R.ring = ring; { let w = 0; for (const q of ring.P || []) w = max(w, abs(q[0] - ring.P[0][0])); ring.wide = ring.P ? w / ring.r : 0; }
-  // which it is: the shape that explains it best, if it does so well enough; a hoop seen from its edge could be anything
-  const own = y0 > -6.4 /* or it comes down from above the lobe: sideburns, glasses */, isRing = own && ring.score > .72 && ring.hold > .68 && ring.recall > .74 && ring.wide > .3, isDrop = own && peak > SURE && R.drop.score > .55 && h >= 12 && h < 60 && x1 - x0 < h * .55, isStud = peak > SURE && stud.q > .5 && stud.hold > .28;
-  if (isRing && !(isDrop && R.drop.score > ring.score) && !(isStud && stud.score > ring.score)) { R.style = ring.r < 8.6 ? 'huggie' : ring.r < 18 ? 'hoop' : 'large'; R.size = ring.r / STYLES[R.style].ring; R.sure = ring.score * peak; }
-  else if (isDrop && !(isStud && stud.score > R.drop.score)) { R.style = 'drop'; R.size = (h - 1) / 27; R.sure = R.drop.score * peak; }
-  else if (isStud && (h < 14 || !own || stud.hold > .8)) { R.style = 'stud'; R.sure = stud.score * peak; }
-  if (!R.style) return R;
-  const dots = []; if (STYLES[R.style]?.ring) { const P = ring.P; for (let i = 0; i < N * 3; i++) { const p = P[i / 3 | 0], q = P[((i / 3 | 0) + 1) % N], f = i % 3 / 3, l = hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = (p[0] - q[0]) / l; if (!p[3] || !q[3]) continue; let b = null, e = peak * .3; for (let t = -3; t <= 3; t += .25) { const x = p[0] + (q[0] - p[0]) * f + nx * t, y = p[1] + (q[1] - p[1]) * f + ny * t, o = at(x, y); if (o >= 0 && S[o] > e) { e = S[o]; b = [x, y]; } } if (b) dots.push(b); } } // along the wire
-  else for (let y = -7; y < y1 + 1; y += 1 / ppm) for (let x = -20; x < 20; x += 1 / ppm) { const o = at(x, y); if (o >= 0 && C[o] && S[o] > peak * .52) dots.push([x, y]); }
-  const c = R.colour = colourOf(E, photo, masks, light, S, dots); if (!c) { R.style = null; return R; }
-  // gold is yellow, silver and stones have no colour, rose gold is as red as skin. How far green stands out over red and blue hardly changes with the warmth of the light, so it is taken as photographed
-  R.yellow = c.gr * c.gr / c.br * light[1] * light[1] / light[0] / light[2]; R.metal = c.mid < .4 * c.skin && c.high < .9 * c.skin ? 'black' : R.yellow > 1.12 && c.br < 1.2 || R.yellow > .95 && c.br < .54 && c.gr > .69 ? 'gold' : R.yellow < .76 && c.gr < .76 ? 'rose' : 'silver';
-  if (R.style === 'stud') { const r = min(stud.r * 1.4, stud.r * .5 + 2.2) /* the network draws small things smaller and large ones larger */, smooth = c.high < 2.4 * c.mid && c.mid > .6 * c.skin; R.style = R.metal !== 'silver' ? 'ball' : r > 3 && smooth ? 'pearl' : 'stone'; R.size = r / STYLES[R.style].r; if (R.style !== 'pearl' && stud.r > 5) R.style = null; /* a disc or a flower: none of ours */ }
+  // The network draws small things as blurred spots, so the photo itself decides what they are: a pearl is an even disc with an edge all round, the wire of a hoop a thin line that follows our ring.
+  const see = sampler(photo, E), disc = R.disc = discIn(see, R, px, mass), wire = R.wire = ring.P ? wireAlong(see, ring.P) : { score: 0, jump: 9, colours: [] }, line = wire.score > .85 && wire.jump < .6, own = y0 > -6.4; // else it comes down from above the lobe: sideburns, glasses, something in the ear
+  const pearl = disc.r >= 3 && disc.uneven < .035 && disc.top > .3 && (disc.score > .5 && disc.spread < .085 && peak > (disc.score > .6 ? HOOP : SURE) || disc.score > .4 && stud.r >= 4 && stud.score > max(.9, ring.score + .05) /* a spot as clear as can be */ && peak > SURE), isDrop = own && (peak > SURE || peak > HOOP && R.drop.score > .85) && R.drop.score > .55 && h >= 12 && h < 60 && x1 - x0 < h * .55, isStud = peak > SURE && stud.q > .5 && stud.hold > .28 && stud.r <= 5 && disc.score > .45 && disc.r <= 4;
+  const isRing = own && ring.wide > .3 && (ring.score > .72 && ring.hold > .68 && ring.recall > .74 || line && ring.r > 8.6 && ring.recall > .6 && ring.score + ring.recall > 1.3);
+  const spot = min(stud.r * 1.4, stud.r / 2 + 2.2); /* the network draws small things smaller and large ones larger */
+  if (pearl) Object.assign(R, { kind: 'pearl', r: max(disc.r, min(spot, disc.r * 1.5)), sure: disc.score * peak, colours: disc.colours }); else if (isRing && !(isDrop && !line && R.drop.score > ring.score) && !(isStud && ring.r < 8.6 && stud.score > ring.score)) Object.assign(R, { kind: 'ring', r: ring.r, sure: ring.score * peak, colours: wire.colours });
+  else if (isDrop) Object.assign(R, { kind: 'drop', r: h, sure: R.drop.score * peak }); else if (isStud && (h < 14 || !own)) Object.assign(R, { kind: 'stud', r: spot, sure: stud.score * peak, colours: disc.colours });
+  if (R.kind) { R.colours ||= px.filter(([x, y]) => S[at(x, y)] > peak * .52).map(([x, y]) => see(x, y)).filter(Boolean); R.skin = skinBy(E, masks, S, see); }
   return R;
 }
-/** Colours of what is worn, in the light of the photo: how bright its darker, middle and lighter parts are, the bare skin beside it, and the hue of the lighter half (green and blue against red). */
-function colourOf(E, photo, masks, light, S, at) {
-  const K = [], { ppm } = E, d = photo.data, w = photo.width, h = photo.height, [bx, by] = masks.box, lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }, col = (x, y) => { const o = (y * w + x) * 4; return x < 0 || y < 0 || x >= w || y >= h ? null : [0, 1, 2].map(e => lin(d[o + e]) / light[e]); };
-  for (let v = -12; v < 12; v += 1 / ppm) for (let u = -12; u < 12; u += 1 / ppm) { if (u * u + v * v > 144 || S[clamp(round((v - Y0) * G), 0, H - 1) * W + round((u - X0) * G)] > .08) continue; const x = floor(E.x + u * ppm), y = floor(E.y + v * ppm), i = x - bx, j = y - by; if (i >= 0 && j >= 0 && i < masks.width && j < masks.height && masks.face[j * masks.width + i] > 215) { const c = col(x, y); if (c) K.push(lum(c)); } }
-  const V = at.map(([u, v]) => col(floor(E.x + u * ppm), floor(E.y + v * ppm))).filter(Boolean); if (V.length < 4) return null; V.sort((a, b) => lum(a) - lum(b)); const L = V.map(lum), top = V.slice(V.length * .55 | 0, max(1, V.length * .97 | 0)), m = [0, 1, 2].map(e => top.reduce((s, v) => s + v[e], 0) / (top.length || 1));
-  return { n: V.length, dark: q_(L, .2), mid: q_(L, .5), high: q_(L, .9), skin: K.length > 8 ? q_(K, .5) : .25, gr: m[1] / m[0], br: m[2] / m[0] };
+const LIGHT = Float32Array.from({ length: 256 }, (_, i) => Math.cbrt(i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4)), far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** The photo beside a lobe: (mm right of the hole, mm below it) -> cube roots of linear red, green, blue, in which equal steps look about equal. */
+function sampler({ data: d, width: w, height: h }, { x, y, ppm }) {
+  return (u, v) => { const X = x + u * ppm - .5, Y = y + v * ppm - .5, i = floor(X), j = floor(Y), a = X - i, b = Y - j; if (i < 0 || j < 0 || i > w - 2 || j > h - 2) return null; const o = (j * w + i) * 4, q = o + w * 4, c = [0, 0, 0]; for (let e = 0; e < 3; e++) c[e] = (LIGHT[d[o + e]] * (1 - a) + LIGHT[d[o + 4 + e]] * a) * (1 - b) + (LIGHT[d[q + e]] * (1 - a) + LIGHT[d[q + 4 + e]] * a) * b; return c; };
+}
+/** The disc that best explains what is worn: how clear its edge is all round, how even it is inside (a highlight does not count). */
+function discIn(see, { ppm, open, box }, px, mass) {
+  const A = 20, dl = max(.7, 1.1 / ppm), med = (L, e) => q_(L.map(p => p[e]), .5); let best = { score: 0 };
+  const test = (r, x, y) => {
+    let edge = 0, top = 0, tops = 0, lost = 0; const I = []; for (let i = 0; i < A; i++) { const a = i * 7 % A / A * 2 * PI, c = cos(a), s = sin(a); if (!open(x + c * (r + dl), y + s * (r + dl))) continue; const p = see(x + c * (r - dl), y + s * (r - dl)), q = see(x + c * (r + dl), y + s * (r + dl)); if (!p || !q) continue; const k = min(1, far(p, q) / .16); edge += k; lost += 1 - k; if (lost > A * (1 - max(.5, best.score))) return; if (s < -.5) { top += k; tops++; } I.push(p); }
+    const n = I.length; if (n < 9 || (edge /= n) < .5) return; let hold = 0; for (const [u, v, w] of px) if ((u - x) ** 2 + (v - y) ** 2 < (r + 1.5) ** 2) hold += w; if ((hold /= mass) < .5) return;
+    const m = [0, 1, 2].map(e => med(I, e)), spread = I.reduce((s, p) => s + min(.3, far(p, m)), 0) / n; let hole = 0; for (const [u, v] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]]) hole += max(0, m[1] - (see(x + u * r, y + v * r) || m)[1]) / 5; // darker inside than at the rim: a ring
+    const score = edge * max(0, 1 - spread / .25) * max(0, 1 - max(0, hole - .03) / .12) * (.8 + .2 * n / A) * min(1, hold / .85); if (score > best.score) best = { score, x, y, r, edge, hold, spread, hole, top: tops ? top / tops : 0 };
+  };
+  for (const r of [1.5, 2, 2.5, 3, 3.75, 4.5, 5.5, 6.5, 7.5, 8.5]) { const st = clamp(r / 4, .75, 1.25); for (let y = max(-4, box[1] - 2 + r / 2); y <= min(12, box[3] + 2 - r / 2); y += st) for (let x = max(-9, box[0] - 2 + r * .3); x <= min(9, box[2] + 2 - r * .3); x += st) test(r, x, y); }
+  if (best.score) for (const d of [.6, .3]) { const { x, y, r } = best; for (const k of [-d, 0, d]) for (const u of [-d, 0, d]) for (const v of [-d, 0, d]) test(max(1.5, r + k), x + u, y + v); }
+  if (!best.score) return best; const { x, y, r } = best, C = best.colours = []; for (let u = -.8; u < .9; u += .2) for (let v = -.8; v < .9; v += .2) if (u * u + v * v < .7 && open(x + u * r, y + v * r)) { const c = see(x + u * r, y + v * r); if (c) C.push(c); }
+  const m = [0, 1, 2].map(e => med(C, e)); best.uneven = C.reduce((s, p) => s + min(.4, p[1] > m[1] ? max(0, abs(p[0] - p[2] - m[0] + m[2]) - .03) : max(0, far(p, m) - .06)), 0) / (C.length || 1); return best;
+}
+/** Follows the ring through the photo: is there a thin line all along, and how much does it wander? With the colours on it. */
+function wireAlong(see, P) {
+  const colours = []; let n = 0, score = 0, jump = 0, last = null; for (let i = 0; i < P.length * 3; i++) { const p = P[i / 3 | 0], q = P[((i / 3 | 0) + 1) % P.length], f = i % 3 / 3, l = hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = (p[0] - q[0]) / l, x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f; if (!p[3] || !q[3]) continue; n++; let b = 0, bt = 0, bc = null;
+    for (let t = -3; t <= 3; t += .25) { const c = see(x + nx * t, y + ny * t); if (c) for (const w of [1.6, 2.4]) { const a = see(x + nx * (t - w), y + ny * (t - w)), d = see(x + nx * (t + w), y + ny * (t + w)); if (!a || !d) continue; const v = min(far(a, c), far(c, d)) - .02 * abs(t); if (v > b) { b = v; bt = t; bc = c; } } } score += min(1, b / .1); if (b > .06) colours.push(bc); if (last != null) jump += min(2, abs(bt - last)); last = bt; }
+  return { score: n ? score / n : 0, jump: n > 1 ? jump / (n - 1) : 9, colours };
+}
+/** Bare skin beside the lobe, linear. */
+function skinBy({ x, y, ppm }, masks, S, see) {
+  const K = [], [bx, by] = masks.box; for (let v = -14; v < 12; v += .5) for (let u = -16; u < 16; u += .5) { if (S[round((v - Y0) * G) * W + round((u - X0) * G)] > .08) continue; const i = floor(x + u * ppm) - bx, j = floor(y + v * ppm) - by; if (i < 0 || j < 0 || i >= masks.width || j >= masks.height || masks.face[j * masks.width + i] < 216) continue; const c = see(u, v); if (c) K.push(c); }
+  return K.length > 8 ? [0, 1, 2].map(e => q_(K.map(c => c[e]), .5) ** 3) : null;
+}
+/** Which metal: colours of what is worn against the skin beside it. Gold is yellow, silver and stones have no colour of their own, rose gold is as red as skin. */
+function metalOf(ears, small) {
+  const V = ears.flatMap(e => e.colours).map(c => c.map(v => v ** 3)).sort((a, b) => lum(a) - lum(b)), L = V.map(lum), top = V.slice(V.length * .55 | 0, max(1, V.length * .97 | 0)), m = [0, 1, 2].map(e => top.reduce((s, v) => s + v[e], 0) / (top.length || 1)), K = ears.map(e => e.skin).filter(Boolean), skin = K.length ? [0, 1, 2].map(e => K.reduce((s, c) => s + c[e], 0) / K.length) : [.45, .27, .2];
+  const c = { mid: q_(L, .5) / lum(skin), high: q_(L, .9) / lum(skin), gr: m[1] / m[0], br: m[2] / m[0] }; c.yellow = c.gr * c.gr / c.br;
+  return { ...c, metal: c.mid < .4 && c.high < .9 ? 'black' : c.br < .8 && c.yellow > (small ? 1.12 : .87) ? 'gold' : c.yellow < .76 && c.gr < .62 ? 'rose' : 'silver' };
 }
 /** Tells whether a point (mm beside and below the hole, depth) is in front of the head. */
 function coverOf(E, fit, pose) {

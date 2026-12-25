@@ -220,7 +220,7 @@ export function guessLook(photo, fit, masks, skin, rig, p = patchOf(photo, fit, 
   // eyes
   if (rig.eyeTris) { const e = irisOf(p, photo, fit, rig, k); X.iris = e; const c = irisName(e, k); X.eye = c; if (c) out.eyes.color = c.own || c.name; else { out.eyes.color = 'brown'; notes.push('The eyes are too narrow or too dark here to read their colour, so it is a guess.'); } }
   { let a = 0, b = 0; for (let i = 0; i < p.n; i++) if (p.id[i] >= 0 && p.id[i] < p.nT && p.T[i * 3 + 1] > 1.575 && p.T[i * 3 + 1] < 1.628 && p.T[i * 3 + 2] > .07) { b++; if (p.M.other[i] > .5) a++; } X.glasses = b ? a / b : 0; const g = readGlasses(p, fit, rig, { light: k, worn: X.glasses }); if (g) { out.glasses = g; notes.push('The glasses are the closest of ours. Pick others under Clothes.'); } else if (X.glasses > .006) notes.push('Glasses are left out.'); }
-  if (masks.near?.length) { const e = readEarrings(photo, fit, rig, p.pose, masks, { light: k }); if (e) { out.earrings = e; notes.push('The earrings are the closest of ours. Pick others under Clothes.'); } }
+  if (masks.near?.length) { const e = readEarrings(photo, fit, rig, p.pose, masks); if (e) { out.earrings = e; if (!H.bald) out.hair.ears = 1; /* they were seen, so the hair lies behind the ears */ notes.push('The earrings are the closest of ours. Pick others under Clothes.'); } }
   if (X.tied) out.hair.style = SCALP.ponytail ? 'ponytail' : 'slick'; else if (K_BRAID(X) && SCALP.braids) out.hair.style = 'braids';
   if (H.hat) notes.push('A hat or scarf covers the hair, so the hair is a guess.');
   // shirt colour
