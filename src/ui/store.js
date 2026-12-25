@@ -13,7 +13,7 @@ const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch
 export class Store {
   constructor(engine, sceneDefaults) {
     this.e = engine; this.scene = sceneDefaults; this.sceneTop = new Set(Object.keys(sceneDefaults).map(k => k.split('.')[0])); this.past = []; this.future = []; this.gesture = 0; this.last = null; this.busy = Promise.resolve(); this.listeners = []; this.extra = () => ({}); this.hold = 0; this.swaps = 0; this.virtual = {}; // name -> {get, set, def}: settings that live outside engine.params, such as the lens
-    for (const t of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(t, () => { this.gesture++; }, true);
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(t, () => { this.gesture++; }, { capture: true, signal: (this.off ??= new AbortController()).signal }); // off.abort() ends it
   }
   on(f) { this.listeners.push(f); } emit(k) { for (const f of this.listeners) f(k); }
   get(k) { const S = this.e.human.sliders; return k in this.virtual ? this.virtual[k].get() : k.startsWith('face:') ? S.face[k.slice(5)] : k.startsWith('body:') ? S.body[k.slice(5)] : at(this.e.params, k); }
@@ -63,6 +63,11 @@ export class Store {
   changed(k) { const d = this.def(k); return d !== undefined && !same(d, this.get(k)); }
   reset(keys) { const c = {}; for (const k of keys) if (this.changed(k)) c[k] = this.def(k); if (Object.keys(c).length) this.batch(c); }
 
+  /** Learns from the modules' controls what a pasted or saved setting may be; a colour with its own picker is free. */
+  learn() {
+    const E = this.e, C = (E.controls || []).filter(c => c.key); this.ranges = {}; this.renamed = {}; this.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) }; for (const c of C) if (c.renamed) this.renamed[c.key] = c.renamed; // choices an earlier version called something else
+    for (const c of C) if (c.type === 'range') this.ranges[c.key] = c; else if (c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !C.some(x => x.key === c.key && x.type === 'color')) this.options[c.key] = new Set([...c.options.map(x => x.value), this.get(c.key)]);
+  }
   /** Compact form: only what differs from the defaults. */
   export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; if (s.blend) o.blend = s.blend; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k])) o[g][k] = s[g][k]; return o; }
   /** Applies a saved or pasted form. Unknown keys, unknown choices and values of the wrong kind are ignored. Returns how many were used. */

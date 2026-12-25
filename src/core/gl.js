@@ -97,11 +97,11 @@ export class Program {
   }
 }
 export const FULL_VS = `out vec2 vUV; void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.); vUV=p*.5+.5; gl_Position=vec4(p,0.,1.); }`;
-let emptyVAO = null;
+const emptyVAO = new WeakMap(); // one per context: a page may hold several people
 /** Draws a full-screen triangle into rt (null = canvas). */
 export function fullscreen(gl, prog, rt, vals, vp) {
-  emptyVAO ||= gl.createVertexArray(); gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt.fb : null); const v = vp || (rt ? [0, 0, rt.w, rt.h] : [0, 0, gl.canvas.width, gl.canvas.height]); gl.viewport(...v);
-  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); prog.use(vals); gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+  if (!emptyVAO.has(gl)) emptyVAO.set(gl, gl.createVertexArray()); gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt.fb : null); const v = vp || (rt ? [0, 0, rt.w, rt.h] : [0, 0, gl.canvas.width, gl.canvas.height]); gl.viewport(...v);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); prog.use(vals); gl.bindVertexArray(emptyVAO.get(gl)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
 }
 /** std140 block made only of vec4 and mat4 members (and arrays of them). */
 export class Block {

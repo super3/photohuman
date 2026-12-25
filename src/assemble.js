@@ -9,6 +9,11 @@ export async function assemble(engine, { only, onProgress, onStage = () => {}, p
   if (engine.people?.list.length) { onStage('person'); await bringIn(engine, person || engine.people.list[0].id); }
   engine.controls = engine.moduleOrder.flatMap(k => engine[k]?.controls || []);
 }
+/** A surface whose shader does not compile on this graphics chip is left out, so the rest of the person still shows. e: the error of a frame. Returns the name of what is gone, or ''. */
+export function leaveOut(E, e) {
+  const t = e?.message || ''; if (/Shader skin wire/.test(t)) { E.noWire = true; E.params.layers.wire = 0; return 'wire'; } const n = e?.owner || /Shader ([a-z]+)/i.exec(t)?.[1], L = n ? E.materials.filter(x => x.name.split(' ')[0] === n) : []; if (!L.length) return ''; console.warn(`left out: ${n}`); for (const m of L) E.removeMaterial(m);
+  if (/^(glasses|earrings)$/.test(n)) E.params[n].style = 'none'; if (n === 'hair') E.hairVolume.on = false; if (n === 'skin') E.addMaterial(createClay(E, ['skinHead', 'skinBody'])); return n;
+}
 /** Shows the person asked for; a download may fail once. After that somebody else is better than nobody, and engine.failed.person says who is missing. */
 async function bringIn(engine, id) {
   const P = engine.people, first = P.list.find(x => x.id === id)?.id || id, rest = P.list.filter(x => x.id !== first && !x.local).slice(0, 2).map(x => x.id); let lost = null;

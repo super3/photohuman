@@ -6,7 +6,7 @@ import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
   const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
-  const mine = shelf.cards(), [list, first] = await Promise.all([fetch(base + 'index.json').then(r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
+  const mine = engine.guest ? Promise.resolve([]) : shelf.cards() /* on somebody else's page the visitor's own people stay out of it */, [list, first] = await Promise.all([fetch(base + 'index.json').then(r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
   const get = e => {
     let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };
@@ -102,7 +102,7 @@ export async function create(engine) {
       const at = list.indexOf(e); if (at < 0) return null; list.splice(at, 1); if (e.data) gone.set(id, { e, at }); await shelf.drop(id).catch(() => {}); e.saved = false; if (was && self.current?.id === id) await self.load(list[Math.min(at, list.length - 1)].id); free(id); say(); return e;
     },
     async restore(id) { const g = gone.get(id); if (!g) return null; gone.delete(id); list.splice(Math.min(g.at, list.length), 0, g.e); say(); await self.keep(id); return g.e; },
-    update() { dress(); },
+    update() { dress(); }, destroy() { globalThis.removeEventListener?.('pagehide', remember); },
     controls: [],
   };
   const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && [NOW, ...MOVES].includes(c.stance ?? 0)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };

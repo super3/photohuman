@@ -62,6 +62,7 @@ export class Acting {
   motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : null; if (!id) return; this.flipSide = -this.flipSide; for (const m of this.moves) if (m.t > .25 || m.id === id) m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
   useVideo(file) { this._quit(); this.playing = 'video'; return this.video.use(file).finally(() => { if (this.playing === 'video') this.playing = null; }); }
   _quit() { this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
+  destroy() { this._quit(); this.off = true; this.cbs.clear(); this.talk.close(); this.video.close(); }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
   /** A new person gets a fitting voice, unless the user has chosen one. */
   setPerson(p) { const a = this.engine.params.acting; if (!p || p.id === this.person) return; this.person = p.id; this.blinker.wake(); const own = p.params?.acting?.voice || VOICE_OF[p.id] || (p.params?.beard?.style && p.params.beard.style !== 'none' ? 'am_michael' : null); if (own && (a.voice === (this.given || 'af_heart') || p.params?.acting?.voice)) a.voice = this.given = own; }

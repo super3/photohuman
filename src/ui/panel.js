@@ -58,9 +58,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
       group('Finish', [['contrast', 'Contrast', .7, 1.6], ['saturation', 'Colour', 0, 1.8], ['warmth', 'Warmth', -1, 1], ['bloom', 'Glow', 0, .4], ['vignette', 'Dark corners', 0, 1], ['grain', 'Grain', 0, .2], ['sharpen', 'Sharpness', 0, 1]].map(([key, label, min, max]) => range(S, { key, label, min, max, step: .005 }))), ...auto('Light'),
       group('Preview quality', [choice(S, { name: 'Preview quality', options: ['auto', 'low', 'medium', 'high'].map(v => ({ value: v, label: words(v) })), get: () => quality.mode, set: v => { quality.set(v); app.relayout(); S.save(); }, cols: 4 }), h('p.note', null, 'Auto keeps motion smooth. Photos always render at full quality.')])];
   }
-  // what a pasted or saved setting may be; a colour with its own picker is free
-  S.ranges = {}; S.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) };
-  for (const c of E.controls || []) if (c.key && c.type === 'range') S.ranges[c.key] = c; else if (c.key && c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !E.controls.some(x => x.key === c.key && x.type === 'color')) S.options[c.key] = new Set([...c.options.map(x => x.value), S.get(c.key)]);
+  S.learn();
 
   const keysOf = t => ({ Face: E.human.meta.faceSliders.map(n => 'face:' + n), Body: E.human.meta.bodySliders.map(n => 'body:' + n), Light: [...Object.keys(S.scene), 'lens'] })[t] || []; const resetKeys = t => [...keysOf(t), ...ctl(t).map(c => c.key).filter(Boolean)];
   const undo = h('button.plain', { 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)', onclick: () => S.undo() }, icon('undo')), redo = h('button.plain', { 'aria-label': 'Redo', title: 'Redo (Shift+Ctrl+Z)', onclick: () => S.redo() }, icon('redo')), reset = h('button.plain.text', { onclick: () => { S.reset(resetKeys(cur)); toast(`${cur} settings are back to where they started. Undo brings yours back.`); btn[cur].focus({ preventScroll: true }); } }, 'Reset all');

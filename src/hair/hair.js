@@ -71,6 +71,7 @@ class Hair {
       w.onmessage = ({ data }) => this._done(data); w.onerror = e => { console.warn('hair worker stopped: ' + e.message); this._local(); this.busy = null; this.sentShape = null; this.check(true); }; /* the page has not seen the shape yet, so that job starts afresh */ this.worker = w;
     } catch (e) { await this._local(); }
   }
+  destroy() { this.worker?.terminate(); this.worker = this.busy = null; }
   async _local() { this.worker?.terminate(); this.worker = null; if (!this.local) { const { Groomer } = await import('./groom.js'); this.local = new Groomer(this.mesh); } } // workers blocked: grow on the page in short slices
   _shape() {
     const H = this.engine.human, n = H.nBody * 3, ex = H.extras.filter(g => g.on !== false); let s = 0; for (let i = 0; i < n; i += 31) s = Math.imul(s ^ (H.rest[i] * 1e6 | 0), 0x01000193) + i | 0; let c = 0; for (const g of ex) c = Math.imul(c ^ g.n, 0x01000193) + g.off | 0; const eyes = H.eyes.map(e => e.slice()); return { body: s, cloth: c, ex, eyes };

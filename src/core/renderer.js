@@ -59,6 +59,8 @@ export class Engine {
   addModule(m) { this.modules.push(m); return m; }           // {update(engine, dt)} runs before the human is deformed
   addMaterial(m) { this.materials.push(m); return m; }
   removeMaterial(m) { this.materials = this.materials.filter(x => x !== m); }
+  /** The end: modules with a destroy() let go of workers, sound and listeners, and the graphics chip gets everything back at once. */
+  destroy() { for (const m of this.modules) try { m.destroy?.(); } catch (e) { console.warn(e); } this.modules = []; this.materials = []; this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   /** Bindings every material needs. */
   shared() { const h = this.human; return this._shared = { tPos: h.posTex, tPrev: h.prevPosTex, tNrm: h.nrmTex, tRestPos: h.tRest, tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, tHairVol: this.hairVolume.tex, tAO: this.aoTex || this.white }; }
   _shadowSetup(n) {
