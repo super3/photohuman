@@ -7,7 +7,7 @@ export const VOICES = [
   { id: 'am_michael', label: 'Michael', hint: 'Calm American voice, male' }, { id: 'am_puck', label: 'Puck', hint: 'Lively American voice, male' }, { id: 'bm_george', label: 'George', hint: 'British voice, male' },
 ];
 /** Which voice suits whom, until the user picks one. A person may also name one in params.acting.voice. */
-export const VOICE_OF = { samuel: 'bm_george', ingrid: 'bf_emma', mei: 'af_bella', arjun: 'am_puck', rosa: 'af_heart', amara: 'af_bella', tomas: 'am_michael', kenji: 'bm_george' };
+export const VOICE_OF = { samuel: 'bm_george', ingrid: 'bf_emma', mei: 'af_bella', arjun: 'am_puck', rosa: 'af_heart', tomas: 'am_michael' };
 /** Letters the word lists cannot read: every script but the Latin one. */
 const FOREIGN = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u, READABLE = /[\p{Script=Latin}\d]/u;
 const abort = () => Object.assign(new Error('stopped'), { name: 'AbortError' }), LEAD = .035; // the picture is this much ahead: lips move first, and a frame takes time to appear

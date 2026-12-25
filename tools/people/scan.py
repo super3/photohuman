@@ -10,9 +10,7 @@ CAST = {
  'mei': ('a 27 year old East Asian woman with light even skin, soft oval face, small nose and natural full lips', 31),
  'arjun': ('a 34 year old Indian man with medium brown skin, strong jaw, straight prominent nose and slightly dark under-eyes', 41),
  'rosa': ('a 53 year old Latina woman with olive tan skin, warm round face, smile lines, fine wrinkles around the eyes and soft jawline', 51),
- 'amara': ('a 28 year old West African woman with very dark smooth skin, wide cheekbones, broad nose and full lips', 61),
  'tomas': ('a 46 year old Central European man with ruddy weathered fair skin, long face, crooked nose, visible pores, frown lines and a cleft chin', 71),
- 'kenji': ('a 73 year old Japanese man with thin wrinkled skin, sagging cheeks, deep forehead lines, two or three faint age spots and thin lips', 81),
 }
 LOOK = ('completely bald smooth shaved head, clean-shaven face, no eyebrows, no makeup, neutral relaxed expression, mouth closed, eyes open looking straight ahead. '
         'Flat, even, shadowless cross-polarized light from all sides, completely matte dry powdered skin without any highlights or shine, plain mid grey background, bare neck and shoulders. Extremely detailed natural skin with fine pores, no moles, slight natural asymmetry. '
