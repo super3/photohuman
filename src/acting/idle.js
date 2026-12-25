@@ -39,6 +39,8 @@ export class Gaze {
     this.patience ??= rand(4, 8); if (!this.away && this.patience <= 0) { const side = R() < .5 ? -1 : 1, up = R() < .28; this.off = [side * rand(7, 17) * DEG * s, (up ? -rand(3, 9) : rand(1, 10)) * DEG]; this.away = true; this.hold = rand(.5, 1.5) * (busy ? .75 : 1); this.patience = busy ? rand(2.4, 5.5) : rand(4.5, 11); return; }
     this.away = false; this.off = [gauss() * .75 * DEG, gauss() * .55 * DEG + (R() < .2 ? 1.1 * DEG : 0)]; this.hold = clamp(Math.exp(-.05 + .55 * gauss()), .3, 3.2); this.patience -= this.hold;
   }
+  /** The body has turned by this much underneath: whatever the eyes were on is now that much to the other side. */
+  carry(yaw) { for (const p of [this.cur, this.from, this.to]) p[0] -= yaw; }
   look(dx, dy, hold) { this.off = [dx, dy]; this.away = true; this.hold = hold; }
   update(dt, base, mode, alive, busy) {
     this.hold -= dt; if (alive) { if (this.hold <= 0) this._next(mode, busy); } else { this.off[0] = this.off[1] = 0; this.away = false; }
