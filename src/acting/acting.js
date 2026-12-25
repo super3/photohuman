@@ -5,7 +5,7 @@ import { FEELINGS, zone } from './feelings.js';
 import { Blink, Gaze, Breath, Micro, Posture, aim, drift, spring, rand } from './idle.js';
 import { CLIPS, Clip } from './clips.js';
 import { MOTIONS } from './motions.js';
-import { Talk, VOICES, VOICE_OF } from './talk.js';
+import { Talk, VOICES, OLD, suits } from './talk.js';
 import { FaceVideo } from './video.js';
 
 /** Sliders under "Muscles": label -> face controls at full strength. Two-way sliders have a second set for negative values. */
@@ -23,7 +23,7 @@ const turn = (y, p) => { const a = y / 2, b = p / 2, w = Math.cos(a) * Math.cos(
 export class Acting {
   constructor(engine) {
     this.engine = engine; const H = this.h = engine.human; this.face = new Face(H); this.X = H.exprIndex; this.set = s => weights(H, s); const Z = this.zones = H.meta.expressions.map(zone);
-    engine.addDefaults({ acting: { alive: true, feeling: 'Neutral', strength: 1, voice: 'af_heart', gaze: 'viewer', muscles: Object.fromEntries(MUSCLES.map(m => [m[0], 0])) } });
+    engine.addDefaults({ acting: { alive: true, feeling: 'Neutral', strength: 1, voice: VOICES[0].id, gaze: 'viewer', muscles: Object.fromEntries(MUSCLES.map(m => [m[0], 0])) } });
     this.feel = Object.fromEntries(Object.entries(FEELINGS).map(([k, f]) => [k, { ...f, e: this.set(f.face) }])); this.muscle = MUSCLES.map(([k, , a, b]) => [k, this.set(a), b && this.set(b)]);
     this.fs = Array.from({ length: 68 }, () => ({ x: 0, v: 0 })); const Wz = { brow: 13, lid: 14, cheek: 10, mouth: 10.5, tongue: 14 }; this.fw = Z.map(z => Wz[z]); // springs that carry the face from one feeling to the next
     this.fh = Array.from({ length: 6 }, () => ({ x: 0, v: 0 })); this.ms = Array.from({ length: 3 }, () => ({ x: 0, v: 0 })); this.hs = Array.from({ length: 3 }, () => ({ x: 0, v: 0 }));
@@ -31,13 +31,13 @@ export class Acting {
     const keep = { lip_corner_puller: .5, cheek_raiser: .85, lip_corner_depressor: .55, jaw_drop: .1, upper_lip_raiser: .3, lower_lip_depressor: .25, dimpler: .4, nose_wrinkler: .8, lip_stretcher: .5, mouth: .5, lip_pressor: 0, lip_tightener: .1, chin_raiser: .15 }; this.talkKeep = H.meta.expressions.map((n, i) => Z[i] === 'brow' || Z[i] === 'lid' ? 1 : (Object.entries(keep).find(([k]) => n.startsWith(k)) || [0, 0])[1]);
     this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
-    this.t = 0; this.life = 1; this.laughT = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
+    this.t = 0; this.life = 1; this.laughT = this.glow = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
     this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
     this.talk = new Talk(this); this.video = new FaceVideo(this);
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
     const C = (group, o) => ({ tab: 'Acting', group, ...o }), opt = a => a.map(([value, label]) => ({ value, label }));
     this.controls = [
-      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })) }),
+      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', cols: 4, options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })), renamed: OLD }),
       C('Performances', { label: '', name: 'Performances', type: 'choice', cols: 2, options: [...this.performances.map(p => ({ value: p.id, label: p.label })), { value: 'stop', label: 'Stop' }], get: () => this.playing, set: v => { v === 'stop' ? this.stop() : this.play(v); } }),
       C('Feeling', { key: 'acting.feeling', label: '', name: 'Feeling', type: 'choice', cols: 2, options: opt(Object.keys(FEELINGS).map(k => [k, k])) }), C('Feeling', { key: 'acting.strength', label: 'Strength', type: 'range', min: 0, max: 1.5, step: .01 }),
       C('Feeling', { key: 'acting.gaze', label: 'Eyes', type: 'choice', cols: 3, options: opt([['viewer', 'At you'], ['around', 'Around'], ['ahead', 'Ahead']]) }), C('Feeling', { key: 'acting.alive', label: 'Alive', type: 'toggle', hint: 'Breathing, blinking and small movements' }),
@@ -53,6 +53,8 @@ export class Acting {
   report(p) { this._status = { ...this._status, busy: false, progress: null, error: null, ...p }; for (const f of this.cbs) try { f(this._status); } catch (e) { console.warn(e); } }
   /** Speaks a text. Resolves when the person has finished (or was stopped). */
   say(text, { voice } = {}) { this._quit(); this.playing = null; return this.talk.say(text, voice || this.engine.params.acting.voice); }
+  /** Gets the voice ready while somebody is still typing. */
+  warm(voice) { this.warmed ||= this.talk.warm(voice || this.engine.params.acting.voice).then(ok => { if (!ok) this.warmed = null; }); }
   /** 'speech' | 'feelings' | 'range' | 'stop' (labels work too). */
   play(name) {
     const k = String(name).toLowerCase(), id = /range/.test(k) ? 'range' : /feel/.test(k) ? 'feelings' : /speech|talk/.test(k) ? 'speech' : null; this._quit(); if (!id) return this.stop(); this.playing = id;
@@ -63,13 +65,15 @@ export class Acting {
   useVideo(file) { this._quit(); this.playing = 'video'; return this.video.use(file).finally(() => { if (this.playing === 'video') this.playing = null; }); }
   _quit() { this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
-  /** A new person gets a fitting voice, unless the user has chosen one. */
-  setPerson(p) { const a = this.engine.params.acting; if (!p || p.id === this.person) return; this.person = p.id; this.blinker.wake(); const own = p.params?.acting?.voice || VOICE_OF[p.id] || (p.params?.beard?.style && p.params.beard.style !== 'none' ? 'am_michael' : null); if (own && (a.voice === (this.given || 'af_heart') || p.params?.acting?.voice)) a.voice = this.given = own; }
+  /** A new person gets a fitting voice, unless the visitor has chosen one. */
+  setPerson(p) { if (!p || p.id === this.who?.id) return; this.who = p; this.blinker.wake(); this.fitVoice(); }
+  /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
+  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice === (this.given || VOICES[0].id)) a.voice = v; this.given = v; }
   /** Holds still (sound included) while a photo is rendered. */
   pause(on = true) { if (on && !this.paused && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; } /* never caught in the middle of a blink */ this.paused = on; this.talk.pause(on); this.video.pause(on); }
 
   update(engine, dt) {
-    if (this.off || this.paused) return; dt = clamp(dt, 0, .12); this.t += dt; const P = engine.params.acting, H = this.h, X = this.X, t = this.t, w = this.w, G = this.gazer, d1st = this.begun ? dt : 9; w.fill(0); this.begun = true; // the first picture starts settled
+    if (this.off || this.paused) return; dt = clamp(dt, 0, .12); this.t += dt; this.fitVoice(); const P = engine.params.acting, H = this.h, X = this.X, t = this.t, w = this.w, G = this.gazer, d1st = this.begun ? dt : 9; w.fill(0); this.begun = true; // the first picture starts settled
     this.life += ((P.alive ? 1 : 0) - this.life) * (1 - Math.exp(-dt * 5)); const life = this.life < .002 ? 0 : this.life;
     const talk = this.talk.update(dt), vid = this.video.update(dt); const tw = talk.w, vw = vid.w;
     // --- performance clip
@@ -85,7 +89,8 @@ export class Acting {
     if (laugh > .05) { const L = this; L.laughT += dt; if (!L.bout || L.laughT > L.bout.d + L.bout.gap) { L.laughT = 0; L.bout = { d: rand(1.1, 2), gap: rand(.5, 1.5), f: rand(4.3, 5) }; } const b = L.bout, lt = L.laughT, env = smooth(0, .12, lt) * (1 - smooth(b.d * .5, b.d, lt)) * laugh, p = env * (.5 - .5 * Math.cos(2 * Math.PI * b.f * lt)), rest = laugh * (1 - env); lean += .016 * p; sh += .55 * p; nod += -.035 * env + .02 * p; w[X.jaw_drop] += .1 * p - .16 * rest * w[X.jaw_drop]; for (const n of ['eyes_closed_l', 'eyes_closed_r']) w[X[n]] += .1 * env; w[X.lip_stretcher_l] += .05 * p; w[X.lip_stretcher_r] += .05 * p; }
     // --- speech
     let seal = 0; if (tw > 0) { for (let s = 0; s < 68; s++) w[s] += talk.e[s] * tw; seal = talk.seal * tw; nod += talk.head[0] * tw; yaw += talk.head[1] * tw; roll += talk.head[2] * tw; lean += talk.lean * tw; if (talk.blink && life > .5) this.blinker.ask();
-      const kind = tw * (P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S)) * (this.playing === 'speech' ? 1 : .6); for (let s = 0; s < 68; s++) w[s] += this.warm[s] * kind; } // people look a little friendlier when they speak to someone
+      if (tw > .3) { this.laughT = .02; this.bout = { d: .01, gap: 2.5, f: 4.6 }; } } // somebody who laughs does not burst out right after the last word
+    const calmFace = P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S), kind = tw * (this.playing === 'speech' ? 1 : .6); this.glow = Math.max(kind, this.glow * Math.exp(-dt / 2.5)); if (this.glow > .002) { const k = this.glow * calmFace * alone; for (let s = 0; s < 68; s++) w[s] += this.warm[s] * k; } // people look a little friendlier when they speak to someone, and it fades slowly afterwards
     // --- idle life
     const calm = life * (1 - still) * (1 - vw); this.breath.speech = tw > .5 ? talk.breath : null; const br = life * (this.breath.update(dt, (F.breath || 1) * (1 + .5 * laugh)) - .3) * (1 - .5 * vw);
     if (life) { this.micro.update(dt, calm * (1 - tw) * (P.feeling === 'Neutral' || !S ? 1 : .4), w); const m = this.micro.head; nod += m[0]; yaw += m[1]; roll += m[2];

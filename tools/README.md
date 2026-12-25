@@ -4,7 +4,7 @@ The app needs none of this: everything these scripts make is already in `assets/
 
 ## What they need
 
-Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
+Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers scipy huggingface_hub` (`bake_sounds.py`) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
 
 Downloads go into `models/` in the root of the repository (git ignores it), or into the folder that `HE_MODELS` names. Get only what your tool needs:
 
@@ -18,7 +18,9 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/hdri8k/` | `<name>.hdr`, 8K, for the floors (`bake_floor.py` needs the 2K file as well) | Poly Haven |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
-| any folder | the voice model and voices for `bake_voice.mjs`, the dictionaries for `bake_voice.py` (paths are arguments) | links in `../docs/CREDITS.md` |
+| any folder | for `bake_voice.mjs`: the packed voice model as `model.bin` | `phonon-31m-en-webgpu`, link in `../docs/CREDITS.md` |
+| the same folder | `tokenizer.json` (there `tokenizer.5.0.0.json`) and the voices as `<Name>.safetensors` | `phonon-31m-en` and `phonon-voices`, links there |
+| any folder | the dictionaries for `bake_voice.py` (paths are arguments) | links there |
 
 ## What makes what
 
@@ -28,7 +30,10 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles |
 | `bake_env.py`, `bake_floor.py` | `assets/env/*`: rooms, their lights and floors |
-| `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
+| `bake_voice.mjs` | `assets/voice/`: the voice model in parts, the voices, the recorded speeches |
+| `bake_voice.py` | `assets/voice/words_*`, `guess_*`: how words are pronounced |
+| `bake_sounds.mjs`, `bake_sounds.py` | `assets/voice/sounds.bin`: how to find each speech sound, for the lips |
+| `phonon.ts` | `vendor/phonon/phonon.js`, from the sources of the voice runtime (steps at its top) |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
