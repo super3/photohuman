@@ -142,6 +142,8 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-
 button.drawn{display:grid;gap:3px;justify-items:center;align-content:center;padding:7px 4px 6px;font-weight:400}
 button.drawn svg{width:100%;max-width:74px;height:auto;display:block;opacity:.85}
 button.drawn[aria-pressed=true] svg{opacity:1}
+button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){align-content:start}
+button.drawn.small svg{max-width:46px}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}
