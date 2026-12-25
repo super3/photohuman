@@ -31,6 +31,10 @@ export class Talk {
   }
   /** Must run inside a click. */
   _audio() { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!this.ctx && C) { this.ctx = new C({ latencyHint: 'interactive' }); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); } if (this.ctx?.state !== 'running') this.ctx?.resume?.().catch(() => {}); } catch (e) { this.ctx = null; } }
+  /** Speaks into another sound card, one with a clock of its own, until it is taken back (null). A film brings one, see src/film/sound.js. */
+  through(ctx) { this.stop(); this.own ||= { ctx: this.ctx, gain: this.gain }; if (ctx) { this.ctx = ctx; this.gain = ctx.createGain(); this.gain.connect(ctx.destination); } else { Object.assign(this, this.own); this.own = null; } }
+  /** True while something is being said of which every piece has been made and queued. */
+  get whole() { return !!this.fin; }
   get heard() { const c = this.ctx; return c.currentTime - clamp(c.outputLatency || c.baseLatency || 0, 0, .35); }
   /** Starts a new line; the clock follows the sound card when there is sound. */
   _begin(silent) { const id = ++this.job; this.segs = []; this.silent = silent || !this.ctx; this.held_ = false; this.clock = this.silent ? 0 : this.heard; this.end = this.clock; this.stall = 0; return id; }
