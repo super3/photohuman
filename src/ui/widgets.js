@@ -47,8 +47,9 @@ export function fromControl(S, engine, c) {
   try {
     if (c.type === 'action') return action(c.label, async e => { const b = e.currentTarget; b.disabled = true; try { S.mark(); await c.run(engine); S.emit(); S.save(); } catch (x) { console.warn(x); S.fail?.(`${c.label} did not work.`); } finally { b.disabled = false; } }, { title: c.hint || '' });
     if (c.key && S.get(c.key) === undefined && !c.get) { console.warn(`control ${c.key}: no such setting`); return null; }
-    const brit = t => t?.replace(/\b([Cc])olor/g, '$1olour'), o = { ...c, label: brit(c.label), hint: brit(c.hint) }; if (c.type === 'color') o.names = v => engine.controls?.find(x => x.key === c.key && x.options)?.options.find(x => x.value === v)?.swatch; if (c.run && c.key) o.set = v => { S.edit(c.key, v); c.run(engine, v); };
-    return c.type === 'range' ? range(S, o) : c.type === 'choice' ? choice(S, o) : c.type === 'toggle' ? toggle(S, o) : c.type === 'color' ? color(S, o) : null;
+    const brit = t => t?.replace(/\b([Cc])olor/g, '$1olour'), o = { ...c, label: brit(c.label), hint: brit(c.hint) }; if (c.type === 'color') o.names = v => engine.controls?.find(x => x.key === c.key && x.options)?.options.find(x => x.value === v)?.swatch; if (c.run && c.key) o.set = v => { S.mark(); S.raw(c.key, v); c.run(engine, v); S.emit(c.key); S.save(); };
+    const w = c.type === 'range' ? range(S, o) : c.type === 'choice' ? choice(S, o) : c.type === 'toggle' ? toggle(S, o) : c.type === 'color' ? color(S, o) : null; if (!w || !c.when) return w;
+    const { sync } = w; w.sync = () => { if (!(w.el.hidden = !c.when())) sync(); }; w.sync(); return w; // shown only when it makes a difference
   } catch (x) { console.warn(`control ${c.key || c.label}:`, x); return null; }
 }
 

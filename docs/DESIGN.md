@@ -53,7 +53,7 @@ Pass order: module updates → CPU morphs → GPU skinning + normals → shadow 
 
 ## Module interface
 Each module exports `async create(engine)` returning an object kept as `engine.<name>`; it registers its defaults with `engine.addDefaults({<section>:{...}})`, its materials, optional `update(engine,dt)` via `engine.addModule(this)`, and `controls` (below). It must react to parameter changes by comparing values each frame (cheap) so the UI only ever writes `engine.params`, plus `setPerson(person)` when the person changes.
-`controls`: array read by the UI: `{tab, group, key:'skin.tone', label, type:'range'|'choice'|'color'|'toggle'|'action', min,max,step, options:[{value,label,swatch?}], hint?, run?(engine)}`. Labels are plain words in sentence case.
+`controls`: array read by the UI: `{tab, group, key:'skin.tone', label, type:'range'|'choice'|'color'|'toggle'|'action', min,max,step, options:[{value,label,swatch?}], hint?, when?(), run?(engine, value)}`. Labels are plain words in sentence case. `when` hides a control while it returns false. A choice with `run` may change other settings too; it is one step for undo.
 
 | Module | Files |
 |---|---|
@@ -61,6 +61,7 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | people | `tools/people/*`, `assets/people/*`, `src/people.js` |
 | skin | `src/materials/skin.js`, `tools/bake_skin.py`, `assets/tex/skin_*` |
 | eyes, mouth | `src/materials/eyes.js`, `src/materials/mouth.js`, `tools/bake_eyes.py`, `assets/tex/{eye,mouth}_*` |
+| make-up | `src/makeup.js`, `src/materials/makeup.js` |
 | hair | `src/hair/*` |
 | clothes | `src/materials/cloth.js`, `src/clothes.js`, `tools/bake_garments.py`, `assets/garments/*` |
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
@@ -74,6 +75,15 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 - **Movement**: the meshes stay in the rest space of the head and are drawn with the head joint's matrix, now and last frame (`uM`, `uMP`). Cheeks, brows and a wrinkled nose push them forward (`_pressed`: skin that expressions move against `wall`, the back of the frame; the skin under the pads gives way instead).
 - **Drawing** (`src/materials/glass.js`): the frame is an ordinary opaque material, so it has shadows, AO and depth. Lenses, nose pads and see-through acetate are drawn at the end of the hair pass (`kind: 'hair'`), blended, so brows, lashes and hair stay visible behind them. Dark lenses let a random part of the light through in the shadow maps. The shaders are compiled when the Clothes tab opens (`engine.glasses.warm()`) or with the first pair, in the background: until they are done nothing is drawn.
 - **Build-up**: they glide in from the front once the clothing wipe has reached the middle of the face.
+
+### Make-up
+`params.makeup`: strengths 0..1 (`clean, base, conceal, blush, contour, glow, shadow, crease, lower, shimmer, liner, linerLow, wing, soft, mascara, brows, lips, lipLine, lipBlur`), -1..1 (`shade, finish, browShade, lipEdge`), colours as hex, `blushPlace` apples, cheekbones, lifted or nose, `contourPlace` cheeks, jaw or all, `lipFinish` matte, satin or gloss, `amount` for all of it at once and `look`, the ready-made look it started from. Everything is 0 by default. No assets.
+- **No cost without it**: `src/materials/makeup.js` is fetched when the tab opens or the first product goes on. It asks `engine.skin.variant()` for a second version of the skin's SHADE program, with `MAKEUP` defined, and `src/makeup.js` puts that in place of the plain one while somebody wears any. It compiles in the background; until then, or if it fails, the skin is drawn bare. `ready()` waits for it. `#ifdef MAKEUP` marks the places in `skin.js`; without it the shader text is what it was.
+- **Where things go**: `places()` works out for every vertex of the average head where it is in millimetres, how far inside the edge of the lips, and where it is along the eye and from the two lash lines (lids: the mean of open and shut). The shader draws every product from those numbers, so edges stay sharp in a close-up and move with lids and lips. Coordinates in the shader are those of the average head: x from the middle, y up from 1.545 m, z forwards.
+- **Colour**: skin colour is split, as logarithms, into its even tone (`tEven`, 256 px, made once per person without brows, beard and lips), patches and fine detail. Foundation and concealer take out patches and leave the detail, so pores and freckles stay; blush and contour filter what is there; eye shadow, liner and lipstick cover it. Shades follow the measured depth of the skin (`skin.depth()`): the looks have three colours each for pale, medium and deep skin.
+- **Cleanser** (`clean`) is for people from photos who already wear some: lids, cheeks and lips go back towards the even tone of the skin. It cannot know what was underneath.
+- **Mascara** makes the lashes grow again, longer, denser, darker and more in tufts (`src/hair/hair.js`). Brow filling uses the brow's own colour between the hairs.
+- To add a look, add an entry to `LOOKS` in `src/makeup.js`.
 
 ### People (`assets/people/index.json`)
 `[{id,name,blurb,thumb,mesh,albedo,relief,params:{skin,eyes,hair,clothes,face,body}}]`; paths relative to `assets/people/`.

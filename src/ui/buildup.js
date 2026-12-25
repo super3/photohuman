@@ -94,7 +94,7 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
   /** The next picture starts at rest: the head already looks where it should, and the hair is not thrown about by the jump. */
   const settle = () => { E.reset = true; if (E.acting) E.acting.begun = false; for (const L of Object.values(E.hair?.layers || {})) if (L?.sim) L.sim.fresh = true; };
   /** Has the visitor changed something that the stored portrait does not show? */
-  const other = S => { try { const x = S.export(); return x.blend || Object.keys(x.face).length || Object.keys(x.p).some(k => /^(skin|eyes|hair|beard|brows|lashes|clothes|glasses)\./.test(k)); } catch { return false; } };
+  const other = S => { try { const x = S.export(); return x.blend || Object.keys(x.face).length || Object.keys(x.p).some(k => /^(skin|eyes|hair|beard|brows|lashes|clothes|glasses|makeup)\./.test(k)); } catch { return false; } };
   /** A small portrait of the person as they are now, framed like the stored ones: a few live frames that nobody sees. */
   function portrait() {
     if (E.photo || E.hair?.busy) return null; const C = E.canvas, keep = { ...E.camera }, focus = E.focus, asp = C.width / C.height, tan = Math.tan(11.5 * D), t = tan * (asp < 1 ? Math.min(1.45, 1 / asp) : 1), far = Math.max(1, .8 * tan / (t * asp)), tall = rig.tall?.() || 0;

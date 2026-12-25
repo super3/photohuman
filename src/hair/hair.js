@@ -20,13 +20,15 @@ export const DEFAULTS = {
   beard: { style: 'none', length: 1, density: 1, curl: .5, frizz: .5, volume: .5, clump: .5, shade: 0, redness: .25, grey: 0, patchy: 0, ...Object.fromEntries(ZONED.map(k => [k, null])) },
   lashes: { length: 1, density: 1, curl: .5, thickness: 1 }, fuzz: .5,
 };
+/** How much mascara is on, 0 to 1 in steps: every step makes the lashes grow again. */
+const mascara = P => Math.round(clamp(P.makeup?.amount * P.makeup?.mascara || 0) * 20) / 20;
 /** What the groom needs from the settings; a changed string means that layer has to grow again. */
 export const shapeOf = {
   scalp: P => { const h = P.hair; return { style: scalpStyle(h.style), length: clamp(+h.length, .3, 1.8), volume: +h.volume, curl: +h.curl, frizz: +h.frizz, clump: +h.clump, part: +h.part, hairline: +h.hairline, temples: +(h.temples || 0), fade: +h.fade, density: clamp(+h.density, .2, 1.3), thinning: +h.thinning }; },
   beard: P => { const b = P.beard, o = { style: beardStyle(b.style), length: clamp(+b.length, .3, 2.2), density: clamp(+b.density, 0, 1.6), curl: +b.curl, frizz: +b.frizz, volume: +b.volume, clump: +b.clump, patchy: clamp(+b.patchy || 0) };
     const d = own(b, 'Density'), l = own(b, 'Length'), g = own(b, 'Grey'); if (any([...d, ...l])) o.zones = { density: d.map(x => clamp(+(x ?? 1), 0, 2)), length: l.map(x => clamp(+(x ?? 1), .1, 2.5)) }; if (any(g)) o.greys = g.map(x => clamp(+(x ?? 0), -1, 1)); return o; },
   brows: P => { const b = P.brows; return { density: clamp(+b.density, 0, 1.6), thickness: clamp(+b.thickness * 1.35, .2, 1.8), length: clamp(+b.length, .4, 1.6), height: +b.height, arch: clamp(+b.arch || 0, -1, 1) }; },
-  lashes: P => { const l = P.lashes; return { length: clamp(+l.length, 0, 1.6), density: clamp(+l.density, 0, 1.6), curl: +l.curl, thickness: clamp(+l.thickness, .4, 1.8) }; },
+  lashes: P => { const l = P.lashes, m = mascara(P); return { length: clamp(l.length * (1 + .2 * m), 0, 1.7), density: clamp(l.density * (1 + .25 * m), 0, 1.7), curl: clamp(+l.curl + .15 * m), thickness: clamp(l.thickness * (1 + .6 * m), .4, 2.4), ...(m ? { clump: m } : {}) }; },
   fuzz: P => ({ amount: +(P.fuzz?.amount ?? P.fuzz) > .01 ? 1 : 0 }),
 };
 const hex = c => { if (Array.isArray(c)) return c; const n = parseInt(String(c).replace('#', ''), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v < .04045 ? v / 12.92 : pow((v + .055) / 1.055, 2.4); }); };
@@ -35,7 +37,7 @@ const melanin = m => 5.2 * pow(clamp(m), 3.3); // slider -> pigment: 0 platinum,
 /** Pigment uniforms for one kind of hair. */
 export function uniformsOf(P, kind, skin = .2) {
   const h = P.hair, b = P.beard, w = P.brows, m = clamp(+h.melanin); let eu = melanin(m), ph = .9 * h.redness * h.redness * (1.2 - .5 * m), grey = +h.grey, dye = [0, 0, 0, 0]; const vary = +h.variation * .8, set = (s, r, g) => { eu = melanin(clamp(m + s)); ph = r * r; grey = g; };
-  if (kind === 0) dye = [...hex(h.dye).map(c => pow(log(max(c, .0006)) / 5.89, 2)), clamp(+h.dyeAmount)]; else if (kind === 1) set(b.shade * .5 + .03, +b.redness, +b.grey); else if (kind === 2) set(w.shade * .5 + .08 * (1 - m), +h.redness, +w.grey); else if (kind === 3) { eu = max(melanin(m) * 1.6, 2.4); ph = .1; grey = 0; } else { eu = .012 + .9 * skin; ph = .02 + .04 * skin; grey = 0; } /* down is as pale as the skin it stands on: any darker or lighter and it draws a line along the chin */
+  if (kind === 0) dye = [...hex(h.dye).map(c => pow(log(max(c, .0006)) / 5.89, 2)), clamp(+h.dyeAmount)]; else if (kind === 1) set(b.shade * .5 + .03, +b.redness, +b.grey); else if (kind === 2) set(w.shade * .5 + .08 * (1 - m), +h.redness, +w.grey); else if (kind === 3) { const c = mascara(P); eu = max(melanin(m) * 1.6, 2.4); eu += c * (P.makeup?.mascaraColor === 'brown' ? 2.2 - .5 * eu : 9); ph = .1; grey = 0; } else { eu = .012 + .9 * skin; ph = .02 + .04 * skin; grey = 0; } /* down is as pale as the skin it stands on: any darker or lighter and it draws a line along the chin */
   const g = clamp(grey); if (kind < 3) eu *= 1 - .6 * g * g; /* what is still dark on a grey head has faded too */ const share = kind === 1 ? greyShare(g) : pow(g, [2.1, 1, 2.6, 1, 1][kind]); // a little grey is seen late, and then it goes quickly
   return { uPig: [eu, ph, share, vary], uDye: dye };
 }

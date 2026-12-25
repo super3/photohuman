@@ -21,7 +21,7 @@ const REASON = {
 };
 function report(e) { console.error(e); const r = REASON[e?.message]; if (r) return fail(...r, { button: 'Try again' }); const net = /fetch|network|load|\b[45]\d\d\b/i.test(e?.message || ''); fail(net ? 'Part of Photohuman did not arrive' : 'Photohuman stopped unexpectedly', net ? 'A file could not be downloaded. Check the connection, then reload the page.' : 'Something went wrong while starting. Reloading usually fixes it. If it does not, try another browser.', { detail: [e, e?.cause].filter(Boolean).map(x => x.stack || x).join('\n').slice(0, 1200) }); }
 
-const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', acting: 'Movement and speech' };
+const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', acting: 'Movement and speech', makeup: 'Make-up' };
 /** One sentence about what did not arrive at the start, or ''. */
 function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.list.find(x => x.id === F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
 
