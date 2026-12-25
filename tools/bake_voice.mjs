@@ -14,12 +14,12 @@ const SPEECH = {
   delia: "Hello! I'm so glad you stopped by. You can change almost anything about me: my eyes, my hair, even the light in this room. Go ahead, play around. I'll be right here.",
   maeve: "Good afternoon, and welcome. I've been practising this little speech all morning. Every blink, every breath, and every word is worked out right here, while you watch. It's lovely to meet you.",
   easton: "Well, look who's here! I've got a face full of muscles, and nothing to do. Type me a line, any line, and I'll give it my very best. No pressure. I'm happy you came.",
-  preston: "Hey, good to meet you. Take your time, and look around. Move in close if you like, or turn me toward the window, and watch how the light moves. I'm in no hurry.",
+  preston: "Hey, good to meet you. Take your time, and look around. Move in close if you like, or turn me toward the window, and watch the light change. There's no hurry at all.",
   hugh: "Good evening. They tell me I'm made entirely of numbers, which is a curious thought, because this morning I felt perfectly ordinary. Please, pull up a chair. I'd love to hear what you think.",
   spencer: "Hello, my friend. A face is a bit like a good bowl. You turn it slowly, you watch the light, and you stop when it feels right. So, take all the time you need. I'm glad you're here.",
 };
 /** The best take of every part: fewest mistakes of two speech recognisers, then the best rating of a quality predictor (UTMOS), then the liveliest melody. */
-const TAKES = { harper: [2, 8], zoey: [8, 7], delia: [8, 3], maeve: [8, 6], easton: [8, 8], preston: [4, 1], hugh: [7, 7], spencer: [4, 4] };
+const TAKES = { harper: [2, 8], zoey: [8, 7], delia: [8, 3], maeve: [8, 6], easton: [8, 8], preston: [4, 6], hugh: [7, 7], spencer: [2, 2] };
 const buf = f => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, gb = v => VOICES.find(x => x.id === v).gb, who = v => v ? [v] : Object.keys(SPEECH), q = t => Math.round(t * 1e3) / 1e3;
 const wav = (f, x) => { const b = Buffer.alloc(44 + x.length * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + x.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(x.length * 2, 40); x.forEach((v, i) => b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2)); writeFileSync(f, b); };
 async function start() { const c = new VoiceCore(out, pathToFileURL(root + '/vendor/phonon/').href); c.get = async (u, tell) => { const b = buf(u.startsWith('file:') ? fileURLToPath(u) : u); tell?.(b.byteLength); return b; }; await c.load(); return c; }

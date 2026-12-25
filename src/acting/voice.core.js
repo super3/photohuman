@@ -5,7 +5,7 @@ import { features, path, unpack, UNITS, RATE, HOP } from './align.js';
 export { RATE }; export const HZ = 100;
 const HEAD = { layer: 3, head: 0, lag: 3 };                            // the attention head that follows the text, and the frames it reads ahead
 const KEEPS_UP = 1.2, SMOOTH = 14;                                     // seconds of speech per second of work below which the processor needs help; longest pause (ms) in the picture's own work we allow the graphics chip
-export const EARLY = .24, LATE = .17;                                         // how much sooner than the model says a word may start and how much later it may end (measured)
+export const EARLY = .24, LATE = .17;                                  // how much sooner than the model says a word may start and how much later it may end (measured)
 const PAUSE = .3;                                                      // shortest silence between two sentences
 /** Plain bytes, also from a gzip file. */
 const unzip = async b => { const u = new Uint8Array(b); return u[0] !== 31 || u[1] !== 139 ? u : new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }, text = b => new TextDecoder().decode(b);
@@ -44,9 +44,9 @@ export class VoiceCore {
   async warm(voice) { await this.load(); await this._make(this.gpu || this.cpu, '', voice); }
   /** Ends what is being spoken now. */
   stop() { this.job++; }
-  async _make(e, t, voice, { speed = 1, seed = 1, onAudio, onWord, stopped = () => false } = {}) {
-    this.voice = voice; const P = this.P, ids = t ? this.tok.encode(spoken(t)) : [], T = new P.WordTimes(ids.map(i => this.tok.pieces[i]), HEAD.lag, onWord), latents = e.hasVoice(voice) ? undefined : P.readVoice(await this.get(`${this.base}${voice}.safetensors`));
-    const r = await e.synthesize(ids, voice, { seed, pace: pace(speed), words: t.split(' ').length, latents, cancelled: stopped, onRows: r => T.addRows(r), onChunk: c => { T.addAudio(c); onAudio?.(c); } }); return r && { wave: join(r.chunks), tokens: T.finish().tokens };
+  async _make(e, t, voice, { speed = 1, seed = 1, stopped = () => false } = {}) {
+    this.voice = voice; const P = this.P, ids = t ? this.tok.encode(spoken(t)) : [], T = new P.WordTimes(ids.map(i => this.tok.pieces[i]), HEAD.lag), latents = e.hasVoice(voice) ? undefined : P.readVoice(await this.get(`${this.base}${voice}.safetensors`));
+    const r = await e.synthesize(ids, voice, { seed, pace: pace(speed), words: t.split(' ').length, latents, cancelled: stopped, onRows: r => T.addRows(r), onChunk: c => T.addAudio(c) }); return r && { wave: join(r.chunks), tokens: T.finish().tokens };
   }
   /** One piece -> {wave, track, x: seconds of speech made per second}. rate = samples per second wanted. */
   async speak(piece, voice, { speed = 1, rate = RATE, seed = 1 } = {}) {
@@ -56,7 +56,7 @@ export class VoiceCore {
 }
 /** After every piece of work, waits long enough for messages (stop!) and for the picture. T: how long each took. */
 const rests = (g, ms, T) => { const make = g.staging.bind(g); g.staging = n => { const s = make(n), map = s.map.bind(s); s.map = async () => { const t = performance.now(); await map(); T?.push(performance.now() - t); await new Promise(r => setTimeout(r, ms)); }; return s; }; };
-/** What the model reads: it takes a dash for a space, and words in capitals for abbreviations. */
+/** What the model reads: it takes a dash for a space, so a dash becomes a comma. */
 export const spoken = t => t.replace(/\s*[\u2014\u2026]\s*(?=[.,!?;:]|$)/g, '').replace(/\s*\u2014\s*/g, ', ').replace(/\u2026/g, '.');
 /** Speed (.77 to 1.3) as the model's own measure of haste, from lengths measured by the runtime's author. */
 const pace = s => { const P = [[.77, .6], [.8, .45], [.84, .3], [.93, .15], [1, 0], [1.07, -.15], [1.22, -.3], [1.3, -.45]]; if (s <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (s <= P[i][0]) { const [a, b] = P[i - 1], [c, d] = P[i]; return b + (s - a) / (c - a) * (d - b); } return P.at(-1)[1]; };
