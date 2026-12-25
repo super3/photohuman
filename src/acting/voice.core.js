@@ -41,7 +41,9 @@ export class VoiceCore {
   /** Text -> pieces ready to speak: [{text, ps, words}]. */
   async prepare(t, gb) { const S = await this.sounds(gb).catch(e => { console.warn('word list:', e.message); }); return pieces(expand(t)).map(p => ({ text: p, ...S ? S.line(p) : rough(p) })).filter(p => p.words.length); }
   /** Fetches a voice and lets the model hear it once, so that the first sentence need not wait for that. */
-  async warm(voice) { await this.load(); await this._make(this.gpu || this.cpu, '', voice); }
+  async warm(voice) { await this.load(); await this._run(e => this._make(e, '', voice)); }
+  /** On the graphics chip if it is in use; the processor takes over for good when that fails. */
+  async _run(f) { if (this.gpu) try { return await f(this.gpu); } catch (e) { console.info('voice:', e.message); this.gpu = null; } return f(this.cpu); }
   /** Ends what is being spoken now. */
   stop() { this.job++; }
   async _make(e, t, voice, { speed = 1, seed = 1, stopped = () => false } = {}) {
@@ -50,8 +52,7 @@ export class VoiceCore {
   }
   /** One piece -> {wave, track, x: seconds of speech made per second}. rate = samples per second wanted. */
   async speak(piece, voice, { speed = 1, rate = RATE, seed = 1 } = {}) {
-    const job = this.job, stopped = () => this.job !== job; await this.warm(voice); const t0 = performance.now(), go = e => this._make(e, piece.text, voice, { speed, seed, stopped }); let r; if (this.gpu) try { r = await go(this.gpu); } catch (e) { console.info('voice:', e.message); this.gpu = null; }
-    r ||= stopped() ? null : await go(this.cpu); if (!r) throw new Error('stopped'); const x = r.wave.length / RATE / ((performance.now() - t0) / 1000); if (x < KEEPS_UP && !this.gpu) this._help(); const o = finish(r.wave, r.tokens, piece, this.M, voice, this.index.voices?.[voice]); return { wave: resample(o.wave, rate), track: o.track, x };
+    const job = this.job, stopped = () => this.job !== job; await this.warm(voice); const t0 = performance.now(), r = await this._run(e => this._make(e, piece.text, voice, { speed, seed, stopped })); if (!r) throw new Error('stopped'); const x = r.wave.length / RATE / ((performance.now() - t0) / 1000); if (x < KEEPS_UP && !this.gpu) this._help(); const o = finish(r.wave, r.tokens, piece, this.M, voice, this.index.voices?.[voice]); return { wave: resample(o.wave, rate), track: o.track, x };
   }
 }
 /** After every piece of work, waits long enough for messages (stop!) and for the picture. T: how long each took. */
