@@ -162,7 +162,7 @@ export class Engine {
   }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
   _bounds(w, h) {
-    if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human, top = H.eyes[0][1] + .45; for (let i = 0; i < 8; i++) { const x = i & 1 ? .66 : -.66, y = i & 2 ? top : (this.ground.y || 0) - .1, z = i & 4 ? .52 : -.52, q = V[3] * x + V[7] * y + V[11] * z + V[15]; if (q < .05) return [0, 0, w, h]; const X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / q, Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / q; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); }
+    if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human; let top = H.eyes[0][1] + .45, wide = .66, deep = .52; for (const n of ['left_hand', 'right_hand', 'left_elbow', 'right_elbow']) { const j = H.jointIndex[n], p = M.xform(H.J[j], H.joints.subarray(j * 3, j * 3 + 3)); wide = Math.max(wide, Math.abs(p[0]) + .24); deep = Math.max(deep, Math.abs(p[2]) + .24); top = Math.max(top, p[1] + .24); } /* arms may be raised */ for (let i = 0; i < 8; i++) { const x = i & 1 ? wide : -wide, y = i & 2 ? top : (this.ground.y || 0) - .1, z = i & 4 ? deep : -deep, q = V[3] * x + V[7] * y + V[11] * z + V[15]; if (q < .05) return [0, 0, w, h]; const X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / q, Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / q; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); }
     const f = (x, n) => Math.round((M.clamp(x, -1, 1) * .5 + .5) * n), x = Math.max(0, f(a, w) - 3), y = Math.max(0, f(b, h) - 3); return [x, y, Math.max(1, Math.min(w, f(c, w) + 3) - x), Math.max(1, Math.min(h, f(d, h) + 3) - y)];
   }
   _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
@@ -171,7 +171,7 @@ export class Engine {
     fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uOut: [ow, oh] });
   }
   /** Advances modules and deforms the human. */
-  step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(); }
+  step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }
   /** Resolves when the modules have caught up with the settings (hair grown, clothes loaded), or after `limit` ms. */
   async settled(limit = 8000) {
     this.step(1e-3); const all = (this.moduleOrder || []).map(k => this[k]).filter(Boolean).map(async m => { try { await (typeof m.ready === 'function' ? m.ready() : typeof m.busy === 'function' ? m.busy() : 0); } catch (e) { console.warn(e); } });

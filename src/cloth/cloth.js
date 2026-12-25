@@ -1,0 +1,105 @@
+// Moving cloth: lets the top swing, fold and lag behind the body. The solver (nedo.js) moves a coarse sheet; what is kept is only how far each sheet vertex has moved from the place the
+// skeleton gives it, turned back into the rest pose. human.js adds that before the skeleton moves the garment, so without any movement the picture is exactly that of the resting drape.
+// It wakes when the body moves, sleeps soon after it has stopped (the folds stay as they are and cost next to nothing), and starts afresh whenever person, build or garment change.
+import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } from '../core/gl.js';
+import { clamp, smooth, xform } from '../core/math.js';
+import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
+import { Collider } from './collider.js';
+const { min, max, ceil, hypot, round } = Math;
+
+const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;uniform mat4 uJ[16];mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
+/** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
+const FS_TARGET = BONES + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec4 r=texelFetch(tRest,t,0);if(uKeep>.5)r.xyz+=texelFetch(tOff,t,0).xyz;o=vec4((M*vec4(r.xyz,1.)).xyz,r.w);g=vec4(9.81*(normalize(M[1].xyz)-vec3(0,1,0)),r.w);}`;
+const FS_MIX = `uniform sampler2D tA,tB;uniform float uF;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=mix(texelFetch(tA,t,0),texelFetch(tB,t,0),uF);}`;
+/** Push on each vertex besides the spring that draws it to its place on the skeleton (firm towards collar and shoulders, soft where the cloth hangs, so that what swings comes back), in m/s²:
+ *  turned gravity, the weight of cloth that has been lifted, and the drag of the air that moves with the body. */
+const FS_PUSH = `uniform sampler2D tX,tP,tT,tTP,tG;uniform float uH,uDrag,uDrop;out vec4 o;
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz,T=texelFetch(tT,t,0).xyz,a=texelFetch(tG,t,0).xyz+uDrag*(T-texelFetch(tTP,t,0).xyz-x+texelFetch(tP,t,0).xyz)/uH;a.y-=min(9.81,uDrop*max(0.,x.y-T.y));float l=length(a);o=vec4(a*min(1.,150./(l+1e-6)),0);}`;
+/** How far each vertex is from its place on the skeleton, in the rest pose. Everything, held or not, is first put in front of the skin it covers. Nothing for texels beyond the last vertex, and should the solver ever lose one. */
+const FS_OFFSET = BONES + `uniform sampler2D tX,tT,tSkin;uniform float uThick;out vec4 o;
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=texelFetch(tX,t,0).xyz;if(s.w>-999.)x+=s.xyz*clamp(s.w+uThick-dot(s.xyz,x),0.,.02);vec3 d=x-texelFetch(tT,t,0).xyz;float l=length(d);
+ o=vec4(0);if(l<9.&&texelFetch(tBoneW,t,0).x>0.)o.xyz=inverse(mat3(bones(t)))*d*min(1.,.35/(l+1e-6));}`;
+
+const WAKE = .045, STILL = .03, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth, and below which it may go to sleep after LINGER seconds
+/** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. */
+const EFFORT = [{ h: 1 / 90, most: 2, rounds: 4 }, { h: 1 / 120, most: 3, rounds: 4 }, { h: 1 / 170, most: 4, rounds: 5 }];
+const HOLD = 20, FREE = 26, FIRM = 4e4, DRAG = 2.2, DROP = 400, THICK = .002, DENSITY = .25;   // springs in 1/s², drag in 1/s, metres, kg/m²
+const STUFF = { stretch: 10, area: 20, bend: 1e-3, friction: .6 };
+
+export class Cloth {
+  static FULL = EFFORT.length - 1;
+  constructor(engine) { this.engine = engine; this.gl = engine.gl; this.h = engine.human; this.effort = Cloth.FULL; this.state = 'none'; this.sheets = new Map(); this.token = 0; this.steps = 0; this.amount = 1; }
+  /** Is there anything to add to the resting drape? */
+  get on() { return this.state === 'awake' || this.state === 'asleep' || this.state === 'leaving'; }
+  get awake() { return this.state === 'awake'; }
+  /** Is a top worn that only follows the skeleton? */
+  get stiff() { return !!this.worn && !(this.sheet && this.wanted); }
+  /** Wishes of the visitor, and whether this machine can. */
+  get wanted() { return this.engine.params.clothes.moving !== false && this.effort >= 0 && !this.failed; }
+
+  /** The solver, its small programs and the textures that do not depend on the garment; loaded with the first top. */
+  _parts() {
+    return this.parts ||= (async () => {
+      const gl = this.gl, { Nedo } = await import('./nedo.js'); this.nedo = await Nedo.load(gl, this.engine.base); const P = (n, f) => new Program(gl, 'moving cloth ' + n, FULL_VS, f); this.p = { target: P('target', FS_TARGET), mix: P('steps', FS_MIX), push: P('push', FS_PUSH), offset: P('offset', FS_OFFSET) };
+      const rt = f => target(gl, SW, SW, f); this.rt = { t: [rt(['RGBA32F', 'RGBA32F']), rt(['RGBA32F', 'RGBA32F'])], s: [rt(['RGBA32F']), rt(['RGBA32F'])], push: rt(['RGBA32F']), start: rt(['RGBA32F', 'RGBA32F']), off: rt(['RGBA32F']) }; this.flip = 0; this.collider = new Collider(gl, this.h);
+    })();
+  }
+  /** The clothes that are worn have changed. Nobody has to wait for this: until it is done they simply do not move. */
+  async wear(top, low) {
+    const token = ++this.token; this._drop(); this.worn = top; this.top = top?.meta.sim ? top : null; this.low = low; this.busy = false; if (!this.top || !this.wanted) return; this.busy = true;
+    try { if (!this.sheets.has(top.id)) this.sheets.set(top.id, loadSheet(`${this.engine.base}garments/${top.id}_sim.bin`, top.meta.sim)); const [sheet] = await Promise.all([this.sheets.get(top.id), this._parts()]); if (token === this.token) this._dress(sheet); }
+    catch (e) { this.sheets.delete(top.id); this.parts = null; if (token === this.token) { this.failed = true; console.warn('moving cloth: ' + (e.message || e)); } } if (token === this.token) this.busy = false;
+  }
+  _drop() { this.state = 'none'; this.sheet = null; this.stale = true; for (const k of ['tCarry', 'tBoneI', 'tBoneW', 'tRest']) { freeTex(this.gl, this[k]); this[k] = null; } }
+  _dress(sheet) {
+    const gl = this.gl, g = this.top, { I, F } = skinOf(sheet, g), pad = (C, a) => { const o = new C(SW * SW * 4); o.set(a); return o; }; this.sheet = sheet; this.rows = ceil(sheet.n / SW); this.tCarry = carryTexture(gl, sheet, g.off, g.n); this.tBoneI = texture(gl, SW, SW, 'RGBA8UI', pad(Uint8Array, I)); this.tBoneW = texture(gl, SW, SW, 'RGBA32F', pad(Float32Array, F)); this.tRest = texture(gl, SW, SW, 'RGBA32F'); this.stale = true; this.state = 'ready'; this.fit = -1;
+  }
+  /** A new shape: rest shape of the sheet, contact distances. Done while nothing moves. */
+  _shape() {
+    const { gl, h, sheet, top } = this, x = restOf(sheet, h.rest, top.off), hold = this.hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); this.collider.setShape(sheet, top, x, this.low);
+    const A = areas(sheet, x); this.nedo.setSheet({ n: sheet.n, tri: sheet.tri, rest: x, mass: A.map((a, i) => a * DENSITY * (sheet.bend[i] > 3.5 ? 2 : 1)), bend: sheet.bend, hold: grip }); this.stale = false;
+  }
+  /** 0 = moves freely … 1 = goes with the skeleton. Cloth under long hair is held as well: the strands lie on the resting drape. */
+  _hold(x) {
+    const { n, hold } = this.sheet, o = Float32Array.from(hold), C = .03, cell = new Map(), key = (a, b, c) => (Math.floor(a / C) + 64) * 65536 + (Math.floor(b / C) + 64) * 256 + Math.floor(c / C) + 64; for (const S of this._hair()) for (let m = 0; m < S.carry.length; m++) if (S.carry[m] > .15) { const k = key(S.rest[m * 3], S.rest[m * 3 + 1], S.rest[m * 3 + 2]); if (cell.has(k)) cell.get(k).push(S, m); else cell.set(k, [S, m]); }
+    if (cell.size) for (let i = 0; i < n; i++) { if (o[i] >= 1) continue; const [a, b, c] = x.subarray(i * 3, i * 3 + 3); let d = 9; for (let q = 0; q < 27; q++) { const L = cell.get(key(a + (q % 3 - 1) * C, b + ((q / 3 | 0) % 3 - 1) * C, c + ((q / 9 | 0) - 1) * C)); if (L) for (let k = 0; k < L.length; k += 2) { const r = L[k].rest, m = L[k + 1] * 3; d = min(d, hypot(r[m] - a, r[m + 1] - b, r[m + 2] - c)); } } o[i] = max(o[i], .96 * smooth(C, C * .5, d)); } return o;
+  }
+  _hair() { return Object.values(this.engine.hair?.layers || {}).map(L => L?.sim).filter(Boolean); }
+  /** The visitor has used the switch: one more try, whatever went wrong before. */
+  retry() { this.effort = Cloth.FULL; this.failed = false; }
+  /** This machine is too slow for it: less work, and at the end none. */
+  ease() { if (--this.effort < 0) console.info('moving cloth: switched off, too slow here'); }
+  /** Back to the resting drape: at once, or in a quarter of a second where it would be seen. */
+  rest() { if (this.on) this.state = 'ready'; this.amount = 1; }
+  _leave() { if (this.on) this.state = 'leaving'; }
+
+  /** How fast the fastest part of trunk and arms has moved since the last frame, in metres. */
+  _travel() {
+    const { h } = this, J = h.jointIndex, P = h.joints, at = j => [P[j * 3], P[j * 3 + 1], P[j * 3 + 2]], hip = P[J.hips * 3 + 1], L = [...['left_hand', 'left_elbow', 'left_arm', 'right_hand', 'right_elbow', 'right_arm'].map(n => [J[n], at(J[n])]), ...[-1, 1].flatMap(s => [[J.hips, [.17 * s, hip, .1]], [J.spine_2, [.15 * s, hip + .25, .1]]])], now = L.map(([j, p]) => xform(h.J[j], p)); let d = 0;
+    if (this.seen) now.forEach((p, i) => { const q = this.seen[i]; d = max(d, hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }); this.seen = now; return d;
+  }
+  /** Called by human.update() once the body stands in its new pose, before the garments follow. */
+  update(dt) {
+    if (!this.sheet) { if (this.top && this.wanted && !this.busy) this.wear(this.top, this.low); return; } if (this.state === 'leaving' && (this.amount -= dt * 4) <= 0) this.rest(); if (!this.wanted) { this._leave(); return; } const h = this.h, d = this._travel(); if (this.fit !== h.shapeVersion) { this.fit = h.shapeVersion; this.stale = true; this.quiet = 0; this._leave(); return; } const hair = this.engine.hair?.layers?.scalp?.sim; if (hair !== this.hair) { this.hair = hair; this.stale = true; this._leave(); } // while a slider moves the resting drape follows by itself
+    if (dt < 2e-3) return; this.quiet = (this.quiet || 0) + dt; if (d > .2 || dt > .15) { this.rest(); return; } // jumped, or far too slow to follow
+    if (this.state === 'leaving') return; if (this.stale) { if (this.quiet > .4 || d / dt > WAKE) this._shape(); if (this.stale) return; }
+    const v = d / dt; if (!this.awake) { if (v > WAKE) this._wake(); else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; return; } this._run(dt);
+  }
+  _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW, uJ: this.h.Jflat }; }
+  /** Starts from the folds it fell asleep with. */
+  _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), uJ: h.Jlast, tOff: rt.off.tex[0] }; fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
+  _run(dt) {
+    const { gl, rt, p, nedo, collider } = this, E = EFFORT[clamp(this.effort, 0, EFFORT.length - 1)], n = clamp(ceil(dt / E.h - .05), 1, E.most), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm); // settles down before it goes to sleep
+    this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
+    for (let i = 1; i <= n; i++) {
+      const b = i === n ? now.tex[0] : rt.s[i & 1].tex[0]; if (i < n) fullscreen(gl, p.mix, rt.s[i & 1], { tA: was.tex[0], tB: now.tex[0], uF: i / n }, vp);
+      fullscreen(gl, p.push, rt.push, { tX: nedo.tex, tP: nedo.prevTex, tT: b, tTP: a, tG: now.tex[1], uH: h, uDrag: DRAG * k, uDrop: DROP }, vp); collider.find(nedo.tex, b, i / n, 1 / n, THICK, this.rows);
+      nedo.step({ ...STUFF, dt: h, substeps: 1, iterations: E.rounds, target: b, targetPrev: a, home: [b, a], accel: rt.push.tex[0], planes: collider.planes, slip: collider.slip, thickness: THICK, hold: HOLD, gravity: [0, 0, 0] }); a = b; this.steps++;
+    }
+    fullscreen(gl, p.offset, rt.off, { ...this._uni(), tX: nedo.tex, tT: now.tex[0], tSkin: collider.planes[0], uThick: THICK }, vp);
+  }
+  /** What the skinning pass needs to add the movement. */
+  uniforms() { const c = this.tCarry; return { tCarry: c, tOff: this.rt.off.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
+}

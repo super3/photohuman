@@ -41,7 +41,7 @@ export async function create(engine) {
   const isLocal = id => !!id && !!list.find(x => x.id === id)?.local, wore = {}; let bare = false, mask = null;
   const clothed = () => !!self.current && (!!self.current.local || !!self.blended && isLocal(self.blended.id)), kindOf = id => engine.clothes?.garments?.[id]?.kind;
   function dress() {
-    if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; if (w.length) { const m = new Uint8Array(H.nBody); for (const g of w) for (let i = 0; i < m.length; i++) m[i] |= g.hidden[i]; H.setHidden(m); } else H.setHidden(null); } return; }
+    if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; H.setHidden(w.length ? engine.clothes.mask : null); } return; }
     const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (engine.clothes || c[k] === 'none') c[k] = wore[k] || d[k]; }
     // cloth missing (still loading, or its download failed): the body below the collar is not drawn at all
     const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;

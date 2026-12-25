@@ -2,6 +2,7 @@
 import { unpack, fetchBytes } from './core/human.js';
 import { imageTexture, sampling } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
+import { Cloth } from './cloth/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather grey': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
@@ -36,9 +37,9 @@ const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), ALL = O
 export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(c || '') ? c : ALL[plain(c)] || '#8a8a88';
 
 export async function create(engine) {
-  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], wantKey = '', job = Promise.resolve(), failed = 0;
-  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White } });
-  const tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
+  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
+  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
+  const motion = human.cloth = new Cloth(engine), tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
     if (!cache.has(id)) cache.set(id, (async () => {
@@ -57,14 +58,22 @@ export async function create(engine) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (wantKey !== key) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (wantKey !== key) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      human.setHidden(set.length ? hid : null); trim(set); tint(true); engine.reset = true;
+      masks = set.length ? [hid.slice(), open(hid)] : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); trim(set); tint(true); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
+  }
+  /** Hides the skin under the clothes; less of it at the edges while they can move. */
+  function cover(force) { const m = +!motion.stiff; if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); }
+  /** Skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms: clothes that move uncover it. Not round the neck, and not round single gaps in the mask. */
+  function open(hid) {
+    const R = human.a.ring, seen = new Uint8Array(hid.length), deep = i => Math.abs(human.template[i * 3]) > .19 ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
+    for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; /* a gap in the mask at the armpit */ }
+    for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (hid[j] && r < deep(j)) { hid[j] = 0; next.push(j); } } edge = next; } return hid;
   }
   /** Leaves out triangles that another garment covers completely: trousers under a top, shoes inside the trouser legs. */
   function trim(set) {
     const top = set.find(g => g.def.kind === 'top'), low = set.find(g => g.def.kind === 'bottom');
     const cut = (g, keep) => { const q = g.idx, o = new Uint32Array(q.length); let n = 0; for (let i = 0; i < q.length; i += 3) if (keep(g.rGeo[q[i]]) || keep(g.rGeo[q[i + 1]]) || keep(g.rGeo[q[i + 2]])) { o[n++] = q[i]; o[n++] = q[i + 1]; o[n++] = q[i + 2]; } gl.bindVertexArray(g.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, o); gl.bindVertexArray(null); g.count = n; g.shown = o; };
-    for (const g of set) if (g.def.kind === 'bottom') { const lim = top ? top.meta.hem + .09 : 9; cut(g, v => g.base[v * 3 + 1] < lim); }
+    for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
       else if (g.def.kind === 'shoes') {
         const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .024; });
       }
@@ -192,10 +201,10 @@ export async function create(engine) {
     /** Colours from people files may be preset names; the menu compares hex values. */
     normalise() { const c = engine.params.clothes; for (const k of ['topColor', 'bottomColor', 'shoeColor']) { const h = toHex(c[k]); if (h !== c[k]) c[k] = h; } },
     async setPerson(p) { local = p?.local === true; self.normalise(); await wear(wanted()); },
-    update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); },   // after a failed download: another try now and then
+    update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };
   const opt = kind => Object.keys(GARMENTS).filter(k => offered(k) && GARMENTS[k].kind === kind).map(k => ({ value: k, label: GARMENTS[k].label })), sw = o => Object.entries(o).map(([label, value]) => ({ value, label, swatch: value })), C = (group, key, label, type, options) => ({ tab: 'Clothes', group, key: 'clothes.' + key, label, type, options });
-  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))])];
+  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', run: () => motion.retry() }];
   if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Colour', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom colour', 'color'));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Colour', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom colour', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
