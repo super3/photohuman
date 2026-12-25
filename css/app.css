@@ -49,6 +49,8 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 #actions>*{pointer-events:auto}
 #shoot{min-height:max(36px,var(--row));padding-inline:15px;border-radius:12px;white-space:nowrap}
 #shootfilm{min-height:max(36px,var(--row));padding-inline:15px;border-radius:12px;white-space:nowrap;background:#0f0f0fd1;border-color:transparent}#shootfilm:hover{background:#262625e6}
+/* two buttons and the name leave no room for the speed in a narrow picture */
+@media (max-width:520px),(min-width:761px) and (max-width:820px),(max-width:820px) and (min-aspect-ratio:6/5){#fps{display:none}}@media (max-width:400px){#actions button{padding-inline:11px}}@media (max-width:340px){#brand{display:none}}
 /* the host page may define this button; where it does not, it takes no room */
 claude-share{--claude-color:#ecebe6;--claude-background:#0f0f0fd1;--claude-radius:12px;--claude-height:max(36px,var(--row));--claude-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif}
 claude-share:not(:defined){display:none}

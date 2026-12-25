@@ -55,23 +55,27 @@ class Tape {
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 class Reel {
-  constructor(canvas, w, h, fps, type) { Object.assign(this, { canvas, w, h, fps, type, frames: [] }); }
+  constructor(canvas, w, h, fps, type) {
+    Object.assign(this, { canvas, w, h, fps, type, frames: [] }); // the sound card is opened now, still close to the click: later some browsers would keep it silent
+    try { this.ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ sampleRate: RATE }); this.ctx.resume().catch(() => {}); } catch (e) { console.info('film sound:', e.message); }
+  }
   static open(canvas, w, h, fps) { const type = typeof MediaRecorder === 'function' && canvas.captureStream && TYPES.find(t => MediaRecorder.isTypeSupported(t)); return type ? new Reel(canvas, w, h, fps, type) : null; }
   async add(i) { const b = await new Promise(r => this.canvas.toBlob(r, 'image/jpeg', .95)); if (!b) throw new Error('memory'); this.frames[i] = b; }
-  /** Plays the pictures and the sound to the recorder. This part takes as long as the film lasts and waits while the page is not in view. */
+  /** Plays the pictures and the sound to the recorder. This part takes as long as the film lasts and waits while the page is not in view. It cannot be made slower than life, so a computer that is too busy gives a film that drags; `rough` says so. */
   async finish({ sound, seconds, note, onProgress, signal }) {
-    const { w, h, fps, frames } = this, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { alpha: false }), n = frames.length, ready = new Map(), stream = c.captureStream(0), track = stream.getVideoTracks()[0], AC = globalThis.AudioContext || globalThis.webkitAudioContext; let ctx = null, src = null, next = 0, shown = -1;
-    const fill = async () => { while (next < n && next < shown + 10) { const i = next++; ready.set(i, null); ready.set(i, await createImageBitmap(frames[i])); } }, show = i => { let k = i; while (k > shown && !ready.get(k)) k--; if (k <= shown) return; g.drawImage(ready.get(k), 0, 0, w, h); for (const [j, b] of ready) if (j <= k && b) { b.close(); ready.delete(j); } shown = k; track.requestFrame?.(); };
-    if (sound) { ctx = new AC({ sampleRate: RATE }); await ctx.resume(); const d = ctx.createMediaStreamDestination(), b = ctx.createBuffer(1, sound.length, RATE); b.copyToChannel(sound, 0); src = ctx.createBufferSource(); src.buffer = b; src.connect(d); stream.addTrack(d.stream.getAudioTracks()[0]); }
-    const rec = new MediaRecorder(stream, { mimeType: this.type, videoBitsPerSecond: bits(w, h, fps), audioBitsPerSecond: 160000 }), parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); }; await fill(); let t0 = 0, off = 0, away = null, bad = null; const now = () => performance.now() / 1000 - off; rec.onerror = e => { bad = e.error || new Error('recorder'); };
+    const { w, h, fps, frames } = this, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { alpha: false }), n = frames.length, ready = new Map(), stream = c.captureStream(0), track = stream.getVideoTracks()[0]; let ctx = null, src = null, next = 0, shown = -1, drawn = 0;
+    const fill = async () => { while (next < n && next < shown + 10) { const i = next++; ready.set(i, null); ready.set(i, await createImageBitmap(frames[i])); } }, show = i => { let k = i; while (k > shown && !ready.get(k)) k--; if (k <= shown) return; g.drawImage(ready.get(k), 0, 0, w, h); for (const [j, b] of ready) if (j <= k && b) { b.close(); ready.delete(j); } shown = k; drawn++; track.requestFrame?.(); };
+    if (sound) { ctx = this.ctx; if (!ctx) throw new Error('no sound card'); ctx.resume().catch(() => {}); const d = ctx.createMediaStreamDestination(), b = ctx.createBuffer(1, sound.length, RATE); b.copyToChannel(sound, 0); src = ctx.createBufferSource(); src.buffer = b; src.connect(d); stream.addTrack(d.stream.getAudioTracks()[0]); const from = ctx.currentTime; for (const a = performance.now(); ctx.currentTime < from + .1;) { if (signal.aborted) return null; if (performance.now() - a > 5000) throw new Error('the sound card does not run'); await pause(10); } /* until it really runs */ }
+    const rec = new MediaRecorder(stream, { mimeType: this.type, videoBitsPerSecond: bits(w, h, fps), audioBitsPerSecond: 160000 }), parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); }; await fill(); let t0 = 0, s0 = 0, off = 0, away = null, bad = null; const now = () => performance.now() / 1000 - off; rec.onerror = e => { bad = e.error || new Error('recorder'); };
     const hide = () => { if (document.hidden && away == null) { away = now(); rec.pause(); ctx?.suspend(); } else if (!document.hidden && away != null) { off += now() - away; away = null; ctx?.resume(); rec.resume(); } }; document.addEventListener('visibilitychange', hide);
     try {
-      const on = new Promise(r => { rec.onstart = r; }); rec.start(500); show(0); await Promise.race([on, pause(2000)]); t0 = now(); src?.start(ctx.currentTime); hide();
-      for (;;) { if (signal.aborted) return null; if (bad) throw bad; const t = (away ?? now()) - t0; if (t >= seconds) break; fill().catch(e => { bad = e; }); show(Math.min(n - 1, Math.floor(t * fps + .25))); onProgress(t / seconds); await new Promise(r => setTimeout(r, 4)); }
-      const long = now() - t0; await new Promise(r => { rec.onstop = r; rec.stop(); }); const blob = new Blob(parts, { type: this.type.split(';')[0] }), webm = /webm/.test(this.type); return { ext: webm ? 'webm' : 'mp4', blob: webm ? await label(blob, long, note) : blob };
-    } finally { document.removeEventListener('visibilitychange', hide); if (rec.state !== 'inactive') rec.stop(); track.stop(); ctx?.close(); for (const b of ready.values()) b?.close(); }
+      rec.start(500); t0 = now(); if (src) src.start(s0 = ctx.currentTime + .02); hide(); // at once: some recorders say only seconds later that they have started, though they take everything from here on
+      // the pictures follow the clock of the sound card, so where a busy computer lets the sound stop for a moment they wait for it
+      for (;;) { if (signal.aborted) return null; if (bad) throw bad; const t = ctx ? ctx.currentTime - s0 - .035 /* that much later than the pictures the sound reaches a recorder */ : (away ?? now()) - t0; if (t >= seconds) break; fill().catch(e => { bad = e; }); show(Math.min(n - 1, Math.max(0, Math.floor(t * fps + .25)))); onProgress(Math.max(0, t / seconds)); await new Promise(r => setTimeout(r, 4)); }
+      const long = now() - t0; await new Promise(r => { rec.onstop = r; rec.stop(); }); const blob = new Blob(parts, { type: this.type.split(';')[0] }), webm = /webm/.test(this.type); return { ext: webm ? 'webm' : 'mp4', rough: long > seconds * 1.08 + .25 || drawn < n * .85, blob: webm ? await label(blob, long, note) : blob };
+    } finally { document.removeEventListener('visibilitychange', hide); if (rec.state !== 'inactive') rec.stop(); track.stop(); for (const b of ready.values()) b?.close(); }
   }
-  close() { this.frames = []; }
+  close() { this.frames = []; this.ctx?.close().catch(() => {}); this.ctx = null; }
 }
 /** Recorders leave out how long a WebM file is, and players then show no length. Adds that, and the note as its title. A file that is not laid out as recorders do it stays as it is. */
 export async function label(blob, seconds, note) {

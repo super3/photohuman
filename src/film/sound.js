@@ -17,7 +17,7 @@ export class FilmSound {
   async mix(a, b) {
     const L = this.played.filter(n => n.end > a && n.at < b && n.end > n.at); if (!L.length || b <= a) return null; const c = new OfflineAudioContext(1, Math.round((b - a) * RATE), RATE);
     for (const n of L) { const s = c.createBufferSource(), late = Math.max(0, a - n.at); s.buffer = n.buffer; let end = s; for (let k = n.to; k && k !== this.destination; k = k.to) { const g = c.createGain(); g.gain.value = k.gain.value; for (const [f, v, t] of k.gain.log) g.gain[f](v, Math.max(0, t - a)); end.connect(g); end = g; } end.connect(c.destination); s.start(Math.max(0, n.at - a), n.from + late, n.end - n.at - late); }
-    return (await c.startRendering()).getChannelData(0);
+    const x = (await c.startRendering()).getChannelData(0), e = Math.min(x.length, 480); for (let k = 0; k < e; k++) x[x.length - 1 - k] *= k / e; return x; // the last hundredth of a second fades, or a film that was cut short would end with a click
   }
 }
 export { RATE };

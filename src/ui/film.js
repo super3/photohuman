@@ -27,7 +27,7 @@ export function createFilm({ engine: E, store: S, rig, app, button }) {
   const show = v => { if (v === open || ctl) return; open = v; pop.hidden = !v; button.setAttribute('aria-expanded', v); if (v) { sync(); downloads(); } };
   addEventListener('pointerdown', e => { if (open && !ctl && !pop.contains(e.target) && !button.contains(e.target)) show(false); }); pop.addEventListener('keydown', e => { if (e.key === 'Escape' && !ctl) { show(false); button.focus(); } });
   // while the film is being made nothing else may start: no shortcuts, no dropped or pasted pictures; leaving the page asks first
-  const shut = e => { if (e.type === 'keydown') { if (e.key === 'Escape') ctl?.abort(); if (!pop.contains(e.target) || e.key === 'Escape') e.stopImmediatePropagation(); return; } e.stopImmediatePropagation(); e.preventDefault(); };
+  const shut = e => { if (e.type === 'keydown') { if (e.key === 'Escape') ctl?.abort(); e.stopImmediatePropagation(); /* the buttons in the box still answer to their keys */ return; } e.stopImmediatePropagation(); e.preventDefault(); };
   const guard = on => { for (const t of ['keydown', 'dragenter', 'dragover', 'drop', 'paste', 'beforeunload']) (on ? addEventListener : removeEventListener)(t, shut, true); document.getElementById('actions').inert = on; };
   const say = (text, f) => { st.textContent = text; if (f != null) { bar.firstChild.style.transform = `scaleX(${clamp(f)})`; bar.setAttribute('aria-valuenow', Math.round(clamp(f) * 100)); } };
 
@@ -40,7 +40,7 @@ export function createFilm({ engine: E, store: S, rig, app, button }) {
     try {
       A?.stop(); A?.talk?.through(sound); rig.go({}, 0); Object.assign(P, { scale: 1, hairSamples: 4, shadowSize: Math.max(P.shadowSize, 2048) }); await breathe(); tape = await recorder(gl, canvas, W, H, FPS); if (!tape) throw friendly('This browser cannot make videos. Try a newer one.'); halted();
       const [kind, id] = o.what === 'move' ? o.move.split(/:(.*)/) : [o.what, '']; if (kind === 'feeling' && a) { if (a.feeling === id) a.feeling = 'Neutral'; A.begun = false; /* starts from rest, or the change could not be seen */ }
-      await E.settled(20000); halted(); A?.blinker?.wake?.(); E.reset = true; for (let i = 0; i < BEFORE; i++) { sound.t += 1 / FPS; step(1 / FPS); await breathe(); halted(); }
+      step(1 / FPS); /* in the new shape the floor may come into view; settled() waits for its picture */ await E.settled(20000); halted(); A?.blinker?.wake?.(); E.reset = true; for (let i = 0; i < BEFORE; i++) { sound.t += 1 / FPS; step(1 / FPS); await breathe(); halted(); }
       // ---- the sound is made first and with the clock standing, so there are no gaps where this computer had to think
       const begin = sound.t + 1 / FPS; let n = Math.round(o.secs * FPS), cue = null; const speaks = kind === 'say' || id === 'speech';
       if (speaks) {
@@ -49,19 +49,19 @@ export function createFilm({ engine: E, store: S, rig, app, button }) {
       } else if (kind === 'play') { A.play(id); if (A.clip?.len) n = Math.ceil((A.clip.len + TAIL) * FPS); } else if (kind === 'feeling') cue = () => { a.feeling = id; }; else if (kind === 'move') cue = i => { A.motion(id); const d = A.moves?.at(-1)?.m?.d; if (d) n = Math.max(n, i + Math.ceil((d + .5) * FPS)); };
       // ---- picture by picture
       const yaw = cam.yaw, t0 = performance.now(); part.hidden = false; let i = 0; for (; i < n && !enough; i++) {
-        if (S.going || S.hold) { await S.idle(); await E.settled(20000); halted(); } // somebody else has arrived: a clean cut, not a half-dressed person
+        if (S.going || S.hold) { await S.idle(); await E.settled(20000); halted(); rig.go({}, 0); E.reset = true; for (let k = 0; k < BEFORE; k++) { step(1 / FPS); await breathe(); halted(); } } // somebody else has arrived: a clean cut, with everybody dressed, hair at rest and the camera in place
         if (cue && i >= CUE * FPS) { cue(i); cue = null; } if (o.round) { const T = n / FPS, u = i / n; rig.now.yaw = rig.goal.yaw = T >= ROUND ? yaw + 360 * u : yaw - 8 * T * Math.cos(Math.PI * u); }
         sound.t += 1 / FPS; step(1 / FPS); await tape.add(i); halted(); const s = (performance.now() - t0) / 1000; say(`Picture ${i + 1} of ${n}${s > 3 ? `, ${left(s / (i + 1) * (n - i - 1))}` : ''}`, (i + 1) / n);
       }
       part.hidden = true; say('Putting it together…', 0); const P2 = E.people, local = x => P2?.list.find(p => p.id === x?.id)?.local, seconds = i / FPS;
       out = await tape.finish({ sound: await sound.mix(begin, begin + seconds), seconds, note: P2?.current?.local || local(P2?.blended) ? '3D render made with Photohuman' : '', signal: stop, onProgress: f => say('Putting it together…', f) }); halted(); Object.assign(out, { w: W, h: H, seconds });
-    } catch (e) { out = null; if (!stop.aborted) { err = e; console.warn(e); } } finally {
+    } catch (e) { out = null; if (!stop.aborted) { err = e; if (!e.friendly) console.warn(e); } } finally {
       tape?.close(); awake?.release?.(); A?.talk?.through(null); A?.stop(); if (a) a.feeling = was.feeling; Object.assign(P, keep); const back = { ...rig.save(), yaw: cam.yaw }; ctl = null; S.frozen = null; guard(false); app.lock(false); rig.restore(back); rig.go({}, 0); app.paused = false; E.reset = true; form.hidden = false; work.hidden = true; sync(); if (out || stop.aborted) show(false); (out || stop.aborted ? button : go).focus();
     }
     if (err) toast(err.friendly || 'The video could not be finished. Try the smaller size or a shorter one.', 6000); else if (out) result(out); return out;
   }
-  function result({ blob, ext, w, h: hh, seconds }) {
-    const url = URL.createObjectURL(blob), who = (E.people?.current?.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-'), name = `photohuman-${who}-${w}x${hh}.${ext}`, msg = h('p.note', { role: 'status' }, `${w} × ${hh}, ${seconds < 1.5 ? '1 second' : `${Math.round(seconds)} seconds`}, ${(blob.size / 1e6).toFixed(1)} MB.${ext === 'webm' ? ' This browser makes WebM files, which not every program can open.' : ''}`);
+  function result({ blob, ext, w, h: hh, seconds, rough }) {
+    const url = URL.createObjectURL(blob), who = (E.people?.current?.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-'), name = `photohuman-${who}-${w}x${hh}.${ext}`, msg = h('p.note', { role: 'status' }, `${w} × ${hh}, ${seconds < 1.5 ? '1 second' : `${Math.round(seconds)} seconds`}, ${(blob.size / 1e6).toFixed(1)} MB.${ext === 'webm' ? ' This browser makes WebM files, which not every program can open.' : ''}${rough ? ' The computer was too busy, so it may stutter. Close other programs and try again.' : ''}`);
     const save = h('button.main', { onclick: async () => { save.disabled = true; msg.textContent = 'Saving…'; const r = await saveFile(blob, name); save.disabled = false; msg.textContent = { saved: 'Saved.', started: 'The download has started.', unsure: 'If no download appears, open Photohuman in a tab of its own and try again.', declined: 'Not saved.', failed: 'Saving is not available here. Open Photohuman in a tab of its own and try again.' }[r]; } }, 'Save video');
     const d = h('dialog.result', { 'aria-label': 'Finished video' }, h('video', { src: url, controls: true, loop: true, playsInline: true, width: w, height: hh }), h('footer', null, msg, h('div', null, save, h('button', { onclick: () => d.close() }, 'Close')))); d.addEventListener('close', () => { d.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); button.focus(); }); document.body.append(d); d.showModal(); save.focus();
   }
