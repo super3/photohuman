@@ -5,7 +5,7 @@ import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } fr
 import { clamp, smooth, xform } from '../core/math.js';
 import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
-const { min, max, ceil, hypot, round } = Math;
+const { min, max, ceil, hypot } = Math;
 
 const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;uniform mat4 uJ[16];mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
 /** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
@@ -21,7 +21,7 @@ const FS_OFFSET = BONES + `uniform sampler2D tX,tT,tSkin;uniform float uThick;ou
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=texelFetch(tX,t,0).xyz;if(s.w>-999.)x+=s.xyz*clamp(s.w+uThick-dot(s.xyz,x),0.,.02);vec3 d=x-texelFetch(tT,t,0).xyz;float l=length(d);
  o=vec4(0);if(l<9.&&texelFetch(tBoneW,t,0).x>0.)o.xyz=inverse(mat3(bones(t)))*d*min(1.,.35/(l+1e-6));}`;
 
-const WAKE = .045, STILL = .03, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth, and below which it may go to sleep after LINGER seconds
+const WAKE = .025, STILL = .015, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth (a shift of weight does, breathing does not), and below which it may go to sleep after LINGER seconds
 /** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. */
 const EFFORT = [{ h: 1 / 90, most: 2, rounds: 4 }, { h: 1 / 120, most: 3, rounds: 4 }, { h: 1 / 170, most: 4, rounds: 5 }];
 const HOLD = 20, FREE = 26, FIRM = 4e4, DRAG = 2.2, DROP = 400, THICK = .002, DENSITY = .25;   // springs in 1/s², drag in 1/s, metres, kg/m²
@@ -57,7 +57,7 @@ export class Cloth {
   }
   /** A new shape: rest shape of the sheet, contact distances. Done while nothing moves. */
   _shape() {
-    const { gl, h, sheet, top } = this, x = restOf(sheet, h.rest, top.off), hold = this.hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
+    const { gl, h, sheet, top } = this, x = restOf(sheet, h.rest, top.off), hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); this.collider.setShape(sheet, top, x, this.low);
     const A = areas(sheet, x); this.nedo.setSheet({ n: sheet.n, tri: sheet.tri, rest: x, mass: A.map((a, i) => a * DENSITY * (sheet.bend[i] > 3.5 ? 2 : 1)), bend: sheet.bend, hold: grip }); this.stale = false;
   }
@@ -91,12 +91,12 @@ export class Cloth {
   /** Starts from the folds it fell asleep with. */
   _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), uJ: h.Jlast, tOff: rt.off.tex[0] }; fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
   _run(dt) {
-    const { gl, rt, p, nedo, collider } = this, E = EFFORT[clamp(this.effort, 0, EFFORT.length - 1)], n = clamp(ceil(dt / E.h - .05), 1, E.most), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm); // settles down before it goes to sleep
+    const { gl, rt, p, nedo, collider } = this, E = EFFORT[clamp(this.effort, 0, EFFORT.length - 1)], n = clamp(ceil(dt / E.h - .05), 1, E.most), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm), back = 1 + 1.3 * smooth(.2, 1.2, this.calm); // settles down and finds back into the drape before it goes to sleep
     this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
     for (let i = 1; i <= n; i++) {
       const b = i === n ? now.tex[0] : rt.s[i & 1].tex[0]; if (i < n) fullscreen(gl, p.mix, rt.s[i & 1], { tA: was.tex[0], tB: now.tex[0], uF: i / n }, vp);
       fullscreen(gl, p.push, rt.push, { tX: nedo.tex, tP: nedo.prevTex, tT: b, tTP: a, tG: now.tex[1], uH: h, uDrag: DRAG * k, uDrop: DROP }, vp); collider.find(nedo.tex, b, i / n, 1 / n, THICK, this.rows);
-      nedo.step({ ...STUFF, dt: h, substeps: 1, iterations: E.rounds, target: b, targetPrev: a, home: [b, a], accel: rt.push.tex[0], planes: collider.planes, slip: collider.slip, thickness: THICK, hold: HOLD, gravity: [0, 0, 0] }); a = b; this.steps++;
+      nedo.step({ ...STUFF, dt: h, substeps: 1, iterations: E.rounds, target: b, targetPrev: a, home: [b, a], accel: rt.push.tex[0], planes: collider.planes, slip: collider.slip, thickness: THICK, hold: HOLD * back, gravity: [0, 0, 0] }); a = b; this.steps++;
     }
     fullscreen(gl, p.offset, rt.off, { ...this._uni(), tX: nedo.tex, tT: now.tex[0], tSkin: collider.planes[0], uThick: THICK }, vp);
   }

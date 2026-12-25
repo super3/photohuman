@@ -65,7 +65,7 @@ export async function create(engine) {
   function cover(force) { const m = +!motion.stiff; if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); }
   /** Skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms: clothes that move uncover it. Not round the neck, and not round single gaps in the mask. */
   function open(hid) {
-    const R = human.a.ring, seen = new Uint8Array(hid.length), deep = i => Math.abs(human.template[i * 3]) > .19 ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
+    const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = i => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (J[k] > 8 && J[k] < 12 || J[k] > 12) w += V[k]; return w > 127; }, deep = i => arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
     for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; /* a gap in the mask at the armpit */ }
     for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (hid[j] && r < deep(j)) { hid[j] = 0; next.push(j); } } edge = next; } return hid;
   }
