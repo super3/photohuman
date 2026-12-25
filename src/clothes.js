@@ -1,6 +1,6 @@
 // The wardrobe: loads simulated garments (assets/garments, made by tools/bake_garments.py), fits them to the current body and colours them.
 import { unpack, fetchBytes } from './core/human.js';
-import { imageTexture, sampling } from './core/gl.js';
+import { imageTexture, picture, sampling } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
@@ -204,7 +204,7 @@ function flat(gl) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0);
 /** All fabric tiles in one mipmapped array texture. */
 async function loadTiles(engine) {
   const { gl } = engine, S = 512, n = Object.keys(TILES).length, tex = gl.createTexture(), o = { tex, target: gl.TEXTURE_2D_ARRAY, w: S, h: S };
-  const img = await Promise.all(Object.keys(TILES).map(async k => { const r = await fetch(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }));
+  const img = await Promise.all(Object.keys(TILES).map(async k => { const r = await fetch(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); return picture(gl, await r.blob()); }));
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, S, S, n);
   Object.values(TILES).forEach(([l], i) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img[i]); img[i].close(); }); sampling(gl, o, { filter: 'mip', wrap: 'repeat', aniso: 8 }); return o;
 }
