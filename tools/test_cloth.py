@@ -173,8 +173,8 @@ def mirror():
 def long(seconds=60):
     """A minute of jerks at 60 and at 30 pictures a second."""
     for fps, parts in ((60, 1), (30, 2)):
-        sc = tube(fps); c = sc['c']; A, B = c.E.T; t = play(sc, 1, parts, 5, frames=seconds * fps, home=True); s = norm(t[:, A] - t[:, B]) / norm(c.x0[A] - c.x0[B]); d = norm(t - sc['to'][np.arange(1, len(t) + 1) % len(sc['to'])]); still = np.arange(len(t)) % len(sc['to']) > len(sc['to']) - fps
-        print(f'  {fps} pictures a second, {parts} x 5: edges at most {s.max():.2f} times as long (99 of 100 in the worst picture {np.percentile(s, 99, 1).max():.2f}), farthest from home {d.max() * 1e3:.0f} mm, fastest when all is still {norm(np.diff(t, axis=0))[still[1:]].max() * fps * 1e3:.1f} mm/s'); assert np.isfinite(t).all() and s.max() < 8
+        sc = tube(fps); c = sc['c']; A, B = c.E.T; t = play(sc, 1, parts, 5, frames=seconds * fps, home=True); s = norm(t[:, A] - t[:, B]) / norm(c.x0[A] - c.x0[B]); d = norm(t - sc['to'][np.arange(1, len(t) + 1) % len(sc['to'])]); P = len(sc['to']); v = norm(np.diff(t, axis=0)).max(1) * fps * 1e3; still = [v[k - fps:k - 1].max() for k in range(P, len(t) + 1, P)]
+        print(f'  {fps} pictures a second, {parts} x 5: edges at most {s.max():.2f} times as long (99 of 100 in the worst picture {np.percentile(s, 99, 1).max():.2f}), farthest from home {d.max() * 1e3:.0f} mm, fastest vertex in the last quiet second of every round', ' '.join(f'{q:.1f}' for q in still), 'mm/s'); assert np.isfinite(t).all() and s.max() < 8
 def count(parts=2, rounds=5):
     """What a round costs for the sheet of the sweatshirt: passes, pixels, texture reads, multiplications of the network."""
     c = worn()['c']; n = int((~c.held).sum()); n += int(np.isin(np.arange(c.n), np.unique(c.T[(~c.held)[c.T].any(1)])).sum() - n); rows = -(-n // 512) * 8; px = rows * 64; d = np.bincount(c.E.ravel(), minlength=c.n)[:n].mean(); W = 48
