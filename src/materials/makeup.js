@@ -49,7 +49,9 @@ vec3 makeup(vec3 alb,float off,float inner,float oil){
  float grain=raw.g-log(max(textureLod(tAlb,t,4.5).g,.004)),k=uMk[0].y,prime=uMk[0].z;if(k+prime>0.){
   float e=skin*max(max(k,prime)*smoothstep(17.,9.,du)*smoothstep(-.3,0.,u)*smoothstep(1.7,1.3,u),k*smoothstep(11.,5.,dl)*lidLow);alb*=exp(e*(lf*.95+max(hf,0.)*.85));lf*=1.-.95*e;hf-=max(hf,0.)*.85*e;
   float c=k*skin*max(mkNear(q,vec3(38,23,130),vec3(62,42,104),20.),mkNear(q,vec3(50,5,120),vec3(66,20,95),14.));c=min(c*1.3,1.);alb*=exp(c*lf*.8);lf*=1.-.8*c;
-  vec3 own=alb*exp(lf+hf);alb=mix(alb,own*vec3(.86,.53,.58)*exp(clamp(grain,-.5,.35)*.6),k*lipIn*on*(1.-.5*inner));}
+  /* lips: bare ones absorb about this much more than the skin around them, less so on deep skin. Only what goes beyond the natural range comes off, so bare lips stay as they are. */
+  float m=uS2.w;vec3 D=low-log(max(textureLod(tAlb,t,2.5).rgb,.002)),bare=mix(vec3(.24,.58,.42),vec3(.14,.16,-.10),m);float worn=k*on*smoothstep(0.,.35,max(max(D.g-D.r-mix(.50,.12,m),D.g-mix(.76,.40,m)),D.r-.52));
+  alb*=exp(worn*(lipIn*(D-bare)+(1.-lipIn)*smoothstep(-3.5,-1.,vMkA.w)*max(hf,0.)*.85));}
  /* ---- concealer: under the eyes, the sides of the nose, and red spots, which lose green and blue but keep their red; freckles darken in all three and stay ---- */
  k=uMk[1].z*skin;if(k>0.){float z=max(smoothstep(.6,3.5,dl)*smoothstep(20.,8.,dl)*lidLow,.7*mkNear(q,vec3(16,12,136),vec3(19,20,133),7.));alb*=exp(k*z*(lf*.85+vec3(.06,.07,.08)));lf*=1.-.85*k*z;float r=k*.75*smoothstep(.05,.16,hf.g-2.2*max(hf.r,0.))*(1.-hair);alb*=exp(hf*r);hf*=1.-r;}
  /* ---- foundation: evens patches first; only a lot of it begins to cover pores and freckles ---- */
