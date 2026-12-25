@@ -4,7 +4,7 @@ import json, struct
 import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as sl
 
 norm = lambda a: np.sqrt((a * a).sum(-1))
-SET = dict(stretch=10., area=20., bend=1e-3, friction=.6, thickness=.002, contact=1000., slide=.01, hold=20., gravity=(0., -9.81, 0.), damping=0., lift=False, stick=False)   # as CLOTH in nedo.js; lift and stick are three-drape's additions to NeDO
+SET = dict(stretch=10., area=20., bend=1e-3, friction=.6, thickness=.002, contact=1000., slide=.01, hold=20., gravity=(0., -9.81, 0.), damping=0., accel=0., lift=False, stick=False)   # as CLOTH in nedo.js; lift and stick are three-drape's additions to NeDO
 
 class Sheet:
     def __init__(s, rest, tri, mass, bend=None, hold=None):
@@ -27,7 +27,7 @@ class Step:
         s.P = [(np.asarray(P, float), np.zeros((sheet.n, 3)) if S is None else np.asarray(S, float)[:, :3]) for P, S in planes]; y = x + dt * np.exp(-o['damping'] * dt) * v
         if o['lift']:
             for P, _ in s.P: y = y + np.maximum(.95 * o['thickness'] - s.gap(y, P), 0)[:, None] * P[:, :3]
-        k, q = sheet.m / dt ** 2, sheet.m * o['hold'] ** 2 * h / (1 - h); s.free = y; s.k = k + q; s.y = (k[:, None] * y + sheet.m[:, None] * s.g + q[:, None] * s.to) / s.k[:, None]
+        k, q = sheet.m / dt ** 2, sheet.m * o['hold'] ** 2 * h / (1 - h); s.free = y; s.k = k + q; s.y = (k[:, None] * y + sheet.m[:, None] * (s.g + o['accel']) + q[:, None] * s.to) / s.k[:, None]
     @staticmethod
     def gap(x, P): return np.where(P[:, 3] > -999, (x * P[:, :3]).sum(1) - P[:, 3], 1.)
     def __call__(s, x, hess=False, load=None):

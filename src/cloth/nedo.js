@@ -32,7 +32,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); uint i=texelFetch(tM,p,0).x; o=vec4
 // Start of a substep: where each vertex would fly by itself, the pull towards that (goal: place and stiffness, 0 = held), and the first guess.
 const BEGIN_VS = `uniform sampler2D tX,tC,tU,tL; uniform float uScale; flat out vec4 fS; void main(){ ${TRI} ivec2 o=ivec2(0); bool again=texelFetch(tX,o,0).w>.5;
  fS=again? vec4(vec3(uScale),1.) : vec4(texelFetch(tC,o,0).w,texelFetch(tU,o,0).w,texelFetch(tL,o,0).w,0.); }`;
-const BEGIN = COMMON + PLANE + `uniform sampler2D tV,tX,tS,tU,tL,tTo,tFrom,tHome,tHomeP; uniform usampler2D tI; uniform vec4 uG,uDt; uniform vec3 uHold; flat in vec4 fS; // weight, its share in the first guess; dt, damping, smoothing, follow; hold, lift, stick
+const BEGIN = COMMON + PLANE + `uniform sampler2D tV,tX,tS,tU,tL,tTo,tFrom,tHome,tHomeP,tPull; uniform usampler2D tI; uniform vec4 uG,uDt; uniform vec3 uHold; flat in vec4 fS; // weight, its share in the first guess; dt, damping, smoothing, follow; hold, lift, stick
 layout(location=0) out vec4 cand; layout(location=1) out vec4 move; layout(location=2) out vec4 last; layout(location=3) out vec4 goal;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); cand=move=last=goal=vec4(0); cand.w=fS.x; move.w=fS.y; last.w=fS.z; if(nobody(p)) return;
  vec4 v=T(tV,p); ivec2 c=at(uint(v.w)); vec3 to=mix(T(tTo,c).xyz,T(tFrom,c).xyz,uWay.y); if(v.y>.999){ cand.xyz=goal.xyz=to; return; }
@@ -41,7 +41,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); cand=move=last=goal=vec4(0); cand.w
  if(uDt.z>0.){ vec3 m=own; int d=int(v.z); for(int k=0;k<d;k++){ uvec4 e=texelFetch(tI,ivec2(p.x+64*(k>>1),p.y),0); m+=T(tS,at((k&1)==0? e.x : e.z)).xyz; } own+=uDt.z*(m/float(d+1)-own); }
  vec3 y=x+uDt.x*uDt.y*own; if(uHold.y>0.){ vec4 a=T(tA,p); if(a.w>-999.) y+=max(uHold.y-gap(y,a,T(tLA,p).xyz),0.)*a.xyz; a=T(tB,p); if(a.w>-999.) y+=max(uHold.y-gap(y,a,T(tLB,p).xyz),0.)*a.xyz; } // starts outside the body
  float g=length(uG.xyz), k=v.x/(uDt.x*uDt.x), h=v.x*uHold.x*v.y/(1.-v.y);
- goal=vec4((k*y+v.x*uG.xyz+h*to)/(k+h),k+h); cand.xyz=y; if(g>0.) cand.xyz+=clamp((dot(s.xyz,uG.xyz)/g-s.w)*uDt.x,0.,g*uDt.x*uDt.x)*uG.xyz/g; // what fell faster before goes on falling
+ goal=vec4((k*y+v.x*(uG.xyz+T(tPull,c).xyz)+h*to)/(k+h),k+h); cand.xyz=y; if(g>0.) cand.xyz+=clamp((dot(s.xyz,uG.xyz)/g-s.w)*uDt.x,0.,g*uDt.x*uDt.x)*uG.xyz/g; // what fell faster before goes on falling
  if(uDt.w>0.) cand.xyz+=uDt.w*(x+uWay.x*(T(tHome,c).xyz-T(tHomeP,c).xyz)-cand.xyz); }`;
 
 // The slope of the energy at each vertex. Its triangles and hinges are worked out right here, more than once each, which saves the passes that would store and collect them.
@@ -173,10 +173,11 @@ export class Nedo {
     for (let k = 0; k < 2; k++) fullscreen(gl, this.p.out, this.f.out[k], { tM: this.t.tM, tX: this.t.X0, tTo: to });
   }
   /** One frame of dt seconds in `substeps` parts with `iterations` rounds each. target, targetPrev: what holds the cloth, at the end of this frame and of the one before; home: [now, before], where the
-   *  skeleton alone would put it; planes and slip as the collider writes them; everything in CLOTH can be given too. */
-  step({ dt, substeps = 3, iterations = 5, target, targetPrev = target, home, planes, slip, gravity = [0, -9.81, 0], ...more }) {
+   *  skeleton alone would put it; planes and slip as the collider writes them; accel: more acceleration for each vertex (m/s²),
+   *  e.g. drag; everything in CLOTH can be given too. */
+  step({ dt, substeps = 3, iterations = 5, target, targetPrev = target, home, planes, slip, gravity = [0, -9.81, 0], accel, ...more }) {
     const { gl, p, f, t, sheet: { N, H, free }, w } = this, m = { ...CLOTH, ...more }, h = dt / substeps, bulk = m.area + m.stretch, lift = m.lift ? .95 * m.thickness : 0; this._state(); if (!free) return this._out(target);
-    const all = { ...t, tW: this.tW, tTo: target, tFrom: targetPrev, uN: N, uCells: H / 8, uFree: free, uSteep: bulk * this.edge, uG: [...gravity, 0], uDt: [h, Math.exp(-m.damping * h), m.smooth, home ? m.follow : 0], uHome: !!home, tHome: home ? home[0] : t.zero, tHomeP: home ? home[1] : t.zero, uHold: [m.hold * m.hold, lift, m.stick ? 1 : 0], uTouch: [m.thickness, m.contact, m.friction, m.slide * h], uM: [m.stretch, bulk, (bulk * (1e-10 - 1) - m.stretch) / 2e-10, m.bend] };
+    const all = { ...t, tW: this.tW, tTo: target, tFrom: targetPrev, uN: N, uCells: H / 8, uFree: free, uSteep: bulk * this.edge, uG: [...gravity, 0], uDt: [h, Math.exp(-m.damping * h), m.smooth, home ? m.follow : 0], uHome: !!home, tHome: home ? home[0] : t.zero, tHomeP: home ? home[1] : t.zero, tPull: accel || t.zero, uHold: [m.hold * m.hold, lift, m.stick ? 1 : 0], uTouch: [m.thickness, m.contact, m.friction, m.slide * h], uM: [m.stretch, bulk, (bulk * (1e-10 - 1) - m.stretch) / 2e-10, m.bend] };
     const run = (k, to, v) => { const V = {}; for (const u of p[k].names) V[u] = v && v[u] || all[u]; fullscreen(gl, p[k], to, V); }; // only what the program asks for
     if (planes) run('load', f.load, { tPA: planes[0], tPB: planes[1], tSA: slip ? slip[0] : t.zero, tSB: slip ? slip[1] : t.zero });
     else if (this.touching) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.load.fb); for (let k = 0; k < 4; k++) gl.clearBufferfv(gl.COLOR, k, [0, 0, 0, k < 2 ? -1e3 : 0]); } this.touching = !!planes;
