@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, statSync } from '
 import { VoiceCore, RATE } from '../src/acting/voice.core.js'; import { VOICES } from '../src/acting/talk.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = root + '/assets/voice/', [what, dir, ...rest] = process.argv.slice(2);
 /** Loudness: every voice is brought to the same level (root mean square while speaking, before the peaks are rounded off). */
-const GAIN = { harper: 1.36, zoey: 1.31, delia: 1.23, maeve: 1.3, easton: 1.35, preston: 1.2, hugh: 1.05, spencer: 1.17 };
+const GAIN = { harper: 1.36, zoey: 1.31, delia: 1.23, maeve: 1.3, easton: 1.35, preston: 1.2, hugh: 1.05, spencer: 1.3 };
 const SPEECH = {
   harper: "Hi there. So, funny thing: a moment ago, I was just a few thousand points floating in space. Now I can smile, and frown, and look you in the eye. Take your time, and have a look around.",
   zoey: "Hey, you made it! Go on, change something. My hair, my jacket, the light in here, whatever you like. And when you're done, give me something nice to say.",

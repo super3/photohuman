@@ -57,8 +57,8 @@ export class VoiceCore {
 }
 /** After every piece of work, waits long enough for messages (stop!) and for the picture. T: how long each took. */
 const rests = (g, ms, T) => { const make = g.staging.bind(g); g.staging = n => { const s = make(n), map = s.map.bind(s); s.map = async () => { const t = performance.now(); await map(); T?.push(performance.now() - t); await new Promise(r => setTimeout(r, ms)); }; return s; }; };
-/** What the model reads: it takes a dash for a space, so a dash becomes a comma. */
-export const spoken = t => t.replace(/\s*[\u2014\u2026]\s*(?=[.,!?;:]|$)/g, '').replace(/\s*\u2014\s*/g, ', ').replace(/\u2026/g, '.');
+/** What the model reads: it takes a dash for a space, so a dash becomes a comma, and the M. of "P M." for an initial, so AM and PM are one word. */
+export const spoken = t => t.replace(/\b([AP]) M\b/g, '$1M').replace(/\s*[\u2014\u2026]\s*(?=[.,!?;:]|$)/g, '').replace(/\s*\u2014\s*/g, ', ').replace(/\u2026/g, '.');
 /** Speed (.77 to 1.3) as the model's own measure of haste, from lengths measured by the runtime's author. */
 const pace = s => { const P = [[.77, .6], [.8, .45], [.84, .3], [.93, .15], [1, 0], [1.07, -.15], [1.22, -.3], [1.3, -.45]]; if (s <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (s <= P[i][0]) { const [a, b] = P[i - 1], [c, d] = P[i]; return b + (s - a) / (c - a) * (d - b); } return P.at(-1)[1]; };
 const join = P => { const o = new Float32Array(P.reduce((n, p) => n + p.length, 0)); let n = 0; for (const p of P) { o.set(p, n); n += p.length; } return o; };

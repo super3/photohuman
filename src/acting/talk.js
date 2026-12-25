@@ -22,7 +22,7 @@ class Voice {
   constructor(base, vendor, onProgress) { this.n = 0; this.wait = new Map(); this.args = [base, vendor]; this.tell = onProgress; }
   async _open() {
     const src = new URL('./voice.worker.js', import.meta.url).href, make = [() => new Worker(src, { type: 'module' }), () => new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' })))];
-    for (const f of make) try { const w = f(); await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('worker does not answer')), 12000); w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'worker')); }; w.onmessage = ({ data }) => { if (data.id === 0) { clearTimeout(t); ok(); } }; w.postMessage({ id: 0, op: 'init', args: this.args }); }); w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; } catch (e) { console.info('voice worker:', e.message); }
+    for (const f of make) { let w; try { w = f(); await new Promise((ok, no) => { let n = 12; const t = setInterval(() => { if (--n) return; clearInterval(t); no(new Error('worker does not answer')); }, 1000); /* counted, not timed: the answer may wait behind a slow picture */ w.onerror = e => { clearInterval(t); no(new Error(e.message || 'worker')); }; w.onmessage = ({ data }) => { if (data.id === 0) { clearInterval(t); ok(); } }; w.postMessage({ id: 0, op: 'init', args: this.args }); }); w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; } catch (e) { console.info('voice worker:', e.message); w?.terminate(); } }
     const { VoiceCore } = await import('./voice.core.js'); const c = this.here = new VoiceCore(...this.args); c.onPage = true;
   }
   async call(op, ...args) { await (this.open ||= this._open()); if (this.here) return op === 'load' ? this.here.load(this.tell) : this.here[op](...args); return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); this.w.postMessage({ id, op, args }); }); }
@@ -52,8 +52,8 @@ export class Talk {
   }
   _over(id) { return new Promise(r => { const f = () => { if (this.job === id && this.segs.some(s => s.end + .15 > this.clock)) setTimeout(f, 60); else r(); }; f(); this.fin = r; }); }
   _voice() { return this.voice ||= new Voice(this.base, this.vendor, p => this.loading?.(p)); }
-  /** Gets the voice model ahead of time, for instance when somebody starts to type. */
-  warm(voice) { return this._voice().call('warm', voiceId(voice)).then(() => this.ready = true, e => console.info('voice:', e.message)); }
+  /** Gets the voice model and the word list ahead of time, for instance when somebody starts to type. */
+  warm(voice) { voice = voiceId(voice); const V = this._voice(); V.call('prepare', '', VOICES.find(v => v.id === voice).gb).catch(() => {}); return V.call('warm', voice).then(() => this.ready = true, e => console.info('voice:', e.message)); }
 
   async say(text, voice) {
     voice = voiceId(voice);

@@ -5,7 +5,7 @@ const MAX = 2000, label = x => typeof x === 'string' ? x[0].toUpperCase() + x.sl
 /** What the acting module can do, whatever it calls it. */
 export function actingApi(E) {
   const A = E.acting; if (!A) return null; const f = (...n) => { const k = n.find(k => typeof A[k] === 'function'); return k ? (...a) => A[k](...a) : null; };
-  return { A, say: f('say', 'speak'), stop: f('stop'), warm: f('warm'), video: f('useVideo', 'video', 'loadVideo', 'fromVideo'), motion: f('motion', 'gesture', 'move'), play: f('play', 'perform', 'performance'), voices: A.voices || [], performances: A.performances || [],
+  return { A, say: f('say', 'speak'), stop: f('stop'), fetchVoice: f('fetchVoice'), video: f('useVideo', 'video', 'loadVideo', 'fromVideo'), motion: f('motion', 'gesture', 'move'), play: f('play', 'perform', 'performance'), voices: A.voices || [], performances: A.performances || [],
     status() { const s = A.status; return !s ? { text: '' } : typeof s === 'string' ? { text: s } : { text: s.text ?? s.message ?? s.label ?? '', busy: s.busy ?? /load|work|prepar|think|read/i.test(s.state || ''), progress: s.progress, error: s.error, state: s.state }; } };
 }
 export function actingTab({ engine: E, store: S, app, auto, used, controls }) {
