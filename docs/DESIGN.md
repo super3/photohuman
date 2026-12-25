@@ -63,9 +63,28 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | eyes, mouth | `src/materials/eyes.js`, `src/materials/mouth.js`, `tools/bake_eyes.py`, `assets/tex/{eye,mouth}_*` |
 | hair | `src/hair/*` |
 | clothes | `src/materials/cloth.js`, `src/clothes.js`, `tools/bake_garments.py`, `assets/garments/*` |
+| cloth solver | `src/cloth/nedo.js`, `assets/cloth/nedo.bin`, `tools/{convert_nedo,cloth_ref,test_cloth}.py`, `tools/run_cloth.mjs` |
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
 | acting | `src/acting/*`, `vendor/*`, `assets/voice/*` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
+
+### Cloth solver (`src/cloth/nedo.js`)
+Moves one layer of cloth of up to 4,096 vertices and knows nothing about people or clothes. NeDO (sources and licences in `docs/CREDITS.md`): every step ends where the energy of inertia, weight, stretching, bending and contact is least; a small trained network looks for that place, told by the slope of the energy at each vertex and around it.
+```js
+const cloth = await Nedo.load(gl, 'assets/');
+cloth.setSheet({ n, tri, rest, mass, bend, hold });      // again for another garment; setRest(rest) for a new size of the same one
+cloth.reset(target);
+cloth.step({ dt, substeps, iterations, target, targetPrev, home: [now, before], planes: [A, B], slip: [A, B], gravity, ...changes to CLOTH });
+cloth.tex; cloth.prevTex;                                // places after this call and the one before
+```
+- **Textures** of the caller are RGBA32F, 64 texels wide, vertex i at `(i & 63, i >> 6)`, metres in world space.
+- **At rest**: `rest` is the shape without tension, folds included. A shape that was draped already hangs under its weight, so pass only the part of `gravity` that has changed since (the person leans), or it sags twice.
+- **Held cloth**: `hold` 1 follows `target` exactly and costs nothing away from the free part. Between 0 and 1 a spring of `hold² h / (1 - h)` per kg pulls the vertex there (h = the vertex's value, `hold` = the setting in rad/s).
+- **`home`** is where the skeleton alone would put the cloth. With it the search starts a quarter of the way along with the body (`follow`), and cloth that has been torn far apart by a jump finds back within a few pictures. Without it neither happens, and a jump of 10 cm between two pictures can tear a sheet for good.
+- **Contact**: two planes per vertex, outward normal and offset at the end of the call, `w = -1e3` for none. Cloth is pushed off when it is nearer than `thickness`. `slip` is how far the surface moved there during the call, for friction. Look for contact at least once per picture. Cloth does not feel itself.
+- **Work**: a round is six passes (slope, sum, encode, think, pool, move), a step two more, a call two. Many short steps with 4 or 5 rounds come closer to the exact solution than fewer steps with more rounds: 3 x 5 or 4 x 4 per picture at 60 a second where the machine can, 2 x 5 as a cheaper setting, never fewer than 4 rounds. For the sweatshirt (3,170 vertices in the solver) 3 x 5 is 98 passes, 6.7 million texel reads and 1.3 thousand million multiplications a picture.
+- **Result**: same numbers on every run. Nothing is read back. A sheet that has come to rest still costs the same: stop calling.
+- **Weights** are constants in uniform blocks or a texture (`weights`, chosen by the name of the chip). After a change run `python3 tools/test_cloth.py stages`: it compares every stage with `tools/cloth_ref.py`.
 
 ### Glasses
 `params.glasses = {style, color, size, height, tint, tintColor}`: style 'none' or a key of `FRAMES`, color a key of `COLORS`, size about 1, height in mm (below 0 = further down the nose), tint 0..1, tintColor a key of `TINTS` (all in `src/frames.js`). No assets: everything is computed.
