@@ -1,0 +1,429 @@
+{
+"format": 1,
+"stance": 3,
+"rise": 0.278,
+"bodyGain": {
+"weight": 1.6
+},
+"source": "Google GNM v4.0, Apache 2.0",
+"nGeo": 37105,
+"nMove": 10301,
+"nHead": 17821,
+"joints": [
+"hips",
+"spine_1",
+"spine_2",
+"spine_3",
+"neck",
+"head",
+"left_eye",
+"right_eye",
+"left_shoulder",
+"left_arm",
+"left_elbow",
+"left_hand",
+"right_shoulder",
+"right_arm",
+"right_elbow",
+"right_hand"
+],
+"parents": [
+-1,
+0,
+1,
+2,
+3,
+4,
+5,
+5,
+3,
+8,
+9,
+10,
+3,
+12,
+13,
+14
+],
+"expressions": [
+"brow_lowerer_l",
+"brow_lowerer_r",
+"cheek_puff_l",
+"cheek_puff_r",
+"cheek_raiser_l",
+"cheek_raiser_r",
+"cheek_suck_l",
+"cheek_suck_r",
+"chin_raiser_b",
+"chin_raiser_t",
+"dimpler_l",
+"dimpler_r",
+"eyes_closed_l",
+"eyes_closed_r",
+"eyes_look_down_l",
+"eyes_look_down_r",
+"eyes_look_left_l",
+"eyes_look_left_r",
+"eyes_look_right_l",
+"eyes_look_right_r",
+"eyes_look_up_l",
+"eyes_look_up_r",
+"inner_brow_raiser_l",
+"inner_brow_raiser_r",
+"jaw_drop",
+"jaw_sideways_left",
+"jaw_sideways_right",
+"jaw_thrust",
+"lid_tightener_l",
+"lid_tightener_r",
+"lip_corner_depressor_l",
+"lip_corner_depressor_r",
+"lip_corner_puller_l",
+"lip_corner_puller_r",
+"lip_funneler_lb",
+"lip_funneler_lt",
+"lip_funneler_rb",
+"lip_funneler_rt",
+"lip_pressor_l",
+"lip_pressor_r",
+"lip_pucker_l",
+"lip_pucker_r",
+"lip_stretcher_l",
+"lip_stretcher_r",
+"lip_suck_lb",
+"lip_suck_lt",
+"lip_suck_rb",
+"lip_suck_rt",
+"lip_tightener_l",
+"lip_tightener_r",
+"lips_toward",
+"lower_lip_depressor_l",
+"lower_lip_depressor_r",
+"mouth_left",
+"mouth_right",
+"nose_wrinkler_l",
+"nose_wrinkler_r",
+"outer_brow_raiser_l",
+"outer_brow_raiser_r",
+"upper_lid_raiser_l",
+"upper_lid_raiser_r",
+"upper_lip_raiser_l",
+"upper_lip_raiser_r",
+"tongue_out",
+"tongue_left",
+"tongue_right",
+"tongue_up",
+"tongue_down"
+],
+"faceSliders": [
+"masculine",
+"faceWidth",
+"faceLength",
+"foreheadHeight",
+"foreheadSlope",
+"cheekbones",
+"cheeks",
+"jawWidth",
+"chinHeight",
+"chinWidth",
+"chinForward",
+"browHeight",
+"browRidge",
+"eyeSize",
+"eyeSpacing",
+"eyeTilt",
+"noseLength",
+"noseWidth",
+"noseBridge",
+"noseTip",
+"noseTurn",
+"mouthWidth",
+"upperLip",
+"lowerLip",
+"lipForward",
+"earSize",
+"earAngle"
+],
+"bodySliders": [
+"height",
+"weight",
+"muscle",
+"figure",
+"bust",
+"shoulders",
+"chest",
+"waist",
+"hips",
+"neckSize",
+"arms",
+"legs"
+],
+"materials": [
+"skinHead",
+"skinBody",
+"eyeInL",
+"eyeInR",
+"corneaL",
+"corneaR",
+"teeth",
+"tongue"
+],
+"regions": [
+"lips",
+"ears",
+"mouthSock",
+"eyeSocket",
+"teeth",
+"gums",
+"nose",
+"exterior"
+],
+"eyes": [
+[
+0.031079375478913793,
+1.6044044612922477,
+0.11252363341192355,
+0.014499202065438
+],
+[
+-0.030626235452300126,
+1.6043523998680926,
+0.11261280743508005,
+0.014499831814457593
+]
+],
+"arrays": {
+"base": {
+"shape": [
+37105,
+3
+],
+"dtype": "float32",
+"off": 0
+},
+"joints": {
+"shape": [
+16,
+3
+],
+"dtype": "float32",
+"off": 445260
+},
+"skinIdx": {
+"shape": [
+37105,
+4
+],
+"dtype": "uint8",
+"off": 445452
+},
+"skinWgt": {
+"shape": [
+37105,
+4
+],
+"dtype": "uint8",
+"off": 593872
+},
+"ring": {
+"shape": [
+37105,
+8
+],
+"dtype": "uint16",
+"off": 742292
+},
+"region": {
+"shape": [
+37105,
+8
+],
+"dtype": "uint8",
+"off": 1335972
+},
+"mirror": {
+"shape": [
+37105
+],
+"dtype": "uint16",
+"off": 1632812
+},
+"exprOff": {
+"shape": [
+69
+],
+"dtype": "uint32",
+"off": 1707024
+},
+"exprIdx": {
+"shape": [
+114335
+],
+"dtype": "uint16",
+"off": 1707300
+},
+"exprDelta": {
+"shape": [
+114335,
+3
+],
+"scale": 1.6158935253674064e-06,
+"dtype": "int16",
+"off": 1935972
+},
+"faceDelta": {
+"shape": [
+27,
+17821,
+3
+],
+"scale": 4.6712604480408644e-07,
+"dtype": "int16",
+"off": 2621984
+},
+"bodyDelta": {
+"shape": [
+12,
+37105,
+3
+],
+"scale": 8.362344118456424e-06,
+"dtype": "int16",
+"off": 5508988
+},
+"bodyJoint": {
+"shape": [
+12,
+16,
+3
+],
+"dtype": "float32",
+"off": 8180548
+},
+"rGeo": {
+"shape": [
+38978
+],
+"dtype": "uint16",
+"off": 8182852
+},
+"rUV": {
+"shape": [
+38978,
+2
+],
+"dtype": "float32",
+"off": 8260808
+},
+"idx_skinHead": {
+"shape": [
+74460
+],
+"dtype": "uint32",
+"off": 8572632
+},
+"idx_skinBody": {
+"shape": [
+116028
+],
+"dtype": "uint32",
+"off": 8870472
+},
+"idx_eyeInL": {
+"shape": [
+2232
+],
+"dtype": "uint32",
+"off": 9334584
+},
+"idx_eyeInR": {
+"shape": [
+2232
+],
+"dtype": "uint32",
+"off": 9343512
+},
+"idx_corneaL": {
+"shape": [
+2304
+],
+"dtype": "uint32",
+"off": 9352440
+},
+"idx_corneaR": {
+"shape": [
+2304
+],
+"dtype": "uint32",
+"off": 9361656
+},
+"idx_teeth": {
+"shape": [
+16968
+],
+"dtype": "uint32",
+"off": 9370872
+},
+"idx_tongue": {
+"shape": [
+5472
+],
+"dtype": "uint32",
+"off": 9438744
+},
+"lines": {
+"shape": [
+49644
+],
+"dtype": "uint16",
+"off": 9460632
+},
+"lmIdx": {
+"shape": [
+68,
+3
+],
+"dtype": "uint16",
+"off": 9559920
+},
+"lmWgt": {
+"shape": [
+68,
+3
+],
+"dtype": "float32",
+"off": 9560328
+},
+"headToGeo": {
+"shape": [
+17821
+],
+"dtype": "uint16",
+"off": 9561144
+},
+"headFade": {
+"shape": [
+17821
+],
+"dtype": "uint16",
+"off": 9596788,
+"scale": 1.5259021896696422e-05
+},
+"curlIdx": {
+"shape": [
+4544
+],
+"dtype": "uint16",
+"off": 9632432
+},
+"curlDelta": {
+"shape": [
+4544,
+3
+],
+"dtype": "int8",
+"off": 9641520,
+"scale": 0.00015409151633834675
+}
+}
+}

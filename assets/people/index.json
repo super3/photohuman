@@ -1,0 +1,484 @@
+[
+ {
+  "id": "samuel",
+  "name": "Samuel",
+  "blurb": "64, retired teacher",
+  "scale": 5.2135152465739843e-05,
+  "thumb": "samuel/thumb.jpg",
+  "mesh": "samuel/mesh.bin",
+  "albedo": "samuel/albedo.jpg",
+  "relief": "samuel/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "coils",
+    "grey": 0.8,
+    "hairline": 0.92,
+    "melanin": 0.95,
+    "redness": 0,
+    "length": 1.2,
+    "curl": 0.85,
+    "frizz": 0.3
+   },
+   "beard": {
+    "style": "short",
+    "grey": 0.52,
+    "shade": -0.25,
+    "redness": 0.35,
+    "curl": 0.85,
+    "frizz": 0.3
+   },
+   "brows": {
+    "grey": 0.2,
+    "thickness": 0.5,
+    "density": 0.2,
+    "arch": 0.31,
+    "shade": 0,
+    "height": 0.05
+   },
+   "lashes": {
+    "length": 0.55,
+    "density": 0.6,
+    "thickness": 0.85
+   },
+   "eyes": {
+    "color": "darkbrown",
+    "lids": 0.07
+   },
+   "skin": {
+    "wrinkles": 0.8,
+    "tone": -0.25,
+    "warmth": 0.3,
+    "lipTint": 0.15
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#cfd6d9"
+   },
+   "face": {
+    "masculine": 0
+   },
+   "body": {
+    "height": 0.249,
+    "weight": 0.53,
+    "muscle": -0.34,
+    "figure": 1.0,
+    "bust": 0.01,
+    "shoulders": -0.19,
+    "chest": 0.09,
+    "waist": 0.94,
+    "hips": -0.07,
+    "arms": -0.01,
+    "legs": -0.24
+   }
+  }
+ },
+ {
+  "id": "ingrid",
+  "name": "Ingrid",
+  "blurb": "31, violin maker",
+  "scale": 5.2092856212035566e-05,
+  "thumb": "ingrid/thumb.jpg",
+  "mesh": "ingrid/mesh.bin",
+  "albedo": "ingrid/albedo.jpg",
+  "relief": "ingrid/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "longwavy",
+    "melanin": 0.47,
+    "redness": 1,
+    "grey": 0,
+    "length": 1,
+    "shine": 0.75,
+    "roughness": 0.4,
+    "variation": 0.65,
+    "dye": "#b8592c",
+    "dyeAmount": 0.78,
+    "temples": 0.5
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.42,
+    "density": 0.15,
+    "arch": 0.36,
+    "shade": -0.05,
+    "height": 0.24
+   },
+   "eyes": {
+    "color": "greyblue",
+    "lids": 0.04
+   },
+   "skin": {
+    "wrinkles": 0.2
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#6a6e5c"
+   },
+   "body": {
+    "height": 0.16,
+    "weight": -0.31,
+    "muscle": -0.04,
+    "figure": -1.0,
+    "bust": 0.15,
+    "shoulders": 0.11,
+    "chest": -0.06,
+    "waist": 0.12,
+    "hips": -0.08,
+    "arms": 0.14,
+    "legs": -0.29
+   }
+  }
+ },
+ {
+  "id": "mei",
+  "name": "Mei",
+  "blurb": "27, architect",
+  "scale": 5.2130602752234616e-05,
+  "thumb": "mei/thumb.jpg",
+  "mesh": "mei/mesh.bin",
+  "albedo": "mei/albedo.jpg",
+  "relief": "mei/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "bob",
+    "melanin": 0.96,
+    "redness": 0.12,
+    "grey": 0,
+    "shine": 0.65,
+    "roughness": 0.4,
+    "temples": 0.5
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.42,
+    "density": 0.17,
+    "arch": 0.32,
+    "shade": -0.1,
+    "length": 0.9,
+    "height": 0.42
+   },
+   "lashes": {
+    "length": 0.75,
+    "density": 0.85
+   },
+   "eyes": {
+    "color": "darkbrown",
+    "lids": 0.03
+   },
+   "skin": {
+    "wrinkles": 0.1
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#2f3947"
+   },
+   "body": {
+    "height": -0.302,
+    "weight": -0.48,
+    "muscle": -0.04,
+    "figure": -1.0,
+    "shoulders": -0.08,
+    "chest": 0.14,
+    "waist": 0.16,
+    "hips": -0.36,
+    "arms": 0.13,
+    "legs": -0.28
+   }
+  }
+ },
+ {
+  "id": "arjun",
+  "name": "Arjun",
+  "blurb": "34, documentary editor",
+  "scale": 5.219247824871552e-05,
+  "thumb": "arjun/thumb.jpg",
+  "mesh": "arjun/mesh.bin",
+  "albedo": "arjun/albedo.jpg",
+  "relief": "arjun/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "sidepart",
+    "melanin": 0.93,
+    "redness": 0.1,
+    "grey": 0,
+    "part": 0.1,
+    "length": 0.85,
+    "volume": 0.65,
+    "shine": 0.68,
+    "roughness": 0.4
+   },
+   "beard": {
+    "style": "stubble",
+    "grey": 0
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.9,
+    "density": 0.3,
+    "arch": 0.14,
+    "height": -0.11
+   },
+   "lashes": {
+    "length": 0.6,
+    "density": 0.65,
+    "thickness": 0.85
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.3
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#6e3a35"
+   },
+   "body": {
+    "height": 0.149,
+    "weight": -0.38,
+    "muscle": 0.05,
+    "figure": 0.95,
+    "bust": -0.06,
+    "shoulders": -0.23,
+    "chest": -0.09,
+    "waist": -0.05,
+    "hips": 0.02,
+    "arms": -0.02,
+    "legs": 0.09
+   }
+  }
+ },
+ {
+  "id": "rosa",
+  "name": "Rosa",
+  "blurb": "53, chef",
+  "scale": 5.211903417417149e-05,
+  "thumb": "rosa/thumb.jpg",
+  "mesh": "rosa/mesh.bin",
+  "albedo": "rosa/albedo.jpg",
+  "relief": "rosa/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "medium",
+    "melanin": 0.85,
+    "redness": 0.2,
+    "grey": 0.17,
+    "temples": 0.5
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.33,
+    "density": 0.28,
+    "arch": 0.36,
+    "length": 0.9,
+    "height": 0.18
+   },
+   "eyes": {
+    "color": "brown",
+    "lids": 0.04
+   },
+   "skin": {
+    "wrinkles": 0.6
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#d8c7a8"
+   },
+   "body": {
+    "height": -0.385,
+    "weight": 0.61,
+    "muscle": 0.11,
+    "figure": -1.0,
+    "bust": 0.65,
+    "shoulders": 0.18,
+    "chest": -0.23,
+    "waist": 0.49,
+    "hips": 0.45,
+    "arms": 0.44,
+    "legs": -0.11
+   }
+  }
+ },
+ {
+  "id": "amara",
+  "name": "Amara",
+  "blurb": "28, sprinter",
+  "scale": 5.220701227475884e-05,
+  "thumb": "amara/thumb.jpg",
+  "mesh": "amara/mesh.bin",
+  "albedo": "amara/albedo.jpg",
+  "relief": "amara/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "afro",
+    "melanin": 0.97,
+    "redness": 0.05,
+    "grey": 0,
+    "hairline": 0.28,
+    "temples": 0.5
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.66,
+    "density": 0.22,
+    "arch": 0.58,
+    "length": 0.85,
+    "height": 0.22
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.1
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#b98a4e"
+   },
+   "body": {
+    "height": -0.032,
+    "weight": -0.05,
+    "muscle": 0.56,
+    "figure": -0.95,
+    "bust": 0.1,
+    "shoulders": 0.01,
+    "chest": -0.06,
+    "waist": 0.09,
+    "hips": 0.03,
+    "neckSize": -0.2,
+    "arms": 0.07,
+    "legs": 0.1
+   }
+  }
+ },
+ {
+  "id": "tomas",
+  "name": "Tomas",
+  "blurb": "46, mountain guide",
+  "scale": 5.2182326685047005e-05,
+  "thumb": "tomas/thumb.jpg",
+  "mesh": "tomas/mesh.bin",
+  "albedo": "tomas/albedo.jpg",
+  "relief": "tomas/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "short",
+    "melanin": 0.57,
+    "redness": 0.35,
+    "grey": 0.1,
+    "hairline": 0.6,
+    "length": 0.8
+   },
+   "beard": {
+    "style": "short",
+    "grey": 0.2
+   },
+   "brows": {
+    "grey": 0,
+    "thickness": 0.33,
+    "density": 0.15,
+    "arch": 0.65,
+    "shade": -0.1,
+    "height": -0.53
+   },
+   "lashes": {
+    "length": 0.6,
+    "density": 0.6,
+    "thickness": 0.85
+   },
+   "eyes": {
+    "color": "green"
+   },
+   "skin": {
+    "wrinkles": 0.6
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#686c55"
+   },
+   "body": {
+    "height": 0.526,
+    "weight": 0.32,
+    "muscle": 0.89,
+    "figure": 1.0,
+    "bust": 0.16,
+    "shoulders": 0.06,
+    "chest": -0.01,
+    "waist": 0.05,
+    "hips": -0.09,
+    "arms": 0.19,
+    "legs": 0.09
+   }
+  }
+ },
+ {
+  "id": "kenji",
+  "name": "Kenji",
+  "blurb": "73, potter",
+  "scale": 5.206299115225926e-05,
+  "thumb": "kenji/thumb.jpg",
+  "mesh": "kenji/mesh.bin",
+  "albedo": "kenji/albedo.jpg",
+  "relief": "kenji/relief.jpg",
+  "params": {
+   "hair": {
+    "style": "slick",
+    "melanin": 0.85,
+    "grey": 0.93,
+    "hairline": 0.8,
+    "thinning": 0.12
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0.6,
+    "thickness": 0.15,
+    "density": 0.13,
+    "length": 1.3,
+    "arch": -0.09,
+    "height": 0.61
+   },
+   "lashes": {
+    "length": 0.45,
+    "density": 0.5,
+    "thickness": 0.8
+   },
+   "eyes": {
+    "color": "brown"
+   },
+   "skin": {
+    "wrinkles": 1
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#3c4045"
+   },
+   "body": {
+    "height": -0.212,
+    "weight": -0.29,
+    "muscle": -0.65,
+    "figure": 0.85,
+    "bust": -0.15,
+    "shoulders": -0.29,
+    "chest": -0.03,
+    "waist": 0.17,
+    "hips": -0.18,
+    "arms": 0.02,
+    "legs": -0.05
+   }
+  }
+ }
+]

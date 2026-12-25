@@ -1,0 +1,1 @@
+{"model":{"name":"Kokoro-82M v1.0","bytes":92361055,"parts":[{"file":"kokoro_0.bin","bytes":23090264},{"file":"kokoro_1.bin","bytes":23090264},{"file":"kokoro_2.bin","bytes":23090264},{"file":"kokoro_3.bin","bytes":23090263}]},"runtime":{"file":"ort-wasm-simd-threaded.wasm","bytes":14848852},"voices":["af_heart","af_bella","bf_emma","am_michael","am_puck","bm_george"]}
