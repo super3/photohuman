@@ -1,13 +1,19 @@
-// Speaking: gets sound from the voice model (in one or two workers) or from the recorded monologues, plays it, and moves the mouth, head and breath in time with it.
+// Speaking: gets sound from the voice model (in a worker) or from the recorded monologues, plays it, and moves the mouth, head and breath in time with it.
 import { clamp, smooth } from '../core/math.js';
 import { compile, estimate, Mouth } from './lipsync.js';
 import { spring } from './idle.js';
+/** gb: British spelling-to-sound. The names are those of the voice files. */
 export const VOICES = [
-  { id: 'af_heart', label: 'Heart', hint: 'Warm American voice, female' }, { id: 'af_bella', label: 'Bella', hint: 'Bright American voice, female' }, { id: 'bf_emma', label: 'Emma', hint: 'British voice, female' },
-  { id: 'am_michael', label: 'Michael', hint: 'Calm American voice, male' }, { id: 'am_puck', label: 'Puck', hint: 'Lively American voice, male' }, { id: 'bm_george', label: 'George', hint: 'British voice, male' },
+  { id: 'harper', label: 'Harper', hint: 'Clear, friendly American voice, female' }, { id: 'zoey', label: 'Zoey', hint: 'Lively young American voice, female' }, { id: 'delia', label: 'Delia', hint: 'Warm, grounded American voice, female' }, { id: 'maeve', label: 'Maeve', hint: 'Bright British voice, female', gb: true },
+  { id: 'easton', label: 'Easton', hint: 'Lively young American voice, male' }, { id: 'preston', label: 'Preston', hint: 'Deep, steady American voice, male' }, { id: 'hugh', label: 'Hugh', hint: 'Soft British voice, male', gb: true }, { id: 'spencer', label: 'Spencer', hint: 'Slow, patient British voice, male', gb: true },
 ];
-/** Which voice suits whom, until the user picks one. A person may also name one in params.acting.voice. */
-export const VOICE_OF = { samuel: 'bm_george', ingrid: 'bf_emma', mei: 'af_bella', arjun: 'am_puck', rosa: 'af_heart', tomas: 'am_michael' };
+/** Which voice suits whom, until the visitor picks one. A person may also name one in params.acting.voice. */
+const VOICE_OF = { samuel: 'hugh', ingrid: 'maeve', mei: 'harper', arjun: 'easton', rosa: 'delia', tomas: 'preston' };
+/** The voices of earlier versions, as they stand in saved settings. */
+export const OLD = { af_heart: 'delia', af_bella: 'harper', bf_emma: 'maeve', am_michael: 'preston', am_puck: 'easton', bm_george: 'hugh' };
+export const voiceId = v => [v, Object.hasOwn(OLD, v) && OLD[v], VOICES[0].id].find(v => VOICES.some(x => x.id === v));
+/** The voice of somebody the visitor has not chosen one for. For people from photos the body's own setting decides (figure: -1 feminine .. 1 masculine), never the face; a beard counts as masculine. */
+export function suits(p, figure) { const v = p?.params?.acting?.voice || VOICE_OF[p?.id]; if (v) return voiceId(v); const b = p?.params?.beard?.style; return figure > .35 || (b && b !== 'none' && figure > -.35) ? 'easton' : 'harper'; }
 /** Letters the word lists cannot read: every script but the Latin one. */
 const FOREIGN = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u, READABLE = /[\p{Script=Latin}\d]/u;
 const abort = () => Object.assign(new Error('stopped'), { name: 'AbortError' }), LEAD = .035; // the picture is this much ahead: lips move first, and a frame takes time to appear
@@ -16,17 +22,19 @@ class Voice {
   constructor(base, vendor, onProgress) { this.n = 0; this.wait = new Map(); this.args = [base, vendor]; this.tell = onProgress; }
   async _open() {
     const src = new URL('./voice.worker.js', import.meta.url).href, make = [() => new Worker(src, { type: 'module' }), () => new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' })))];
-    for (const f of make) try { const w = f(); await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('worker does not answer')), 12000); w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'worker')); }; w.onmessage = ({ data }) => { if (data.id === 0) { clearTimeout(t); ok(); } }; w.postMessage({ id: 0, op: 'init', args: this.args }); }); w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; } catch (e) { console.info('voice worker:', e.message); }
-    const { VoiceCore } = await import('./voice.core.js'); const c = new VoiceCore(...this.args); this.here = { load: () => c.load(this.tell), prepare: (t, g) => c.prepare(t, g), speak: (...a) => c.speak(...a) };
+    for (const f of make) { let w; try { w = f(); await new Promise((ok, no) => { let n = 12; const t = setInterval(() => { if (--n) return; clearInterval(t); no(new Error('worker does not answer')); }, 1000); /* counted, not timed: the answer may wait behind a slow picture */ w.onerror = e => { clearInterval(t); no(new Error(e.message || 'worker')); }; w.onmessage = ({ data }) => { if (data.id === 0) { clearInterval(t); ok(); } }; w.postMessage({ id: 0, op: 'init', args: this.args }); }); w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; } catch (e) { console.info('voice worker:', e.message); w?.terminate(); } }
+    const { VoiceCore } = await import('./voice.core.js'); const c = this.here = new VoiceCore(...this.args); c.onPage = true;
   }
-  async call(op, ...args) { await (this.open ||= this._open()); if (this.here) return this.here[op](...args); return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); this.w.postMessage({ id, op, args }); }); }
+  async call(op, ...args) { await (this.open ||= this._open()); if (this.here) return op === 'load' ? this.here.load(this.tell) : this.here[op](...args); return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); this.w.postMessage({ id, op, args }); }); }
+  /** Ends what is being made now; there is nothing to wait for. */
+  stop() { this.here ? this.here.stop() : this.w?.postMessage({ op: 'stop', args: [] }); }
 }
-/** Used only when even the word list cannot be loaded: a rough guess good enough for moving lips. */
-const rough = t => { const M = { a: 'æ', e: 'ɛ', i: 'ɪ', o: 'O', u: 'ʌ', c: 'k', q: 'k', x: 's', y: 'i', g: 'ɡ', r: 'ɹ', j: 'ʤ' }; let ps = ''; const words = []; for (const w of t.toLowerCase().match(/[a-z']+|[.,!?;:]/g) || []) { if (/[.,!?;:]/.test(w)) { ps = ps.trimEnd() + w + ' '; continue; } const a = ps.length; ps += w.replace(/sh/g, 'ʃ').replace(/th/g, 'ð').replace(/ch/g, 'ʧ').replace(/ee|ea/g, 'i').replace(/oo/g, 'u').replace(/ou|ow/g, 'W').replace(/e$/, '').replace(/'/g, '').replace(/[a-z]/g, c => M[c] || c) + ' '; words.push({ text: w, a, b: ps.length - 1 }); } return { ps: ps.trim(), words }; };
+/** Seconds to wait before the first of several pieces, so that the later ones arrive in time. first: length of the first, x: seconds of speech made per second. */
+const lead = (L, first, x) => { let need = 0, have = first, w = 0; for (const p of L.slice(1)) { const d = p.text.length / 14.5; need += d / (x * .9); w = Math.max(w, need - have); have += d + .3; } return Math.min(4, w); };
 
 export class Talk {
   constructor(acting) {
-    this.A = acting; const E = acting.engine; this.base = new URL(E.base + 'voice/', globalThis.document?.baseURI || 'http://localhost/').href; this.vendor = new URL('../../vendor/onnxruntime/', import.meta.url).href; this.mouth = new Mouth(acting.h);
+    this.A = acting; const E = acting.engine; this.base = new URL(E.base + 'voice/', globalThis.document?.baseURI || 'http://localhost/').href; this.vendor = new URL('../../vendor/phonon/', import.meta.url).href; this.mouth = new Mouth(acting.h);
     this.o = { w: 0, e: new Float32Array(68), seal: 0, head: [0, 0, 0], lean: 0, breath: null, blink: false, look: null }; this.segs = []; this.last = null; this.job = 0; this.pose = [0, 1, 2].map(() => ({ x: 0, v: 0 })); this.clock = 0; this.demo = {}; this.speed = 1;
   }
   /** Must run inside a click. */
@@ -36,28 +44,28 @@ export class Talk {
   _begin(silent) { const id = ++this.job; this.segs = []; this.silent = silent || !this.ctx; this.held_ = false; this.clock = this.silent ? 0 : this.heard; this.end = this.clock; this.stall = 0; return id; }
   /** Silences everything. The mouth closes from where it is, see update(). */
   _drop() { if (this.segs.length && this.o.w > 0) this.last = { e: this.o.e.slice(), seal: this.o.seal, nod: this.beat || 0, k: 1 }; for (const s of this.segs) if (s.node) try { const g = s.gain.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .04); s.node.stop(t + .05); } catch { } this.segs = []; }
-  stop() { this.job++; this._drop(); this.fin?.(); this.fin = null; this.cut?.(); this.cut = null; }
+  stop() { this.job++; this.voice?.stop(); this._drop(); this.fin?.(); this.fin = null; this.cut?.(); this.cut = null; }
   pause(on) { if (this.ctx && !this.silent) on ? this.ctx.suspend?.() : this.segs.length && this.ctx.resume?.(); }
   /** Queues sound (AudioBuffer or null) with its compiled track; returns when it will be over. */
   _add(buf, c, gap = 0, offset = 0) {
     const t = this.silent ? Math.max(this.clock + .5, this.end + gap) : Math.max(this.ctx.currentTime + (this.segs.length ? .06 : .42), this.end + gap), s = { t, c, end: t + c.dur, n: 0 }; if (buf && !this.silent) { s.node = this.ctx.createBufferSource(); s.node.buffer = buf; s.gain = this.ctx.createGain(); s.node.connect(s.gain).connect(this.gain); s.node.start(t + Math.max(0, -offset), Math.max(0, offset)); } this.segs.push(s); this.end = s.end; return s;
   }
   _over(id) { return new Promise(r => { const f = () => { if (this.job === id && this.segs.some(s => s.end + .15 > this.clock)) setTimeout(f, 60); else r(); }; f(); this.fin = r; }); }
-  _pool() { return this.voices ||= [new Voice(this.base, this.vendor, p => this.loading?.(p))]; }
-  _second() { const V = this._pool(); if (V.length < 2 && !V[0].here && !globalThis.crossOriginIsolated && (navigator.hardwareConcurrency || 2) >= 6 && (navigator.deviceMemory || 4) >= 4 && !(navigator.maxTouchPoints > 1 && !navigator.deviceMemory)) V.push(new Voice(this.base, this.vendor)); return V; }
+  _voice() { return this.voice ||= new Voice(this.base, this.vendor, p => this.loading?.(p)); }
+  /** Gets the voice model and the word list ahead of time, for instance when somebody starts to type. */
+  warm(voice) { voice = voiceId(voice); const V = this._voice(); V.call('prepare', '', VOICES.find(v => v.id === voice).gb).catch(() => {}); return V.call('warm', voice).then(() => this.ready = true, e => console.info('voice:', e.message)); }
 
   async say(text, voice) {
-    if (!VOICES.some(v => v.id === voice)) voice = VOICES[0].id;
-    this.stop(); this._audio(); const A = this.A, id = this._begin(false), gb = voice[0] === 'b', alive = () => { if (this.job !== id) throw abort(); }, V = this._pool(), first = !this.ready; text = String(text || '').slice(0, 2000); if (!text.trim()) return; const odd = FOREIGN.test(text), note = odd ? 'Some words were left out: these voices read English only.' : ''; if (odd && !READABLE.test(text)) { A.report({ state: 'idle', text: 'These voices read English only.' }); return; }
+    voice = voiceId(voice);
+    this.stop(); this._audio(); const A = this.A, id = this._begin(false), gb = VOICES.find(v => v.id === voice).gb, alive = () => { if (this.job !== id) throw abort(); }, V = this._voice(), first = !this.ready; text = String(text || '').slice(0, 2000); if (!text.trim()) return; const odd = FOREIGN.test(text), note = odd ? 'Some words were left out: these voices read English only.' : ''; if (odd && !READABLE.test(text)) { A.report({ state: 'idle', text: 'These voices read English only.' }); return; }
     const cut = new Promise((_, no) => { this.cut = () => no(abort()); }), or = p => Promise.race([p, cut]); cut.catch(() => {}); // Stop ends every wait at once
     try {
       A.report({ state: 'loading', text: first ? 'Getting the voice ready…' : 'Preparing…', busy: true, progress: first ? 0 : null }); this.loading = p => { if (this.job === id && !this.ready) A.report({ state: 'loading', busy: true, progress: p, text: p < .94 ? `Getting the voice ready, ${Math.round(p * 100)}%` : 'Starting the voice…' }); };
-      const ready = V[0].call('load'); ready.then(() => { this.ready = true; }, () => {}); let L = null; try { L = await or(V[0].call('prepare', text, gb)); } catch (e) { alive(); console.warn('word list:', e.message); } alive(); if (L && !L.length) { A.report({ state: 'idle', text: odd ? 'These voices read English only.' : 'There is nothing to say in that.' }); return; }
-      try { await or(ready); } catch (e) { alive(); console.warn('voice:', e.message); return await this._silent(id, L || [rough(text)]); } alive(); A.report({ state: 'loading', text: 'Preparing…', busy: true });
-      if (L.length > 1) { const S = this._second(); if (S.length > 1 && !this.twin) this.twin = S[1].call('load').catch(() => { V.length = 1; this.twin = null; }); }
-      // pieces are made in order by whichever copy is free, and queued as soon as their turn comes
-      const res = L.map(() => { const p = {}; p.done = new Promise((a, b) => { p.ok = a; p.no = b; }); p.done.catch(() => {}); return p; }); let next = 0; const work = async v => { while (next < L.length && this.job === id) { const k = next++; try { res[k].ok(await v.call('speak', L[k], voice, this.speed)); } catch (e) { res[k].no(e); } } }; work(V[0]); if (this.twin) this.twin.then(() => V[1] && work(V[1]));
-      for (let k = 0; k < L.length; k++) { const { wave, track } = await or(res[k].done); alive(); const c = compile(track); let buf = null; if (!this.silent) { buf = this.ctx.createBuffer(1, wave.length, 24000); buf.copyToChannel(wave, 0); } this._add(buf, c, k ? (/[.!?…]$/.test(L[k - 1].ps) ? .26 : .08) : 0); if (!k) A.report({ state: 'speaking', text: note }); }
+      const ready = V.call('load'); ready.then(() => { this.ready = true; }, () => {}); let L = null; try { L = await or(V.call('prepare', text, gb)); } catch (e) { alive(); console.warn('word list:', e.message); } alive(); if (L && !L.length) { A.report({ state: 'idle', text: odd ? 'These voices read English only.' : 'There is nothing to say in that.' }); return; }
+      try { await or(ready); } catch (e) { alive(); console.warn('voice:', e.message); L ||= [(await import('./g2p.js')).rough(text)]; alive(); return await this._silent(id, L); } alive(); A.report({ state: 'loading', text: 'Preparing…', busy: true });
+      // pieces are made one after the other and queued as they come; none starts before all of it is there, so a slow device pauses between sentences, never inside one
+      const rate = this.ctx?.sampleRate || 24000, made = []; for (const p of L) { const q = made.at(-1), next = () => { alive(); return V.call('speak', p, voice, { speed: this.speed, rate }); }; made.push(q ? q.then(next) : next()); made.at(-1).catch(() => {}); }
+      for (let k = 0; k < L.length; k++) { const { wave, track, x } = await or(made[k]); alive(); if (!k) { await or(new Promise(r => setTimeout(r, 1000 * lead(L, track.dur, x)))); alive(); } let buf = null; if (!this.silent) { buf = this.ctx.createBuffer(1, wave.length, rate); buf.copyToChannel(wave, 0); } this._add(buf, compile(track), k ? /[.!?…]$/.test(L[k - 1].ps) ? .26 : .08 : 0); if (!k) A.report({ state: 'speaking', text: note }); }
       await this._over(id); if (this.job === id) A.report({ state: 'idle', text: note });
     } catch (e) { if (e.name === 'AbortError') return; if (this.job !== id) return; console.warn(e); this._drop(); A.report({ state: 'error', error: 'voice', text: 'The voice stopped unexpectedly. Try a shorter line.' }); }
     finally { if (this.job === id) { this.fin = null; this.loading = null; } }
@@ -66,7 +74,7 @@ export class Talk {
   async _silent(id, L) { this.silent = true; this.clock = 0; this.end = 0; const say = { state: 'speaking', error: 'voice', text: 'The voice could not be loaded, so this is a silent reading.' }; this.A.report(say); L.forEach((p, k) => this._add(null, compile(estimate(p.ps, p.words)), k ? .3 : 0)); await this._over(id); if (this.job === id) this.A.report({ ...say, state: 'idle' }); }
   /** The recorded speech of a voice: small files, no model needed. */
   async monologue(voice) {
-    this.stop(); this._audio(); const id = this._begin(false), A = this.A, v = VOICES.some(x => x.id === voice) ? voice : VOICES[0].id; A.report({ state: 'loading', text: '', busy: true }); const D = this.demo[v] ||= Promise.all([fetch(this.base + `speech_${v}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), fetch(this.base + `speech_${v}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)]).then(([t, b]) => { t.env = Uint8Array.from(atob(t.env), c => c.charCodeAt(0)); t.f0 = Uint16Array.from(atob(t.f0), c => 2 * c.charCodeAt(0)); return { c: compile(t), t, b }; }); let d; try { d = await D; } catch (e) { delete this.demo[v]; if (this.job !== id) return; throw e; } if (this.job !== id) return;
+    this.stop(); this._audio(); const id = this._begin(false), A = this.A, v = voiceId(voice); A.report({ state: 'loading', text: '', busy: true }); const D = this.demo[v] ||= Promise.all([fetch(this.base + `speech_${v}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), fetch(this.base + `speech_${v}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)]).then(([t, b]) => { t.env = Uint8Array.from(atob(t.env), c => c.charCodeAt(0)); t.f0 = Uint16Array.from(atob(t.f0), c => 2 * c.charCodeAt(0)); return { c: compile(t), t, b }; }); let d; try { d = await D; } catch (e) { delete this.demo[v]; if (this.job !== id) return; throw e; } if (this.job !== id) return;
     let buf = d.buf; if (!buf && d.b && this.ctx) try { buf = d.buf = await new Promise((ok, no) => { const p = this.ctx.decodeAudioData(d.b.slice(0), ok, no); p?.catch?.(no); }); d.skip = align(buf, d.t); } catch (e) { console.warn('speech sound:', e?.message); } if (this.job !== id) return; if (!buf) { this.silent = true; this.clock = this.end = 0; }
     this._add(buf, d.c, 0, d.skip || 0); A.report({ state: 'speaking', text: buf ? '' : 'The sound could not be played here, so this is a silent reading.' }); await this._over(id); if (this.job === id) { this.fin = null; A.report({ state: 'idle', text: '' }); }
   }

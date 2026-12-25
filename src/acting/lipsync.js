@@ -22,15 +22,15 @@ const GLIDE = { A: ['ɛ', 'i', .5], I: ['ɑ', 'ɪ', .58], O: ['ɔ', 'u', .48], Q
 const LEAD = { jaw: .06, wide: .07, pucker: .115, funnel: .1, up: .06, low: .06, press: .05, tUp: .045, tOut: .05, tuck: .055 }, LAG = { jaw: .065, wide: .075, pucker: .075, funnel: .075, up: .065, low: .065, press: .05, tUp: .05, tOut: .05, tuck: .05 };
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-/** track {dur, ph:[[symbol, from, to, stress]], words, env?, f0?, hz} -> {n, hz, m: Float32Array(n*N), events} */
+/** track {dur, ph:[[symbol, from, to, stress, moment a stop opens?]], words, env?, f0?, hz} -> {n, hz, m: Float32Array(n*N), events} */
 export function compile(track) {
   const pre = .5, post = .6, n = Math.ceil((track.dur + pre + post) * HZ), m = new Float32Array(n * N), W = new Float32Array(n * N), seg = [], env = track.env, loud = (a, b) => { if (!env) return .75; let s = 0; for (let i = Math.max(0, a * track.hz | 0); i < Math.min(env.length, b * track.hz + 1); i++) s = Math.max(s, env[i]); return s / 200; };
   // ---- list of targets; spaces between words belong to the sounds around them
   const P = track.ph.map(p => p.slice()); for (let i = 0; i < P.length; i++) if (P[i][0] === ' ') { const mid = (P[i][1] + P[i][2]) / 2; if (P[i - 1]) P[i - 1][2] = mid; if (P[i + 1]) P[i + 1][1] = mid; } const S = P.filter(p => p[0] !== ' '); const closures = [], tucks = [], rests = [];
   for (let i = 0; i < S.length; i++) {
-    let [c, a, b, st = 0] = S[i]; if (c === 'T') c = 'ɾ'; if (!SOUND[c] && !GLIDE[c]) { rests.push([a, b]); continue; } const vow = !!GLIDE[c] || SOUND[c].v, L = loud(a, b), size = vow ? (st === 2 ? 1.12 : st === 1 ? 1 : .84) * (.55 + .5 * clamp(L, .3, 1.15)) : 1;
+    let [c, a, b, st = 0, open] = S[i]; if (c === 'T') c = 'ɾ'; if (!SOUND[c] && !GLIDE[c]) { rests.push([a, b]); continue; } const vow = !!GLIDE[c] || SOUND[c].v, L = loud(a, b), size = vow ? (st === 2 ? 1.12 : st === 1 ? 1 : .84) * (.55 + .5 * clamp(L, .3, 1.15)) : 1;
     if (GLIDE[c]) { const [x, y, k] = GLIDE[c], mid = a + (b - a) * k; seg.push([SOUND[x], a, mid, size, 1]); seg.push([SOUND[y], mid + (b - mid) * .35, b, .5 + .5 * size, .85]); } else seg.push([SOUND[c], a, b, size, 1]);
-    if ('pbm'.includes(c)) { const e = c === 'm' ? b - .012 : a + Math.max(.045, (b - a) * .66); closures.push([a - .012, Math.max(a + .035, e), i]); } if ('fv'.includes(c)) tucks.push([a, b]);
+    if ('pbm'.includes(c)) { const e = c === 'm' ? b - .012 : open != null ? open - .01 : a + Math.max(.045, (b - a) * .66); closures.push([a - .012, Math.max(a + .035, e), i]); } if ('fv'.includes(c)) tucks.push([a, b]);
   }
   rests.push([-pre, 0], [track.dur, track.dur + post]); for (const [a, b] of rests) { const long = b - a > .22; seg.push([{ t: { jaw: long ? .012 : .045 }, o: long ? 1 : .35, a: long ? 1 : .4 }, a, b, 1, 1]); }
   for (const [s, a, b, size, w] of seg) for (let c = 0; c < N; c++) { // plateau in the middle of the sound, exponential skirts outside
@@ -46,7 +46,7 @@ export function compile(track) {
 /** Head beats, brow lifts, breaths, blinks and glances that go with the voice: [time, kind, size, ...]. */
 function gestures(track, S) {
   let seed = hash(track.words?.map(w => w[0]).join(' ') || 'x'); const R = () => { seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0; return ((seed ^ (seed >>> 13)) >>> 0) / 4294967296; }; const f0 = track.f0, hz = track.hz, voiced = f0 ? [...f0].filter(Boolean).sort((a, b) => a - b) : [], med = voiced[voiced.length >> 1] || 0, pitch = (a, b) => { if (!med) return 0; let m = 0; for (let i = a * hz | 0; i < Math.min(f0.length, b * hz); i++) if (f0[i] && f0[i] < med * 2.2) m = Math.max(m, f0[i]); return m ? Math.log2(m / med) : 0; };
-  const phr = []; let cur = null; for (const [c, a, b, st] of S) { if (/[.,!?;:—…]/.test(c) && b - a > .1) { if (cur) { cur.end = a; cur.mark = c; phr.push(cur); cur = null; } } else { cur ||= { a, stress: [] }; cur.end = b; if (st === 2) cur.stress.push([(a + b) / 2, pitch(a, b), b - a]); } } if (cur) phr.push(cur);
+  const phr = []; let cur = null; for (const [k, [c, a, b, st]] of S.entries()) { if (/[.,!?;:—…]/.test(c) && (b - a > .1 || k === S.length - 1)) { if (cur) { cur.end = a; cur.mark = c; phr.push(cur); cur = null; } } else { cur ||= { a, stress: [] }; cur.end = b; if (st === 2) cur.stress.push([(a + b) / 2, pitch(a, b), b - a]); } } if (cur) phr.push(cur);
   const ev = []; let side = R() < .5 ? -1 : 1; phr.forEach((p, i) => {
     side = R() < .7 ? -side : side; p.pose = [(R() - .35) * .05, side * (.02 + R() * .055), side * (.01 + R() * .04) * (R() < .6 ? 1 : -1)]; if (p.mark === '?') { p.pose[2] *= 1.8; p.pose[0] -= .025; ev.push([p.end - .45, 'brow', .5, .5]); }
     const B = p.stress.map(s => ({ t: s[0], v: s[1] * 1.6 + s[2] * 2 + R() * .45 })).sort((x, y) => y.v - x.v).slice(0, Math.max(1, Math.round(p.stress.length * .42))); for (const [k, b] of B.entries()) { ev.push([b.t, 'beat', (.55 + .6 * clamp(b.v)) * (k ? .8 : 1.15)]); if (k === 0 && R() < .75) ev.push([b.t - .06, 'brow', .3 + .45 * clamp(b.v), .32]); }
