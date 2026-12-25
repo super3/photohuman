@@ -18,15 +18,15 @@ float lipVis(vec3 p,vec3 d,float w){float o=lipOut(p);if(d.z<.04)return o;float 
 /* share of the sky seen through the opening from p, for a surface that faces it */
 float lipSky(vec3 p){vec4 a=lipAt(p.x);float z=max(a.z-p.z,.5),u=a.x-p.y,l=p.y-a.y,r=uLipX.y-p.x,m=p.x-uLipX.x;float v=.5*(u/sqrt(u*u+z*z)+l/sqrt(l*l+z*z)),h=.5*(r/sqrt(r*r+z*z)+m/sqrt(m*m+z*z));return mix(saturate(v)*saturate(h),1.,lipOut(p));}
 `;
-const VS = `${LIPS}layout(location=0) in uvec2 aId;/* number of the tooth (30, 31 gums, 99 tongue), vertex of the tongue */layout(location=1) in vec2 aUV;layout(location=2) in vec3 aP;layout(location=3) in vec4 aN;layout(location=4) in vec4 aA;uniform vec3 uJaw[40];/* two rows now, two rows last frame */
+const VS = `${LIPS}layout(location=0) in uvec2 aId;/* number of the tooth (30, 31 gums, 99 tongue), vertex of the tongue */layout(location=1) in vec2 aUV;layout(location=2) in vec3 aP;layout(location=3) in vec4 aN;layout(location=4) in vec4 aA;uniform vec3 uJaw[40];/* two rows now, two rows last frame */uniform float uTuck;
 out vec3 vT0,vRest;flat out vec3 vT1;out float vAO;
 vec3 bend(int o,vec3 q){return uJaw[o]+uJaw[o+1]*q.x+uJaw[o+2]*q.y+uJaw[o+3]*q.z+uJaw[o+4]*q.x*q.x+uJaw[o+5]*q.z*q.z+uJaw[o+6]*q.x*q.z+uJaw[o+7]*q.x*q.y+uJaw[o+8]*q.y*q.z+uJaw[o+9]*q.y*q.y;}
 void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){uv=aUV;vAO=aA.z;
  if(aId.x>90u){uint g=aId.y;P=geoPos(g);N=geoNrm(g);Q=geoPrev(g);vRest=geoRest(g);vT0=vec3(0);vT1=vec3(1,0,2);vAO=1.;return;}
  float id=float(aId.x);bool gum=id>29.;int o=id>30.5||(id>13.5&&!gum)?10:0;vec3 q=aP;vRest=bend(o,q);vec3 old=bend(o+20,q),X=uJaw[o+1]+2.*uJaw[o+4]*q.x+uJaw[o+6]*q.z+uJaw[o+7]*q.y,Y=uJaw[o+2]+uJaw[o+7]*q.x+uJaw[o+8]*q.z+2.*uJaw[o+9]*q.y,Z=uJaw[o+3]+2.*uJaw[o+5]*q.z+uJaw[o+6]*q.x+uJaw[o+8]*q.y;
  N=normalize(mat3(uHeadM)*(cross(Y,Z)*aN.x+cross(Z,X)*aN.y+cross(X,Y)*aN.z));vT0=vec3(aA.x*12.75,aA.y,aN.w);vT1=vec3(0,id,gum?0.:1.);
- /* what lips or chin cover is pulled inwards, so strong expressions never push it through the skin */
- vec3 p=(vRest-uLipO.xyz)*1e3;vec4 a=lipAt(p.x);float low=a.y-p.y;vec3 d=normalize(vec3(-p.x,0,-25))*.001*max(4.5*smoothstep(1.,6.,max(low,p.y-a.x)),clamp((p.z-a.w+1.)*1.4,0.,6.)*smoothstep(0.,.8,low));P=(uHeadM*vec4(vRest+d,1)).xyz;Q=(uPrevHeadM*vec4(old+d,1)).xyz;}`;
+ /* what lips or chin cover is pulled inwards, so strong expressions never push it through the skin. uTuck 0 leaves that out: a 3D file adds expressions up, and these shifts would add up too */
+ vec3 p=(vRest-uLipO.xyz)*1e3;vec4 a=lipAt(p.x);float low=a.y-p.y;vec3 d=normalize(vec3(-p.x,0,-25))*.001*uTuck*max(4.5*smoothstep(1.,6.,max(low,p.y-a.x)),clamp((p.z-a.w+1.)*1.4,0.,6.)*smoothstep(0.,.8,low));P=(uHeadM*vec4(vRest+d,1)).xyz;Q=(uPrevHeadM*vec4(old+d,1)).xyz;}`;
 const FS = `in vec3 vT0,vRest;flat in vec3 vT1;in float vAO;uniform sampler2D tDetail;uniform float uWhite;uniform vec3 uGum;
 ${CLAY}${LIPS}
 void surface(inout Out o){
@@ -38,7 +38,7 @@ void surface(inout Out o){
  if(tooth){
   float id=vT1.y,hs=hash1(uint(id)*7u+3u),h2=hash1(uint(id)*13u+5u),low=step(13.5,id),k=vT0.y,mm=vT0.x,ac=vT0.z;
   vec2 u=vUV*1.15+vec2(hs*3.1,h2);float l=log2(max(pxm*42.,1e-3));vec3 d0=textureLod(tDetail,u,l).rgb;float e=max(1.,exp2(l))/512.;g=(vec2(textureLod(tDetail,u+vec2(e,0),l).r,textureLod(tDetail,u+vec2(0,e),l).r)-d0.r)*min(.25,.0014/e);
-  vec3 body=mix(vec3(.590,.490,.365),vec3(.790,.750,.695),uWhite),neck=body*vec3(.90,.77,.60),edge=body*vec3(.86,.90,.97);
+  vec3 body=mix(vec3(.535,.412,.296),vec3(.790,.750,.695),uWhite*uWhite),neck=body*vec3(.90,.77,.60),edge=body*vec3(.86,.90,.97);
   float wn=1.-smoothstep(0.,.42,k-.05*(d0.r-.5));alb=mix(body,neck,wn*.8);alb=mix(alb,edge,smoothstep(.72,.97,k)*.75);
   alb*=mix(vec3(1),vec3(.96,.90,.78),(h2*.7+low*.25)*(1.-uWhite*.6));alb*=.90+.12*hs;alb*=.94+.12*(d0.r-.2);
   alb*=mix(vec3(.78,.60,.48),vec3(1),smoothstep(0.,.45,mm));shade=mix(.3,1.,smoothstep(.2,2.6,mm));/* shadow line along the gum */ alb*=mix(vec3(1),vec3(.80,.70,.58),smoothstep(.86,1.,abs(ac)));
@@ -89,14 +89,14 @@ export async function createMouth(engine, data) {
       for (const R of rings) for (let k = 0; k < m; k++) { const p = R[k] * 4, q = R[(k + 1) % m] * 4, xa = (c[p] - ox) * 1e3, xb = (c[q] - ox) * 1e3; if ((xa - x) * (xb - x) > 0 || xa === xb) continue; const t = (x - xa) / (xb - xa), y = (c[p + 1] + (c[q + 1] - c[p + 1]) * t - oy) * 1e3, zz = (c[p + 2] + (c[q + 2] - c[p + 2]) * t - oz) * 1e3; if (k < io) { if (y < u) { u = y; z = Math.max(z, zz); } } else if (y > l) { l = y; zl = zz; } }
       if (u > 1e8) u = 0; if (l < -1e8) l = 0; if (z < -1e8) z = 0; if (u < l) u = l = .5 * (u + l); open = Math.max(open, u - l); lip.set([u, l, z, zl], i * 4);
     }
-    return U = { uJaw: jaw, uLip: lip, uLipX: [x0, x1, 0, open], uLipO: [ox, oy, oz, 0] };
+    return U = { uJaw: jaw, uTuck: 1, uLip: lip, uLipX: [x0, x1, 0, open], uLipO: [ox, oy, oz, 0] };
   };
   const self = {
     /** Uniforms that go with the LIPS shader chunk, for any other material that lines the mouth. */
     lipUniforms: refresh, glsl: LIPS, update() { dirty = true; jaw.copyWithin(60, 0, 60); },
     material: engine.addMaterial(new MeshMaterial(engine, { name: 'mouth', vertex: VS, fragment: FS, cull: false, uniforms: (e, pass) => pass !== 'SHADE' ? refresh() : { ...refresh(), tDetail, uWhite: Math.min(1, Math.max(0, +e.params.eyes.teeth || 0)), uGum: [.49, .20, .185] }, 
       draw(e, p, pass) {
-        if (U.uLipX[3] < .05) return; // closed lips hide all of it
+        if (refresh().uLipX[3] < .05) return; // closed lips hide all of it
         if (pass === 'SHADOW' && !e.photo && e.camera.dist > .001 * e.pxPerM) return; // more than 1 mm per pixel: too far away for shadows between teeth
         gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, ix.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
       } })),
