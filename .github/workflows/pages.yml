@@ -1,0 +1,50 @@
+# Puts the app on GitHub Pages after every change to main. There is nothing to build: the files are checked, collected and uploaded.
+# Needs Settings > Pages > Source: GitHub Actions.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that every script and data file can be read
+        run: |
+          find src -name '*.js' -print0 | while IFS= read -r -d '' f; do node --check --input-type=module < "$f" || { echo "::error file=$f::does not parse"; exit 1; }; done
+          find assets -name '*.json' -print0 | xargs -0 -n 1 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))'
+      - name: Collect the site
+        run: |
+          mkdir -p _site/docs
+          cp -r index.html LICENSE assets css src vendor _site/
+          cp -r docs/CREDITS.md docs/licenses _site/docs/
+          du -sh _site
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
