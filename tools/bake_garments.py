@@ -827,14 +827,14 @@ def hooded(pt,M,x,y):
     """The hood of drape x on drape y. A hood falls differently every time; when only one body is draped again it keeps the shape that everybody knows."""
     return carried(pt,M,x,y,('hoodL','hoodR'),[(p,'neck'+s) for p in('front','back') for s in 'LR'])
 def make_hoodie(B,a):
-    pt,M,x,xF=draped(a,'hoodie',B); x=mirrored(pt,M,x,('hoodL','hoodR')); xF=hooded(pt,M,x,xF)
+    pt,M,x,xF=draped(a,'hoodie',B); d=np.load(f'{a.cache}/hoodie.npz'); own,x=(mirrored(pt,M,q,('hoodL','hoodR')) for q in(opened(pt,M,d['hood']) if 'hood' in d.files else x,x)); xF=hooded(pt,M,own,xF)
     yb=HOODIE['hem']; pk=np.array([[-.150,yb],[-.150,yb+.045],[-.092,yb+.165],[.092,yb+.165],[.150,yb+.045],[.150,yb]]); pt.p('front').lines=[(pk,4)]; pt.styles={('hoodL','open'):3,('hoodR','open'):3}
     o=dict(id='hoodie',h=.0122,even={'neckL':(.014,.018),'neckR':(.014,.018)},fine={'open':.0085,'nf':.0085,'nb':.0085,'neckL':.0085,'neckR':.0085,'wrist':.0085},thick={JERSEY:.0022,RIB:.0036},hem_k=1.6,lining=('hood',),lining_t=.0013,hems={('hoodL','open'):.022,('hoodR','open'):.022}); op=lambda x:[(np.r_[loop(pt,M,x,'hoodL','open'),loop(pt,M,x,'hoodR','open')],.05),(loop(pt,M,x,'cuffL','free'),.035),(loop(pt,M,x,'cuffR','free'),.035),(loop(pt,M,x,'hemrib','free'),.05)]; return top_done(pt,B,M,x,xF,o,op,extra=lambda add,at:cords(add,at,pt))
 def cords(add,at,pt):
     """Two drawstrings hanging down the chest from the front of the hood."""
     i=[p.name for p in pt.panels].index('front'); nf=HOODIE['neck_f']
     for sg,L in ((1,.205),(-1,.185)):
-        y=np.linspace(0,1,30); q=np.c_[sg*(.020+.012*y+.004*np.sin(y*5+sg)),nf-.004-L*y]; p,n=at(i,q); h=.0042+.004*np.exp(-y*12); C_=p+n*h[:,None]; t=norm(np.gradient(C_,axis=0)); b=norm(np.cross(n,t)); m=np.cross(t,b)*-1; m=norm(np.cross(b,t)); b=-b; r=np.full(30,.0024); r[-5:]=[.0031,.0034,.0034,.0033,.0008]; r[0]=.0012; k=9; an=np.linspace(0,2*np.pi,k); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C_,axis=0),axis=1))]
+        y=np.linspace(0,1,30); q=np.c_[sg*(.020+.012*y+.004*np.sin(y*5+sg)),nf-.004-L*y]; p,n=at(i,q); h=.0030+.005*np.exp(-y*12); C_=p+n*h[:,None]; t=norm(np.gradient(C_,axis=0)); b=norm(np.cross(n,t)); m=np.cross(t,b)*-1; m=norm(np.cross(b,t)); b=-b; r=np.full(30,.0024); r[-5:]=[.0026,.0028,.0028,.0027,.0008]; r[0]=.0012; k=9; an=np.linspace(0,2*np.pi,k); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C_,axis=0),axis=1))]
         add(C_[:,None]+(np.cos(an)[None,:,None]*b[:,None]+np.sin(an)[None,:,None]*m[:,None])*r[:,None,None],np.stack([np.repeat(l[:,None],k,1),np.repeat(an[None]*.0013,30,0)],-1),2)
 # ---- trousers
 DENIM=dict(rho=.42,stretch=4e-4,squash=9e-4,bend=1.3e-4); TWILL=dict(rho=.27,stretch=5e-4,squash=1e-3,bend=5e-5); BAND=dict(rho=.6,stretch=6e-4,squash=8e-4,bend=6e-4)
@@ -1059,8 +1059,9 @@ def sim_cached(a,id,fn,pt,h2):
     f=f'{a.cache}/{id}.npz'
     if os.path.exists(f) and not a.sim: d=np.load(f); return build(pt,float(d['h'])),d['x'],d['xF']
     old=np.load(f) if a.only else None; x,xF=fn(only=a.only,old=old); M=build(pt,h2)
-    if id=='hoodie' and a.only=='man': x=hooded(pt,M,old['x'],x)
-    np.savez(f,x=x,xF=xF,h=h2); return M,x,xF
+    if id=='hoodie' and a.only=='man': own=dict(hood=old['hood' if 'hood' in old.files else 'x']); x=hooded(pt,M,own['hood'],x)       # the drape that its hood comes from is kept, too: the woman's hood is made from the same one
+    else: own={}
+    np.savez(f,x=x,xF=xF,h=h2,**own); return M,x,xF
 ribs=lambda main,rib:lambda pt:[rib if p.part==RIB else main for p in pt.panels]
 def shirt_pattern():
     pt=top_pattern(SHIRT)

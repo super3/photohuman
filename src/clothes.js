@@ -94,15 +94,21 @@ export async function create(engine) {
     const fig = g.turn ? Math.min(1, Math.max(-1, h.sliders.body.figure || 0)) : 0; if (g.turn && g.fig !== fig) { g.fig = fig; for (let i = 0; i < n * 3; i++) b0[i] = g.base[i] + fig * g.turn[i]; }
     const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
     if (g.def.kind === 'shoes') return shoes(h, g, D, E);
-    average(A[0], D, E); average(A[0], E, D); average(A[1], D, E); average(A[1], E, D); if (g.def.kind === 'top') { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += M[i]; }
+    const on = smooth(0, .012, moved);   // on the body it was draped on a garment is drawn as it is; what follows sets in with the first centimetre of difference, or the first touch of a slider would make the cloth jump
+    const top = g.def.kind === 'top', chest = top && fig > 0; if (chest) average(A[1], D, M);
+    average(A[0], D, E); average(A[0], E, D); average(A[1], D, E); average(A[1], E, D);
+    if (chest) {   // what lies on a man's chest follows it closely: evened out over 6 cm it would stand off again at the fullest part
+      average(A[1], M, E); for (let i = 0; i < n; i++) { const q = i * 3, y = g.base[q + 1], w = fig * smooth(1.14, 1.22, y) * (1 - smooth(1.34, 1.4, y)) * smooth(0, .06, g.base[q + 2]) * (1 - smooth(.006, .014, g.gap[i])); for (let k = q; w && k < q + 3; k++) D[k] += w * (E[k] - D[k]); }
+    }
+    if (top) { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += on * M[i]; }
     const N = bodyNormals(h);
     for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x += w * N[v]; y += w * N[v + 1]; z += w * N[v + 2]; } const l = Math.hypot(x, y, z) || 1, q = i * 3; E[q] = x / l; E[q + 1] = y / l; E[q + 2] = z / l; }
     average(A[0], E, M); for (let i = 0; i < n * 3; i += 3) { const l = Math.max(.6, Math.hypot(M[i], M[i + 1], M[i + 2])); M[i] /= l; M[i + 1] /= l; M[i + 2] /= l; }   // short where opposite sides meet, e.g. between the legs
-    const cap = g.def.kind === 'top' ? .015 : .006;
+    const cap = top ? .015 : .006;
     for (const c of [A[0], A[1], A[1]]) {   // how far each point has to move out, spread as the largest need nearby
       let any = false; for (let i = 0; i < n; i++) {
         const q = i * 3; let x = b0[q] + D[q], y = b0[q + 1] + D[q + 1], z = b0[q + 2] + D[q + 2]; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x -= w * rest[v]; y -= w * rest[v + 1]; z -= w * rest[v + 2]; }
-        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = Math.min(g.gap[i], lim) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) : 0;   /* in the armpit and between the legs there is no outwards */ if (need > 2e-4) any = true;
+        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = Math.min(g.gap[i], lim) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) * on * (fig > 0 ? 1 - fig * (1 - smooth(.3, .6, al)) : 1) : 0;   /* in the armpit and between the legs there is no outwards; on men this fades in, so that nothing jumps when a slider passes it */ if (need > 2e-4) any = true;
       }
       if (!any) break; spread(c, P); spread(A[1], P, true); for (let i = 0; i < n; i++) { const p = P[i], q = i * 3; D[q] += M[q] * p; D[q + 1] += M[q + 1] * p; D[q + 2] += M[q + 2] * p; }
     }
@@ -136,9 +142,15 @@ export async function create(engine) {
     }
     if (low?.off) for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .8) under(low.off + i, .004 + .003 * man);   // the skin and the trousers themselves, where they are now
     for (let a = 0; a < NA; a++) {
-      const at = y => y * NA + a; T[at(NY - 1)] = R1[at(NY - 1)]; const fall = y => k * (1 - .8 * man * smooth(1.02, 1.12, lo + y * dy));   // from a man's chest it hangs straight down
-      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -fall(y)), R1[j]))); }
+      const at = y => y * NA + a, front = man * smooth(.1, .6, Math.cos(2 * Math.PI * a / NA)), lie = y => R1[at(y)] + front * smooth(1.14, 1.2, lo + y * dy) * Math.min(0, F[at(y)] - R1[at(y)]);   // a man's chest carries it: there it does not stand off
+      const fall = y => k * (1 - .8 * man * smooth(1.02, 1.12, lo + y * dy)); T[at(NY - 1)] = lie(NY - 1);   // and from there it hangs straight down
+      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -fall(y)), lie(y)))); }
       for (let y = 0, u = 0; y < NY; y++) { const j = at(y); u = y ? Math.max(T[j], u - .35 * dy) : T[j]; if (T[j] < R1[j]) T[j] = Math.min(R1[j], u); }   // from the chest down to a belly it is one straight line
+      if (front) {   // over a man's belly the front is taut: one line from the chest to where the belly stands out, without a ledge under the chest and without a corner at it
+        const y0 = Math.max(1, Math.round((1 - lo) / dy)), up = [], rise = (i, j) => (T[at(j)] - T[at(i)]) / (j - i); for (let y = y0; lo + y * dy < 1.28; y++) { while (up.length > 1 && rise(up.at(-1), y) >= rise(up.at(-2), up.at(-1))) up.pop(); up.push(y); }
+        for (let i = 1; i < up.length; i++) for (let p = up[i - 1], y = p + 1, m = rise(p, up[i]), t = T[at(p)]; y < up[i]; y++) T[at(y)] += front * (t + m * (y - p) - T[at(y)]);
+        for (let n = 0; n < 3; n++) for (let y = y0, o = T[at(y - 1)]; y < NY - 1; y++) { const t = T[at(y)]; T[at(y)] += front * (o - 2 * t + T[at(y + 1)]) / 4; o = t; }
+      }
     }
     for (let a = 0; a < NA; a++) for (let y = NY - 2, v = V[(NY - 1) * NA + a] = 0; y >= 0; y--) { const j = y * NA + a, l = Math.max(.01, Y[j + NA] - Y[j]); v += l * Math.hypot(1, (R0[j] - R0[j + NA]) / dy) - Math.hypot(l, T[j] - T[j + NA]); V[j] = .45 * Math.min(.03, Math.max(-.025, v)); }   // cloth does not stretch: what no longer runs over a belly hangs lower
     for (let j = 0; j < T.length; j++) T[j] -= R1[j];
