@@ -44,7 +44,7 @@ export class Face {
   dot(r, w) { let g = 0; for (let s = 0; s < 68; s++) g += r[s] * w[s]; return g; }
   /** Final pass over the 68 weights. blink [l,r] 0..1 closes that much of whatever opening is left; seal 0..1 presses the lips together; quiet 0..1 keeps a mere slit between them shut. */
   finish(w, blink, seal, quiet = 0) {
-    const X = this.h.exprIndex, U = 1.12; this.refresh(); if (!this.ok) { for (let s = 0; s < 68; s++) w[s] = clamp(w[s], 0, U); w[X.eyes_closed_l] = Math.max(w[X.eyes_closed_l], blink[0]); w[X.eyes_closed_r] = Math.max(w[X.eyes_closed_r], blink[1]); return w; }
+    const h = this.h, X = h.exprIndex, U = 1.12; this.refresh(); if (!this.ok) { for (let s = 0; s < 68; s++) w[s] = clamp(w[s], 0, U); w[X.eyes_closed_l] = Math.max(w[X.eyes_closed_l], blink[0]); w[X.eyes_closed_r] = Math.max(w[X.eyes_closed_r], blink[1]); return w; }
     for (let s = 0; s < 68; s++) { const v = w[s]; w[s] = !(v > 0) ? Math.max(-.12, v || 0) : v > .95 ? .95 + (U - .95) * Math.tanh((v - .95) / .3) : v; } // soft ceiling
     const j = w[X.jaw_drop], open = smooth(.07, .3, j), g = (n, k) => { w[X[n + '_l']] *= k; w[X[n + '_r']] *= k; }, q = (n, k) => { for (const c of ['_lt', '_rt', '_lb', '_rb']) w[X[n + c]] *= k; };
     // muscles that fight each other: a round mouth cannot also be wide, pressing needs a closed jaw
@@ -62,7 +62,9 @@ export class Face {
     // lips: close to the asked degree, then undo any overlap that is left
     const T = X.lips_toward, cT = this.lipRow[SEAL][T], G = this.gaps; w[T] = Math.max(0, w[T]); let mid = this.lip0[SEAL] + this.dot(this.lipRow[SEAL], w); if (seal > 0) { const want = -.0011, d = (mid - want) * seal; if (d > 0) { w[T] += d / -cT; mid -= d; } }
     if (quiet > 0 && mid > 0) w[T] += mid * (1 - smooth(.0007, .0024, mid)) * quiet / -cT;
-    let deep = 0; for (let i = 0; i < 5; i++) { G[i] = this.lip0[i] + this.dot(this.lipRow[i], w); const lim = Math.min(-.0019, this.lip0[i] - .0009); deep = Math.max(deep, lim - G[i]); } if (deep > 0) { w[T] -= deep / -cT; for (let i = 0; i < 5; i++) G[i] += deep; } this.mid = G[SEAL];
+    let deep = 0; for (let i = 0; i < 5; i++) { G[i] = this.lip0[i] + this.dot(this.lipRow[i], w); const lim = Math.min(-.0019, this.lip0[i] - .0009); deep = Math.max(deep, lim - G[i]); } if (deep > 0) { w[T] -= deep / -cT; for (let i = 0; i < 5; i++) G[i] += deep; }
+    // pushed forward the jaw also rises, and lower front teeth that stand behind the upper ones would cut through them: as the lips come apart it opens as far as they need to pass (human.bite, see materials/mouth.js). Closed lips hide the teeth and stay closed
+    { const f = clamp(w[X.jaw_thrust]), s = Math.max(f, clamp(w[X.jaw_sideways_left]), clamp(w[X.jaw_sideways_right])), J = X.jaw_drop, more = s > .01 ? (.0013 * f + smooth(0, .3, s) * Math.max(0, (h.bite || 0) + .0009)) / .0229 - w[J] : 0, k = more > 0 ? more * smooth(.0003, .0016, Math.max(...G)) : 0; if (k > 0) { w[J] += k; for (let i = 0; i < 5; i++) G[i] += k * this.lipRow[i][J]; } } this.mid = G[SEAL];
     // lids: solve for the exact closing weight
     for (let e = 0; e < 2; e++) { const R = this.lidRow[e], c = X.eyes_closed_l + e, up = X.upper_lid_raiser_l + e; const own = clamp(w[c]); w[c] = 0; w[up] *= 1 - blink[e]; let gap = this.lid0[e] + this.dot(R, w); const min = .0004; if (gap < min) { const n = [X.lid_tightener_l + e, X.eyes_look_down_l + e]; for (const s of n) if (gap < min && R[s] < 0) { const k = Math.min(w[s], (min - gap) / -R[s]); w[s] -= k; gap -= k * R[s]; } } const b = 1 - (1 - own) * (1 - blink[e]); w[c] = clamp(b * Math.max(0, gap + .0009) / -R[c], 0, 1.1); this['eye' + e] = gap * (1 - b); }
     return w;
