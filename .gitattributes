@@ -1,0 +1,7 @@
+# keep data and third-party files byte for byte
+assets/** -text
+vendor/** -text linguist-vendored
+assets/voice/words_*.txt linguist-generated
+*.bin binary
+*.npy binary
+*.npz binary

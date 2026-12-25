@@ -1,0 +1,240 @@
+// The engine: owns the human, environment, lights, camera and every pass. Materials plug in through addMaterial().
+import { Program, Block, target, freeTarget, texture, fullscreen, FULL_VS, solid, F } from './gl.js';
+import * as M from './math.js';
+import { Human } from './human.js';
+import { Environment } from './env.js';
+import { COMMON, VERTEX } from '../shaders/common.glsl.js';
+import * as POST from './post.glsl.js';
+
+const FRAME_FIELDS = [
+  ['uVP', 'mat4'], ['uVPnj', 'mat4'], ['uPrevVP', 'mat4'], ['uView', 'mat4'], ['uInvVP', 'mat4'], // jittered, unjittered, previous unjittered
+  ['uHeadM', 'mat4'], ['uPrevHeadM', 'mat4'], ['uHairM', 'mat4'],   // rest head -> world (this and last frame); world -> hair volume 0..1
+  ['uLMat', 'mat4', 4],
+  ['uCam', 'vec4'],      // xyz position, w = pixels per metre at 1 m distance
+  ['uRes', 'vec4'],      // w, h, 1/w, 1/h of the internal image
+  ['uJit', 'vec4'],      // jitter in NDC (xy) and pixels (zw)
+  ['uTime', 'vec4'],     // seconds, dt, frame number, photo sample number
+  ['uFlags', 'vec4'],    // x photo mode, y debug view, z -, w light count
+  ['uEnvRot', 'vec4'],   // cos, sin, intensity, top roughness mip
+  ['uSH', 'vec4', 9], ['uLDir', 'vec4', 4], ['uLCol', 'vec4', 4], ['uLInfo', 'vec4', 4], // dir to light + tan(radius); irradiance + "has own highlight"; map width m, depth range m, texel m, casts shadow
+  ['uLayA', 'vec4'],     // wipe heights: x relief, y skin colour, z eyes, w cloth colour (-9 = fully on, 9 = off)
+  ['uLayB', 'vec4'],     // x wireframe strength, y hair grown 0..1, z room visible 0..1, w -
+  ['uEyeL', 'vec4'], ['uEyeR', 'vec4'],                             // world centre and radius
+  ['uEyeRotL', 'mat4'], ['uEyeRotR', 'mat4'],                       // rest -> world for each eyeball
+  ['uHair', 'vec4'],     // x density 1/m, y march length m, z on
+  ['uExprA', 'vec4'], ['uExprB', 'vec4'],                           // wrinkle drivers: brow raise, brow lower, squint L, squint R | smile L, smile R, nose wrinkle, jaw open
+];
+export const DEFAULTS = {
+  env: 'office', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
+  aperture: 14, backdrop: 'room', backdropColor: [.032, .036, .042],
+  key: { on: false, yaw: 40, pitch: 35, power: 2, size: 8, warm: .3 }, rim: { on: false, yaw: 205, pitch: 25, power: 3, size: 6, warm: 0 },
+  quality: 'auto', scale: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
+  layers: { relief: -9, skin: -9, eyes: -9, cloth: -9, wire: 0, hair: 1, room: 1 },
+};
+const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; return a; };
+
+const LENS = .35;  // the person is blurred by this share of the aperture, the room by all of it: a portrait stays sharp from nose to ear
+const SOFT = .13; // smallest lamp radius in radians: tiny ceiling spots would otherwise cut hard shadow edges across the chest
+export class Engine {
+  constructor(canvas, { base = 'assets/' } = {}) {
+    this.canvas = canvas; this.base = base; const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    if (!gl) throw new Error('no-webgl2'); if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no-float-targets');
+    this.floatLinear = !!gl.getExtension('OES_texture_float_linear');      // many phones cannot smooth 32-bit textures: sampling one with 'linear' would read black
+    for (const e of ['OES_texture_float_linear', 'EXT_float_blend', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(e);
+    this.params = structuredClone(DEFAULTS); this.materials = []; this.modules = []; this.time = 0; this.frameNo = 0; this.reset = true;
+    this.camera = { target: [0, 1.545, .02], yaw: 0, pitch: 2, dist: 1.12, fov: 23 }; this.focus = null;
+    this.block = new Block(gl, 'Frame', FRAME_FIELDS); this.prefix = this.block.glsl + COMMON;
+    this.dummy3D = texture(gl, 1, 1, 'R8', new Uint8Array([0]), { target: gl.TEXTURE_3D, depth: 1 }); this.white = solid(gl, [255, 255, 255, 255]); this.black = solid(gl, [0, 0, 0, 0]);
+    this.hairVolume = { tex: this.dummy3D, matrix: M.ident(), density: 0, reach: .06, on: false }; // set by the hair module
+    this.post = {}; for (const [k, src] of Object.entries(POST)) this.post[k] = new Program(gl, k, FULL_VS, this.prefix + src, k === 'SSS' ? { SSS_N: 22 } : {});
+    this.prevVP = null;
+  }
+  async init(onProgress = () => {}) {
+    this.human = new Human(this.gl, this.base); this.env = new Environment(this.gl, this.base);
+    await Promise.all([this.human.load(n => onProgress(n)), this.env.load().then(() => this.env.set(this.params.env))]);
+  }
+  /** Extends default parameters: modules call this with their own section, e.g. {hair:{...}}. Existing values win. */
+  addDefaults(d) { this.params = merge(structuredClone(d), this.params); merge(this.defaults ||= {}, structuredClone(d)); }
+  set(patch) { merge(this.params, patch); }
+  addModule(m) { this.modules.push(m); return m; }           // {update(engine, dt)} runs before the human is deformed
+  addMaterial(m) { this.materials.push(m); return m; }
+  removeMaterial(m) { this.materials = this.materials.filter(x => x !== m); }
+  /** Bindings every material needs. */
+  shared() { const h = this.human; return this._shared = { tPos: h.posTex, tPrev: h.prevPosTex, tNrm: h.nrmTex, tRestPos: h.tRest, tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, tHairVol: this.hairVolume.tex, tAO: this.aoTex || this.white }; }
+  _shadowSetup(n) {
+    const gl = this.gl, s = this.params.shadowSize; if (this.shadowTex && this.shadowTex.s === s) return; if (this.shadowTex) { gl.deleteTexture(this.shadowTex.tex); this.shadowFB.forEach(f => gl.deleteFramebuffer(f)); }
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, s, s, 4); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.CLAMP_TO_EDGE);
+    this.shadowTex = { tex: t, target: gl.TEXTURE_2D_ARRAY, s }; this.shadowFB = [0, 1, 2, 3].map(i => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i); gl.drawBuffers([gl.NONE]); return f; });
+  }
+  _targets(w, h, photo) {
+    const k = [w, h, photo, this.params.hairSamples].join(); if (this.rtKey === k) return; const gl = this.gl; this._freeTargets(); this.rtKey = k; const R = this.rt = {};
+    R.g = target(gl, w, h, ['RGBA16F', 'RGBA16F', 'RGBA16F', 'RGBA16F'], { depth: 'tex', filter: 'linear' });
+    const pre = R.pre = target(gl, w, h, ['RG16F'], {}); gl.bindFramebuffer(gl.FRAMEBUFFER, pre.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, R.g.depth.tex, 0);
+    if (!photo) { R.ao = target(gl, w, h, ['RG16F']); R.ao2 = target(gl, w, h, ['RG16F'], { filter: 'linear' }); R.dof = target(gl, w, h, ['RGBA16F'], { filter: 'linear' }); R.coc = target(gl, Math.ceil(w / 8), Math.ceil(h / 8), ['R16F'], { filter: 'linear' }); }
+    R.room = target(gl, Math.ceil(w / 4), Math.ceil(h / 4), ['RGBA16F'], { filter: 'linear' }); R.sss = target(gl, w, h, ['RGBA16F']);
+    const smp = Math.min(this.params.hairSamples, gl.getParameter(gl.MAX_SAMPLES)); R.hms = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { depth: true, samples: Math.max(2, smp) }); R.h0 = target(gl, w, h, ['RGBA16F']); R.h1 = target(gl, w, h, ['RGBA16F']);
+    R.c = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { filter: 'linear' }); R.hist = [0, 1].map(() => target(gl, w, h, [photo ? 'RGBA32F' : 'RGBA16F'], { filter: photo && !this.floatLinear ? 'nearest' : 'linear' }));
+    R.bl = []; for (let i = 0, x = w >> 1, y = h >> 1; i < 5 && x > 4 && y > 4; i++, x >>= 1, y >>= 1) R.bl.push([target(gl, x, y, ['RGBA16F'], { filter: 'linear' }), target(gl, x, y, ['RGBA16F'], { filter: 'linear' })]);
+    this.reset = true; this.hi = 0;
+  }
+  _freeTargets() { if (!this.rt) return; for (const v of Object.values(this.rt)) for (const t of [v].flat(2)) freeTarget(this.gl, t); this.rt = null; }
+  eyeWorld(e) { return M.xform(this.human.J[6 + e], this.human.eyes[e]); }
+  camPos(c = this.camera) { const y = c.yaw * M.DEG, p = c.pitch * M.DEG; return [c.target[0] + c.dist * Math.sin(y) * Math.cos(p), c.target[1] + c.dist * Math.sin(p), c.target[2] + c.dist * Math.cos(y) * Math.cos(p)]; }
+  _frame(w, h, photo) {                                  // fills the uniform block
+    const P = this.params, B = this.block, H = this.human, c = this.camera, asp = w / h; let eye = this.camPos(), tgt = c.target;
+    // keep the horizontal framing usable in portrait windows
+    const fov = asp < 1 ? 2 * Math.atan(Math.tan(c.fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : c.fov * M.DEG; this.fovy = fov;
+    const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo);
+    const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view];
+    const vpnj0 = M.mul(proj, view); let jx, jy;
+    if (photo) {
+      const s = photo.i; jx = M.halton(s + 1, 2) - .5; jy = M.halton(s + 1, 3) - .5; const g = 1.5; jx *= g; jy *= g; // thin lens: move the eye on the aperture disc and shear so the focus plane stays put
+      const r = ap * Math.sqrt(M.halton(s + 1, 5)), a = 2 * Math.PI * M.halton(s + 1, 7), ox = r * Math.cos(a), oy = r * Math.sin(a), X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]];
+      eye = M.add(eye, M.add(M.scale(X, ox), M.scale(Y, oy))); view = M.mul(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -ox, -oy, 0, 1]), view); proj[8] -= ox * proj[0] / this.focusDist; proj[9] -= oy * proj[5] / this.focusDist;
+    } else { const n = this.frameNo % 16 + 1; jx = M.halton(n, 2) - .5; jy = M.halton(n, 3) - .5; }
+    const vpnj = M.mul(proj, view), pj = proj.slice(); pj[8] -= 2 * jx / w; pj[9] -= 2 * jy / h; const vp = M.mul(pj, view); // content moves by +jitter pixels
+    B.set('uVP', vp).set('uVPnj', photo ? vpnj : vpnj0).set('uPrevVP', this.prevVP || vpnj0).set('uView', view).set('uInvVP', M.invert(vp)); this.nextPrevVP = vpnj0; this.vp = vpnj0; this.eyePos = eye;
+    B.set('uHeadM', H.head).set('uPrevHeadM', H.prevHead).set('uHairM', M.mul(this.hairVolume.matrix, M.invert(H.head)));
+    this.pxPerM = h / (2 * Math.tan(fov / 2)); B.set('uCam', [...eye, this.pxPerM]).set('uRes', [w, h, 1 / w, 1 / h]).set('uJit', [2 * jx / w, 2 * jy / h, jx, jy]).set('uTime', [this.time, this.dt || .016, this.frameNo, photo ? photo.i : 0]);
+    const rot = this.env.rot(), I = P.envIntensity * (this.env.cur.meta.level || 1); B.set('uEnvRot', [rot[0], rot[1], I, this.env.maxMip]); const m = this.env.cur.meta; for (let i = 0; i < 9; i++) B.set('uSH', photo ? [0, 0, 0, 0] : [...m.sh[i], 0], i);
+    // lights: {dir, irr, rad, spec}
+    const user = [], add = l => { const y = (l.yaw) * M.DEG, p = l.pitch * M.DEG, k = l.power, wm = l.warm; user.push({ dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [k * (1 + .18 * wm), k, k * (1 - .42 * wm)], rad: l.size * M.DEG, spec: 1 }); }; if (P.key.on) add(P.key); if (P.rim.on) add(P.rim); this.lamps = user; this._room(...centre, Math.tan(fov / 2), asp);
+    let lights;
+    if (photo) {
+      const j = (l, q) => { const r = l.rad * Math.sqrt(M.halton(photo.i * 1 + 1, 11)), a = 2 * Math.PI * M.halton(photo.i + 1 + q * 37, 13), b = M.norm(M.cross(Math.abs(l.dir[1]) < .95 ? [0, 1, 0] : [1, 0, 0], l.dir)), t = M.cross(l.dir, b); return { ...l, dir: M.norm(M.add(l.dir, M.add(M.scale(b, Math.tan(r) * Math.cos(a)), M.scale(t, Math.tan(r) * Math.sin(a))))), rad: 0 }; };
+      lights = user.map(j); const n = 4 - lights.length; for (let k = 0; k < n; k++) { const q = photo.i * n + k; const s = this.env.sample((q * .7548776662466927 + .5) % 1, (q * .5698402909980532 + .5) % 1); lights.push({ dir: j({ dir: s.dir, rad: SOFT }, k + 1).dir, irr: s.rad.map(x => x * I / n), rad: 0, spec: 0 }); }
+    } else { const env = m.lights.map(l => ({ dir: this.env.toWorld(l.dir), irr: l.irr.map(x => x * I), rad: Math.max(l.rad, SOFT), spec: 0 })); lights = [...user, ...env].slice(0, 4); }
+    this.lights = lights; const st = this.ground.stand, sc = [0, Math.min(tgt[1], this.human.eyes[0][1] + .016) - .02, 0], sr = M.clamp(c.dist * Math.tan(fov / 2) * Math.max(1, asp) * 1.15 + .06, .3, 1.05) + .2 * st; const S = P.shadowSize;
+    lights.forEach((l, i) => { const v = M.lookAt(M.add(sc, M.scale(l.dir, 1.5)), sc, Math.abs(l.dir[1]) > .95 ? [0, 0, 1] : [0, 1, 0]); B.set('uLMat', M.mul(M.ortho(-sr, sr, -sr, sr, .2, 2.7), v), i).set('uLDir', [...l.dir, Math.tan(l.rad)], i).set('uLCol', [...l.irr, l.spec], i).set('uLInfo', [2 * sr, 2.5, 2 * sr / S, 1], i); });
+    B.set('uFlags', [photo ? 1 : 0, this.debug || 0, 0, lights.length]); const l = P.layers; B.set('uLayA', [l.relief, l.skin, l.eyes, l.cloth]).set('uLayB', [l.wire, l.hair, l.room, 0]);
+    B.set('uEyeL', [...L0, H.eyes[0][3]]).set('uEyeR', [...L1, H.eyes[1][3]]).set('uEyeRotL', H.J[6]).set('uEyeRotR', H.J[7]);
+    const v = this.hairVolume; B.set('uHair', [v.density * Math.min(1, l.hair), v.reach, v.on && l.hair > .01 ? 1 : 0, 0]); const e = n => H.expr[H.exprIndex[n]] || 0, a2 = n => .5 * (e(n + '_l') + e(n + '_r'));
+    B.set('uExprA', [Math.max(a2('inner_brow_raiser'), a2('outer_brow_raiser')), a2('brow_lowerer'), Math.max(e('cheek_raiser_l'), e('lid_tightener_l') * .6), Math.max(e('cheek_raiser_r'), e('lid_tightener_r') * .6)]).set('uExprB', [e('lip_corner_puller_l'), e('lip_corner_puller_r'), a2('nose_wrinkler'), e('jaw_drop')]); B.upload();
+  }
+  /** Focus distance: the nearer eye while the face is in the picture, otherwise whatever part of the person is in the middle. Glides from one to the other. */
+  _autofocus(eye, fwd, near, tan, asp, photo) {
+    const H = this.human, J = H.head, v = M.sub(near, eye), z = Math.max(.12, M.dot(v, fwd)), off = M.len(M.sub(v, M.scale(fwd, z))) / z, face = (J[8] * v[0] + J[9] * v[1] + J[10] * v[2]) / M.len(v); // -1 = looking straight here
+    const see = M.smooth(1.3, .9, off / (tan * Math.max(1, asp))) * M.smooth(.35, -.05, face); let f = z + .012;
+    if (see < 1) {
+      const r = H.rest, y0 = H.joints[13], n = H.nGeo; let best = 1e9, d = z; for (let i = 0; i < n; i += 5) { let a = r[i * 3], b = r[i * 3 + 1], c = r[i * 3 + 2]; if (i < H.nHead && b > y0) { const p = J[0] * a + J[4] * b + J[8] * c + J[12], q = J[1] * a + J[5] * b + J[9] * c + J[13]; c = J[2] * a + J[6] * b + J[10] * c + J[14]; a = p; b = q; } a -= eye[0]; b -= eye[1]; c -= eye[2]; const t = a * fwd[0] + b * fwd[1] + c * fwd[2]; if (t < .08) continue; const o = Math.sqrt(Math.max(0, a * a + b * b + c * c - t * t)) / (t * tan), s = t + 3 * Math.max(0, o - .15) * t; if (s < best) { best = s; d = t; } }
+      f = 1 / (see / f + (1 - see) / (d + .01));
+    }
+    const k = this.reset || photo || !this.sharpAt ? 1 : 1 - Math.exp(-(this.dt || .016) * 7); return this.sharpAt = 1 / (1 / f * k + (1 - k) / (this.sharpAt || f));
+  }
+  /** How the room is laid out for this camera, where the soles touch the floor and what stands on it. As the feet come into the picture the room settles around them; otherwise it is just far away, which keeps the familiar view behind a portrait. */
+  _room(eye, view, tan, asp) {
+    const H = this.human, G = this.ground ||= {}; if (G.v !== H.shapeVersion) {
+      G.v = H.shapeVersion; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
+      G.foot = [1, -1].map(s => { // the outline of each sole: a capsule that may be wider at the toes
+        const P = low.filter(p => p[0] * s > 0), n = P.length; if (!n) return [s * .1, .02, 0, .1, .04, .04]; let X = 0, Z = 0, xx = 0, zz = 0, xz = 0; for (const [x, z] of P) { X += x / n; Z += z / n; } for (const [x, z] of P) { xx += (x - X) ** 2; zz += (z - Z) ** 2; xz += (x - X) * (z - Z); }
+        const a = .5 * Math.atan2(2 * xz, zz - xx), u = Math.sin(a), v = Math.cos(a); let l0 = 0, l1 = 0; const w = [.02, .02]; for (const [x, z] of P) { const t = (x - X) * u + (z - Z) * v, q = Math.abs((x - X) * v - (z - Z) * u), k = t > 0 ? 1 : 0; l0 = Math.min(l0, t); l1 = Math.max(l1, t); w[k] = Math.max(w[k], q); }
+        const c = (l0 + w[0] + l1 - w[1]) / 2, h = Math.max(.02, (l1 - w[1] - l0 - w[0]) / 2); return [X + u * c, Z + v * c, u * h, v * h, w[0], w[1]]; });
+      const k = H.sliders.body.weight || 0, hip = J[1], neck = J[13]; G.body = [...G.foot.map((f, i) => [[f[0] - f[2] * .5, y + .09, f[1] - f[3] * .5], .072 + .012 * k, [(i ? -1 : 1) * .088, hip - .03, J[2]]]), [[0, hip, J[2]], .15 + .03 * k, [0, neck - .1, J[14] - .02]], [[0, neck + .1, J[14] + .03], .088, [0, neck + .2, J[14] + .03]]];
+    }
+    const E = this.env, m = E.cur.meta, h = m.height || 1.6, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan), st = G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y + .05, G.y + .5, eye[1]);
+    let ax = [-eye[0], -eye[2]], al = Math.hypot(...ax); if (al < .05) { ax = [Z[0], Z[2]]; al = Math.hypot(...ax) || 1; } const at = p => M.xform(W, p), f = E.cur.floor; if (st > 0 && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
+    G.u = { uRay: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0], uCap: [eye[0] * (1 - st), eye[1] + (G.y + h - eye[1]) * st, eye[2] * (1 - st), st], uGnd: [G.y, m.walls || 7, ax[0] / al, ax[1] / al] };
+    if (!st) { G.c = null; return; } const s = 1 / (5.2 * h), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
+    G.c = { tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, 0, G.in], uFoot: G.foot.flatMap(f => { const p = at([f[0], G.y, f[1]]); return [p[0], p[2], f[2], f[3], f[4], f[5], 0, 0]; }), uBody: G.body.flatMap(([a, r, b]) => [...at(a), r, ...at(b), 0]),
+      uKeyD: [0, 1, 2].flatMap(i => key[i] ? [...key[i], Math.tan(Math.max(L[i].rad, SOFT) * 1.5)] : z4), uKeyC: [0, 1, 2].flatMap(i => kc[i] ? [...kc[i], 0] : z4), uAmb: amb, uGndE: amb.map((a, k) => a + kc.reduce((n, c) => n + c[k], 0) + this.lamps.reduce((n, l) => n + l.irr[k] * Math.max(0, l.dir[1]) / Math.PI, 0)) };
+  }
+  _each(fn) { for (const m of this.materials) if (m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
+  _scene(w, h, photo) {                                  // renders one jittered image into rt.c
+    const gl = this.gl, P = this.params, R = this.rt; this._shadowSetup(); this._frame(w, h, photo); const sh = this.shared(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+    for (let i = 0; i < this.lights.length; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB[i]); gl.viewport(0, 0, P.shadowSize, P.shadowSize); gl.enable(gl.DEPTH_TEST); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.castShadow !== false && m.draw(this, 'SHADOW', { ...sh, uLight: i })); }
+    if (P.layers.hair > .005) this._each(m => m.prepare?.(this, this.shared())); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(true, true, true, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.pre.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', sh));
+    if (!photo && P.aoOn) { const p = [1 / this._proj(w, h)[0], 1 / this._proj(w, h)[1], .04, 30]; fullscreen(gl, this.post.AO, R.ao, { tDepth: R.g.depth, tN: R.pre.tex[0], uProj: p }); fullscreen(gl, this.post.AOBLUR, R.ao2, { tIn: R.ao.tex[0] }); this.aoTex = R.ao2.tex[0]; } else this.aoTex = this.white;
+    const s2 = this.shared(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.g.fb); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); for (let i = 0; i < 4; i++) gl.clearBufferfv(gl.COLOR, i, [0, 0, 0, i === 2 ? 1e3 : 0]); this._each(m => m.kind !== 'hair' && m.draw(this, 'SHADE', s2)); gl.depthMask(true);
+    // scattering radius: red travels furthest
+    const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0011 * k, .00046 * k, .00023 * k, this.pxPerM] });
+    const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = hair.length && P.layers.hair > .005;
+    if (useHair) {
+      for (const t of [R.h0, R.h1]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); }
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(...this._bounds(w, h)); gl.bindFramebuffer(gl.FRAMEBUFFER, R.hms.fb); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', s2)); gl.colorMask(true, true, true, true);
+      gl.disable(gl.CULL_FACE); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); this._each(m => m.kind === 'hair' && m.drawHair(this, s2)); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    const room = P.backdrop === 'room' ? P.layers.room : 0; const G = this.ground, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, this.env.yaw, bl, P.exposure, P.envIntensity, ...Object.values(G.u).flat().map(x => x.toFixed(5))].join() : '';
+    if (room > 0 && !photo?.i && (photo || R.room.key !== key)) { R.room.key = key; fullscreen(gl, this.post.ROOM, R.room, { tBg: this.env.cur.bg, uEnc: this.env.index.enc, uBlur: [P.aperture / 1000, 1 / this.focusDist, this.env.cur.bg.w / (2 * Math.PI), Math.max(.0018, 3.4 / this.pxPerM)], uWhite: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05), ...G.u }); }
+    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: R.room.tex[0], uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: this.env.index.enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tFloor: this.black, tShadow: this.shadowTex, ...this.ground.u, ...this.ground.c });
+  }
+  /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
+  _bounds(w, h) {
+    if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human, top = H.eyes[0][1] + .45; for (let i = 0; i < 8; i++) { const x = i & 1 ? .66 : -.66, y = i & 2 ? top : (this.ground.y || 0) - .1, z = i & 4 ? .52 : -.52, q = V[3] * x + V[7] * y + V[11] * z + V[15]; if (q < .05) return [0, 0, w, h]; const X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / q, Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / q; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); }
+    const f = (x, n) => Math.round((M.clamp(x, -1, 1) * .5 + .5) * n), x = Math.max(0, f(a, w) - 3), y = Math.max(0, f(b, h) - 3); return [x, y, Math.max(1, Math.min(w, f(c, w) + 3) - x), Math.max(1, Math.min(h, f(d, h) + 3) - y)];
+  }
+  _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
+  _finish(src, out, ow, oh) {                            // bloom + tone map into out (null = canvas)
+    const gl = this.gl, P = this.params, B = this.rt.bl; let s = src; B.forEach((b, i) => { fullscreen(gl, this.post.DOWN, b[0], { tIn: s, tVel: this.rt.c.tex[1], uTx: [.5 / b[0].w, .5 / b[0].h, i ? 0 : .7] }); s = b[0].tex[0]; }); for (let i = B.length - 2; i >= 0; i--) { fullscreen(gl, this.post.UP, B[i][1], { tIn: s, tAdd: B[i][0].tex[0], uTx: [1 / B[i + 1][0].w, 1 / B[i + 1][0].h, .5] }); s = B[i][1].tex[0]; }
+    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uOut: [ow, oh] });
+  }
+  /** Advances modules and deforms the human. */
+  step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(); }
+  /** Resolves when the modules have caught up with the settings (hair grown, clothes loaded), or after `limit` ms. */
+  async settled(limit = 8000) {
+    this.step(1e-3); const all = (this.moduleOrder || []).map(k => this[k]).filter(Boolean).map(async m => { try { await (typeof m.ready === 'function' ? m.ready() : typeof m.busy === 'function' ? m.busy() : 0); } catch (e) { console.warn(e); } });
+    await Promise.race([Promise.all(all).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
+  }
+  /** Whoever wants the finished picture waits for the floor as well, if this view shows it. */
+  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.stand > 0 && this.params.backdrop === 'room') await this.env.floor(); }
+  /** One realtime frame at the canvas size times params.scale. */
+  render(dt = 1 / 60) {
+    const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];
+    if (this.apertureR > 3e-4) { const uLens = [this.apertureR, this.focusDist, this.pxPerM, Math.min(18, h * .02)]; fullscreen(gl, this.post.COCMAX, R.coc, { tVel: R.c.tex[1], uLens }); fullscreen(gl, this.post.DOF, R.dof, { tIn: src, tVel: R.c.tex[1], tMax: R.coc.tex[0], uLens }); src = R.dof.tex[0]; }
+    const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1) });
+    this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
+  }
+  /** Photo mode: averages many jittered renders with sampled environment light, real lens blur and hard-edged shadow maps that add up to soft light.
+      Yields to the page between samples. Returns {width,height,data: Uint8ClampedArray RGBA, top row first}. */
+  async renderPhoto({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30 } = {}) {
+    const gl = this.gl, keep = { s: this.params.shadowSize }; const max = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 4096); width = Math.min(width, max); height = Math.min(height, max); await this.settled(); await this._floorReady(width, height); if (signal?.aborted) return null; this.photo = true; const fences = [];
+    try {
+      this._targets(width, height, true); let t = performance.now(); for (let i = 0; i < samples; i++) {
+        if (signal?.aborted) return null; this.frameNo++; this._targets(width, height, true); this._scene(width, height, { i, n: samples }); const R = this.rt, H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.ACCUM, H, { tCur: R.c.tex[0], tHist: O.tex[0], uN: i + 1 });
+        const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (f) fences.push(f);     // drawing calls return at once, so never let more than two passes queue up
+        while (fences.length > 2) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await new Promise(r => setTimeout(r)); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
+        if (gl.isContextLost()) throw new Error('graphics context lost');
+        if (performance.now() - t > budgetMs) { onProgress?.((i + 1) / samples); this._finish(H.tex[0], null, this.canvas.width, this.canvas.height); await new Promise(r => setTimeout(r)); t = performance.now(); }
+      }
+      const out = target(gl, width, height, ['RGBA8']); this._finish(this.rt.hist[this.hi].tex[0], out, width, height); const d = new Uint8Array(width * height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, d); freeTarget(gl, out);
+      const r = new Uint8ClampedArray(d.length), row = width * 4; for (let y = 0; y < height; y++) r.set(d.subarray((height - 1 - y) * row, (height - y) * row), y * row); return { width, height, data: r };
+    } finally { for (const f of fences) gl.deleteSync(f); this.photo = false; this.reset = true; this.prevVP = null; }
+  }
+  /** Reads back what render() would show, at the current canvas size. */
+  grab() { const gl = this.gl, w = this.canvas.width, h = this.canvas.height, out = target(gl, w, h, ['RGBA8']); this._finish(this.rt.hist[this.hi].tex[0], out, w, h); const d = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); freeTarget(gl, out); const r = new Uint8ClampedArray(d.length), row = w * 4; for (let y = 0; y < h; y++) r.set(d.subarray((h - 1 - y) * row, (h - y) * row), y * row); return { width: w, height: h, data: r }; }
+}
+
+/** An opaque surface drawn in the SHADOW, DEPTH and SHADE passes.
+ *  vertex:   GLSL declaring attributes and `void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv)` (world position, normal, previous position, uv).
+ *  fragment: GLSL defining `void surface(inout Out o)`. Optional discard test: `void clip_()` when `clip:true` (runs in every pass). */
+export class MeshMaterial {
+  constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, id = 0 }) {
+    this.name = name; this.uniforms = uniforms; this._draw = draw; this.castShadow = castShadow; this.cull = cull; this.visible = visible; const gl = engine.gl;
+    const VS = `${VERTEX}\n${vertex}\nout vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;uniform int uLight;
+void main(){vec3 P,N,Q;vec2 uv;geometry(P,N,Q,uv);vP=P;vUV=uv;
+#ifdef SHADOW
+gl_Position=uLMat[uLight]*vec4(P,1.);vN=vec3(0);
+#else
+gl_Position=uVP*vec4(P,1.);vN=N;
+#endif
+#ifdef SHADE
+vC=uVPnj*vec4(P,1.);vQ=uPrevVP*vec4(Q,1.);
+#else
+vC=vQ=vec4(0);
+#endif
+}`;
+    const IN = 'in vec3 vP,vN;in vec2 vUV;in vec4 vC,vQ;\n'; const mini = clip ? fragment : 'void clip_(){}';
+    const STRUCT = 'struct Out{vec3 diffuse;float sss;vec3 specular;vec3 albedo;vec3 N;};\n';
+    const FS = { SHADOW: `${IN}${clip ? STRUCT : ''}${mini}\nvoid main(){${clip ? 'clip_();' : ''}}`, DEPTH: `${IN}${clip ? STRUCT : ''}layout(location=0) out vec4 o0;${mini}\nvoid main(){${clip ? 'clip_();' : ''}o0=vec4(octEnc(normalize(gl_FrontFacing?vN:-vN)),0,1);}`,
+      SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);surface(o);
+float vd=-(uView*vec4(vP,1.)).z;o0=vec4(max(o.diffuse,0.),o.sss);o1=vec4(max(o.specular,0.),${(id / 16).toFixed(3)});o2=vec4(o.albedo,vd);o3=vec4((vC.xy/vC.w-vQ.xy/vQ.w)*.5,octEnc(o.N));}` };
+    this.prog = {}; for (const p of ['SHADOW', 'DEPTH', 'SHADE']) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
+  }
+  draw(engine, pass, shared) { const gl = engine.gl; this.cull ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); const p = this.prog[pass].use(shared); p.set(this.uniforms(engine, pass)); this._draw(engine, p, pass); }
+}
+/** Vertex shader part for body meshes (attributes: geometry index, uv) and the matching draw helper. */
+export const BODY_VERTEX = `layout(location=0) in uint aGeo;layout(location=1) in vec2 aUV;flat out uint vGeo; out vec3 vRest;
+void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geoNrm(aGeo);Q=geoPrev(aGeo);uv=aUV;vGeo=aGeo;vRest=geoRest(aGeo);}`;
+export const drawBody = parts => (e, p) => { const gl = e.gl, h = e.human; gl.bindVertexArray(h.vao); for (const m of parts) { const r = h.range[m]; p.set({ uPart: h.meta.materials.indexOf(m) }); gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, r.off); } gl.bindVertexArray(null); };

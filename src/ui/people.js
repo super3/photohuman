@@ -1,0 +1,41 @@
+// The People tab's grid: the tile that adds a photo, people made from photos (rename, delete with undo) and the cast.
+import { h, icon, toast } from './dom.js';
+import { group } from './widgets.js';
+import { CONSENT } from './add.js';
+export function createPeople({ engine: E, store: S, app }) {
+  const P = E.people; let grid, cards = new Map(), row, on, key; /* S.going: who is on the way */
+  /** Everyone to show: newest photo people first, then the cast. */
+  const list = () => { const a = P?.list || []; return [...a.filter(p => p.local).reverse(), ...a.filter(p => !p.local)]; };
+  const thumb = p => P.thumb ? P.thumb(p) : `${E.base}people/${p.thumb}`;
+  async function pick(p) {
+    if (p.id === (S.going || P.current?.id)) return; const job = S.person(p.id); sync(); try { await job; E.reset = true; } catch (e) { console.warn(e); toast(p.local ? `${p.name} could not be opened.` : `${p.name} could not be loaded. Check the connection and try again.`); } sync();
+  }
+  const letter = p => h('b', null, (p.name || '?')[0]), card = p => { const name = h('span.name', null, p.name), b = h('button.person', { 'aria-pressed': 'false', onclick: () => pick(p) }, h('span.pic', null, thumb(p) ? h('img', { src: thumb(p), alt: '', draggable: false, onerror: e => e.target.replaceWith(letter(p)) }) : letter(p), h('i.busy')), name); return { p, el: b, src: thumb(p), label: p.name }; };
+  const tile = () => h('button.person.addphoto', { onclick: () => app.add.pick() }, h('span.pic', null, icon('face')), h('span.words', null, h('strong', null, 'Add a photo'), h('span', { id: 'consent' }, CONSENT)));
+  function build() {
+    if (!P?.list?.length) return group('', [h('p.note.empty', null, 'No people are installed. Add one to assets/people and reload.')]); grid = h('div.people', { role: 'group', 'aria-label': 'People' }); row = h('div.about'); key = on = undefined; const el = h('div.pgrid', null, grid, row); sync(); return group('', [{ el, sync }]);
+  }
+  function sync() {
+    if (!grid) return; const at = row.contains(document.activeElement) ? [...row.querySelectorAll('input,button')].indexOf(document.activeElement) : -1, typed = at === 0 && document.activeElement.value, who = P.current?.id; const L = list(), k = (app.add?.can() ? '+' : '') + L.map(p => p.id + p.name + (p.thumbURL || '')).join(); if (k !== key) { key = k; on = undefined; const old = cards; cards = new Map(L.map(p => { const o = old.get(p.id); return [p.id, o && o.p === p && o.src === thumb(p) && o.label === p.name ? o : card(p)]; })); const f = grid.contains(document.activeElement); grid.after(row); grid.replaceChildren(...(app.add?.can() ? [tile()] : []), ...L.map(p => cards.get(p.id).el)); if (f && !grid.contains(document.activeElement)) (cards.get(P.current?.id)?.el || grid.querySelector('button'))?.focus(); }
+    const busy = S.going, cur = busy || P.current?.id, s = [cur, busy, P.list.find(x => x.id === cur)?.saved, P.storage].join('|'); if (s === on) return; on = s; for (const [id, c] of cards) { c.el.setAttribute('aria-pressed', id === cur); c.el.classList.toggle('loading', id === busy); c.el.setAttribute('aria-busy', id === busy); } const p = L.find(x => x.id === cur); row.replaceChildren(...(!p ? [] : p.local ? own(p) : p.blurb ? [h('p.note', null, p.blurb)] : [])); row.classList.toggle('beside', !!p?.local && L.filter(x => x.local).length === 1); const after = p?.local && cards.get(L.filter(x => x.local).at(-1).id).el; after ? after.nextSibling !== row && after.after(row) : grid.parentNode && row.previousSibling !== grid && grid.after(row); // beside the card it is about
+    if (at >= 0 && cur === who && !row.contains(document.activeElement)) { const f = row.querySelectorAll('input,button')[at]; f?.focus({ preventScroll: true }); if (typed) f.value = typed; }
+  }
+  /** What the photo did not show, as sentences. */
+  const remarks = p => [...new Set((p.notes || []).map(n => ({ 'small face': 'The face is small in the photo, so fine detail is missing.', 'hard light': 'Hard light hides some detail of the skin.', 'little clear skin': 'Little bare skin could be seen, so part of it is filled in.' })[n] || (/^[A-Z].*\.$/.test(n) ? n : '')).filter(Boolean))];
+  /** Name and delete for a person made from a photo. */
+  function own(p) {
+    const name = h('input.text', { type: 'text', value: p.name, maxLength: 40, id: 'personname', 'aria-label': 'Name', autocomplete: 'off', spellcheck: false, onkeydown: e => { if (e.key === 'Enter') name.blur(); else if (e.key === 'Escape') { name.value = p.name; name.blur(); } }, onchange: async () => { const v = name.value.trim(); if (!v) { name.value = p.name; return; } try { await P.rename(p.id, v); p.name = v; refresh(); } catch (e) { console.warn(e); name.value = p.name; toast('The new name could not be saved.'); } } });
+    return [name, h('div.btns', null, h('button', { onclick: () => { app.panel.show('Body'); document.getElementById('tab-body').focus({ preventScroll: true }); } }, 'Shape the body'), h('button', { onclick: () => remove(p) }, 'Delete')), h('p.note', null, [...(remarks(p).length ? [] : ['The face comes from the photo.']), 'The body starts out neutral.', ...remarks(p)].join(' ')), p.saved === false && h('p.note', null, P.storage === 'full' ? 'There is no room left on this device, so this person is here only until you close the page. Delete somebody to make room.' : 'This browser does not let the page keep things, so this person is here only until you close it.')].filter(Boolean);
+  }
+  /** Deleting is one step of the history: Undo, in the message or anywhere else, brings the person back with every setting. */
+  let removing = 0; // a double click must not take the next person too
+  async function remove(p) {
+    if (removing > performance.now()) return; removing = Infinity; try { await drop(p); } finally { removing = performance.now() + 700; }
+  }
+  async function drop(p) {
+    const past = S.past.findLast?.(s => s.person && s.person !== p.id && P.list.some(x => x.id === s.person))?.person, next = P.list.find(x => x.id === past) || P.list.find(x => !x.local); S.mark(); const job = S.person(next.id, { history: false }); sync(); job.catch(() => {});
+    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } try { await P.remove(p.id); } catch (e) { console.warn(e); } refresh(); toast(`${p.name} was deleted.`, 12000, { label: 'Undo', run: () => S.undo() });
+  }
+  const refresh = () => { on = undefined; sync(); app.panel?.sync(); }; P?.on?.(refresh);
+  return { build, sync, list, refresh, welcome(p) { document.getElementById('tabbody').focus({ preventScroll: true }); toast(`${p?.name || 'The person'} is ready.`); } };
+}

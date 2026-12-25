@@ -1,0 +1,53 @@
+# Credits and licences
+
+The people who come with Photohuman are invented. No real person was scanned or photographed for them. Photos that visitors add stay on their device.
+
+The code written for this project is under the MIT License (`LICENSE`). What comes from others keeps its own licence, listed here. The text of the Apache License 2.0 is in `docs/licenses/GNM.txt`, `assets/voice/LICENSE` and `vendor/mediapipe/LICENSE`.
+
+| What | Source | Licence | How it is used |
+|---|---|---|---|
+| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
+| Photo-to-mesh fitting | [Google GNM Prediction](https://github.com/google/GNM) (GLR v4, GMR v4) | Apache 2.0 | Offline only, `tools/people/fit.py` |
+| Head points in visitors' photos | GNM Landmark Regressor (GLR small) from [Google GNM Prediction](https://github.com/google/GNM) | Apache 2.0 | `assets/photo/glr.*`: the published network rebuilt as ONNX with 12-bit weights by `tools/photo/convert_glr.py`; runs on the device |
+| Finding faces in photos | BlazeFace (short range) by Google, taken from the MediaPipe Face Landmarker model in `vendor/mediapipe/` | Apache 2.0 | `assets/photo/faces.onnx`, converted by `tools/photo/convert_glr.py`; runs on the device |
+| Test photo in the pictures and videos under `docs/media/` | Made with FLUX.2 [klein] 4B, not a real person | Apache 2.0 | Documentation only |
+| Head shapes and expressions for photo fitting | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT) | Apache 2.0 | `assets/photo/gnm.*`, `points.json`: the leading directions in 8 and 16 bits, made by `tools/photo/bake_gnm.py`. `src/photo/fit.js` is our own solver, with loss terms modelled on GNM Prediction's landmark fitter |
+| Portraits of invented people | Made with [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | Apache 2.0 | Source of `assets/people/*`; the portraits and the heads fitted to them are in `tools/people/source/`. Their shapes (`mesh.bin`, `*.npz`) are GNM heads, Apache 2.0 |
+| Room panoramas | [Poly Haven](https://polyhaven.com): poly_haven_studio, studio_small_08, brown_photostudio_02, photo_studio_loft_hall, cayley_interior, neon_photostudio, venice_sunset, kloppenheim_06, hochsal_forest, shanghai_bund | CC0 | `assets/env/*`, made by `tools/bake_env.py`; the floors `*_floor.webp` from the 8K versions by `tools/bake_floor.py` |
+| Voice model | [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, 8-bit ONNX export with sound timings from [onnx-community/Kokoro-82M-v1.0-ONNX-timestamped](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped) | Apache 2.0 | `assets/voice/kokoro_*.bin` (split, otherwise unchanged), six voices `assets/voice/*_*.bin`, recordings `assets/voice/speech_*.mp3` made by `tools/bake_voice.mjs` |
+| Word pronunciations and rules | Dictionaries and parts of `en.py` of [misaki](https://github.com/hexgrad/misaki) by hexgrad | Apache 2.0 | Repacked as `assets/voice/words_*.txt` by `tools/bake_voice.py`; the small unknown-word networks `guess_*.bin` were trained on them. In `src/acting/g2p.js` the stress rule, the sounds of the endings -s, -ed and -ing, the spelling of abbreviations and the special readings of short words (a, an, am, I, in, the, to, used) are ported from misaki's `en.py` to JavaScript and changed; the rest of that file was written for this project. No espeak or phonemizer code is used |
+| Model runner | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 by Microsoft | MIT | `vendor/onnxruntime/` (WebAssembly build, unchanged). It contains Eigen (MPL 2.0, source at https://gitlab.com/libeigen/eigen), Protocol Buffers, RE2, Abseil, FlatBuffers and nlohmann/json; their notices are in `vendor/onnxruntime/ThirdPartyNotices.txt` |
+| Face follower for videos | [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 0.10.21 and its Face Landmarker model, by Google | Apache 2.0 | `vendor/mediapipe/` (unchanged except that the source-map comment was removed), the runtime also finds hair and skin in photos, the face follower is loaded only when a video is chosen; works on the device, sends nothing. The WebAssembly file as published by Google contains TensorFlow Lite, OpenCV, Abseil, ruy, gemmlowp (Apache 2.0), XNNPACK, Protocol Buffers (BSD 3-Clause) and Eigen (MPL 2.0, source at https://gitlab.com/libeigen/eigen) |
+| Skin maps (pores, masks, wrinkles) | Procedural, placed with the mesh, regions and skinning weights of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 | `assets/tex/skin_*`, made by `tools/bake_skin.py` |
+| Eye and mouth maps | Procedural, placed with the mesh of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (mesh) | `assets/tex/eye_*`, `assets/tex/mouth_*`, made by `tools/bake_eyes.py` |
+| Two noise functions for the shaders | [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins | MIT, text below | `hash2` and `hash33` in `src/shaders/common.glsl.js`, renamed and shortened |
+| Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
+| Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
+
+## Tongue of the GNM head
+
+The tongue meshes in GNM were adapted from work by Salvador Medina under the MIT License:
+
+Copyright (c) 2022 Salvador Medina
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Hash without Sine
+
+Copyright (c) 2014 David Hoskins. The MIT License, with the same permission text as above.

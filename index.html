@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photohuman</title>
+<meta name="claude:search" content="Photohuman is a photoreal digital human studio that runs in the browser: a 3D portrait renderer with a dark settings panel beside a large live picture. Pick a person or make one from a photo, reshape the face and body, change skin, eyes, hair and clothes, turn the light, and have them talk, smile or nod. Orbit the camera, render a high quality photo, or watch the person being built from bare mesh to finished portrait. Also known as a character creator, virtual human, digital double or face maker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0f0f">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="app">
+  <section id="stage" aria-label="Picture">
+    <canvas id="view" tabindex="0" role="application" aria-label="The person. Drag or use the arrow keys to look around, plus and minus to zoom, double-click to look closer at a point."></canvas>
+    <div id="brand" class="plate"><strong>Photohuman</strong><span id="fps"></span></div>
+    <div id="actions"><claude-share></claude-share><button id="shoot" type="button" class="main" aria-expanded="false" aria-controls="photo">Render photo</button></div>
+    <div id="photo" class="pop" role="dialog" aria-label="Render photo" hidden></div>
+    <div id="bar" class="plate" role="toolbar" aria-label="View and motion"></div>
+    <div id="menu" class="pop" role="menu" aria-label="More" hidden></div>
+    <div id="buildup" hidden></div>
+  </section>
+  <aside id="panel" aria-label="Settings">
+    <button id="grip" type="button" aria-label="Make the panel larger or smaller"><i></i></button>
+    <div id="tabs" role="tablist" aria-label="What to change"></div>
+    <div id="tabbody" role="tabpanel" tabindex="-1"></div>
+    <div id="panelfoot"></div>
+  </aside>
+  <div id="load" role="status" aria-live="polite">
+    <div>
+      <h1>Photohuman</h1>
+      <p id="loadtext">Loading a photoreal person you can shape, light and direct.</p>
+      <div class="bar" id="loadbar"><i></i></div>
+    </div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<noscript><p style="position:fixed;inset:auto 24px 24px">Photohuman draws the person with JavaScript, which is switched off in this browser. Switch it on and reload the page.</p></noscript>
+<script>
+// If the program itself cannot load (opened from disk, offline), say so instead of waiting for ever.
+function loadFailed() {
+  var t = document.getElementById('loadtext'), file = location.protocol === 'file:', shut = !file && window.origin === 'null', b = document.createElement(shut ? 'a' : 'button');
+  t.textContent = file ? 'This page has to be opened through a web server. Start one in this folder, for example with “python3 -m http.server”, and open the address it prints.' : shut ? 'The page around Photohuman does not let it load its own files. Open Photohuman in a tab of its own:' : 'Photohuman could not be loaded. Check the connection and reload the page.';
+  document.getElementById('loadbar').hidden = true; if (file) return;
+  if (shut) { b.href = b.textContent = location.href.split(/[?#]/)[0]; b.target = '_blank'; b.rel = 'noopener'; } else { b.textContent = 'Reload the page'; b.className = 'main'; b.onclick = function () { location.reload(); }; } t.after(b);
+}
+</script>
+<script type="module" src="src/ui/main.js" onerror="loadFailed()"></script>
+</body>
+</html>

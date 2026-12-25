@@ -1,0 +1,144 @@
+// Loads assets/human.*, applies person, sliders and expressions on the CPU, skins and computes normals on the GPU.
+// Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
+import { Program, texture, target, fullscreen, FULL_VS } from './gl.js';
+import { mul, rotAbout, ident } from './math.js';
+export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
+const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
+export function unpack(meta, buf) {
+  const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
+}
+const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform mat4 uJ[16]; uniform vec3 uHand; out vec4 o;
+void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */ uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
+ o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.); }`;
+const FS_NRM = `uniform sampler2D tPos; uniform usampler2D tRing; out vec4 o;
+vec3 g(uint i){ return texelFetch(tPos,ivec2(int(i&511u),int(i>>9)),0).xyz; }
+void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec3 p=texelFetch(tPos,t,0).xyz; uvec4 r=texelFetch(tRing,t,0); vec3 q[8];
+ for(int k=0;k<4;k++){ q[2*k]=g(r[k]&65535u)-p; q[2*k+1]=g(r[k]>>16)-p; }
+ vec3 n=vec3(0); for(int k=0;k<8;k++) n+=cross(q[k],q[(k+1)&7]); float l=length(n); o=vec4(l>0.?n/l:vec3(0,0,1),l); }`;
+
+export class Human {
+  constructor(gl, base) { this.gl = gl; this.url = base; }
+  async load(onProgress) {
+    const gl = this.gl, m = this.meta = await (await fetch(this.url + 'human.json')).json();
+    const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf);
+    this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
+    this.template = a.base; this.templateJoints = a.joints;
+    this.personBase = a.base.slice(); this.personJoints = a.joints.slice(); this.personEyes = m.eyes.map(e => e.slice());
+    this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
+    this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this.jointIndex = Object.fromEntries(m.joints.map((n, i) => [n, i]));
+    this.pose = new Float32Array(48);        // axis-angle per joint, in rest (world-aligned) axes
+    this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
+    this.extras = [];                        // garments, see addGeometry
+    this.capacity = W * 256;
+    this.rest = new Float32Array(this.capacity * 3); this.cur = new Float32Array(this.capacity * 4); this.joints = a.joints.slice(); this.eyes = m.eyes.map(e => e.slice());
+    const mk = (fmt, C, n) => texture(gl, W, 256, fmt, new C(this.capacity * n));
+    this.tRest = mk('RGBA32F', Float32Array, 4); this.tIdx = mk('RGBA8UI', Uint8Array, 4); this.tWgt = mk('RGBA8', Uint8Array, 4); this.tRing = mk('RGBA32UI', Uint32Array, 4);
+    this.rtPos = [target(gl, W, 256, ['RGBA32F']), target(gl, W, 256, ['RGBA32F'])]; this.rtNrm = target(gl, W, 256, ['RGBA16F']); this.flip = 0;
+    this.pSkin = new Program(gl, 'skinning', FULL_VS, FS_SKIN); this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
+    this._static(0, this.nGeo, a.skinIdx, a.skinWgt, a.ring);
+    if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
+    this.J = Array.from({ length: 16 }, ident); this.Jflat = new Float32Array(256); this.head = ident(); this.prevHead = ident();
+    this._vao(); this.dirtyShape = true; this.first = true;
+  }
+  /** Uploads skinning and ring data for vertices [off, off+n). */
+  _static(off, n, idx, wgt, ring) {
+    const gl = this.gl; const up = (t, fmt, type, src, C) => { const y0 = off >> 9, y1 = (off + n - 1) >> 9; const key = '_s' + fmt + type; const full = this[key] ||= new C(this.capacity * 4); full.set(src, off * 4); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y0, W, y1 - y0 + 1, gl[fmt], gl[type], full.subarray(y0 * W * 4, (y1 + 1) * W * 4)); };
+    gl.activeTexture(gl.TEXTURE0); up(this.tIdx, 'RGBA_INTEGER', 'UNSIGNED_BYTE', idx, Uint8Array); up(this.tWgt, 'RGBA', 'UNSIGNED_BYTE', wgt, Uint8Array);
+    const r = new Uint32Array(n * 4); for (let i = 0; i < n * 4; i++) r[i] = ((ring[2 * i] + (this._ringBase | 0)) | ((ring[2 * i + 1] + (this._ringBase | 0)) << 16)) >>> 0;
+    up(this.tRing, 'RGBA_INTEGER', 'UNSIGNED_INT', r, Uint32Array);
+  }
+  _vao() {
+    const gl = this.gl, a = this.a; const buf = (t, d) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
+    this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); buf(gl.ARRAY_BUFFER, Uint32Array.from(a.rGeo)); gl.enableVertexAttribArray(0); gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0);
+    buf(gl.ARRAY_BUFFER, a.rUV); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    const all = [], R = this.range = {}; let o = 0; for (const m of this.meta.materials) { const x = a['idx_' + m]; R[m] = { off: o * 4, count: x.length }; all.push(x); o += x.length; }
+    const E = new Uint32Array(o); o = 0; for (const x of all) { E.set(x, o); o += x.length; } buf(gl.ELEMENT_ARRAY_BUFFER, E); gl.bindVertexArray(null);
+    this.lineVao = gl.createVertexArray(); gl.bindVertexArray(this.lineVao); buf(gl.ARRAY_BUFFER, Uint32Array.from(a.lines)); gl.enableVertexAttribArray(0); gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0); this.nLines = a.lines.length; gl.bindVertexArray(null);
+  }
+  /** Appends a garment. g: {n, base Float32Array(3n) fitted to the template, skinIdx, skinWgt (4n), ring (8n, local indices), bindIdx Uint16(4n) body vertices, bindWgt Float32(4n)}. Returns its first geometry index. */
+  addGeometry(g) {
+    if (this.a.oldBase && !(g.meta?.stance >= this.meta.stance)) g.standing ||= this._restand(g); const off = this.nGeo; if (off + g.n > 65536) throw new Error('vertex budget exceeded'); this._ringBase = off; this._static(off, g.n, g.skinIdx, g.skinWgt, g.ring); this._ringBase = 0;
+    this.nGeo += g.n; this.extras.push({ ...g, base: g.standing || g.base, off, on: true }); this.dirtyShape = true; return off;
+  }
+  /** Moves a garment that was made on an earlier stance to the present one: every vertex turns and travels with the skin it is bound to, then neighbours even out. `turn` (half the way from a woman's to a man's drape) takes in how the figure slider moves the skin now. */
+  _restand({ n, base, ring, bindIdx, bindWgt, turn }) {
+    const { oldBase: P, oldTurn: Q, oldFigure: F, bodyDelta: G } = this.a, N = this.template, fig = this.meta.bodySliders.indexOf('figure') * this.nBody * 3;
+    const soft = d => { let e = new Float32Array(n * 3); for (let k = 0; k < 24; k++) { for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { let a = 0; for (let r = 0; r < 8; r++) a += d[ring[i * 8 + r] * 3 + q]; e[i * 3 + q] = (d[i * 3 + q] + a / 8) / 2; } [d, e] = [e, d]; } return d; };
+    if (turn && F) { const t = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = bindWgt[i * 4 + c], b = bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) t[i * 3 + k] += w * (G[fig + b + k] - F[b + k]); } soft(t).forEach((x, i) => turn[i] += x); }
+    let d = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) {
+      const w = bindWgt[i * 4 + c]; if (!w) continue; const b = bindIdx[i * 4 + c] * 3, x = Q[b], y = Q[b + 1], z = Q[b + 2], s = Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z)), u = base[i * 3] - P[b], v = base[i * 3 + 1] - P[b + 1], t = base[i * 3 + 2] - P[b + 2];
+      const cx = y * t - z * v + s * u, cy = z * u - x * t + s * v, cz = x * v - y * u + s * t; d[i * 3] += w * (N[b] - P[b] + 2 * (y * cz - z * cy)); d[i * 3 + 1] += w * (N[b + 1] - P[b + 1] + 2 * (z * cx - x * cz)); d[i * 3 + 2] += w * (N[b + 2] - P[b + 2] + 2 * (x * cy - y * cx));
+    }
+    d = soft(d); return base.map((x, i) => x + d[i]);
+  }
+  /** Removes every garment (then add the new set). */
+  clearGeometry() { this.nGeo = this.nBody; this.extras = []; this.dirtyShape = true; }
+  /** Hides body skin under clothes: mask has one byte per body vertex; a triangle disappears when all three corners are set. null shows everything. */
+  setHidden(mask) {
+    const gl = this.gl, x = this.a.idx_skinBody, g = this.a.rGeo, R = this.range.skinBody; let n = 0; const o = new Uint32Array(x.length); for (let i = 0; i < x.length; i += 3) if (!mask || !(mask[g[x[i]]] && mask[g[x[i + 1]]] && mask[g[x[i + 2]]])) { o[n++] = x[i]; o[n++] = x[i + 1]; o[n++] = x[i + 2]; }
+    gl.bindVertexArray(this.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, R.off, o.subarray(0, n)); gl.bindVertexArray(null); R.count = n;
+  }
+  setPerson(p) { this.personBase = p.base; this.personJoints = p.joints; this.personEyes = p.eyes; this.dirtyShape = true; }
+  setFace(n, v) { this.sliders.face[n] = v; this.dirtyShape = true; } setBody(n, v) { this.sliders.body[n] = v; this.dirtyShape = true; }
+  /** How much of a body shape a slider asks for: some reach further upwards (meta.bodyGain), e.g. people get heavier by more than they get thinner. */
+  amount(n) { const v = this.sliders.body[n]; return v > 0 ? v * (this.meta.bodyGain?.[n] || 1) : v; }
+  // ---------- height ----------
+  /** Standing height in metres, without shoes, for the current person and sliders. */
+  stature() {
+    const { a, nHead, nBody } = this, D = this.meta, S = this.sliders, T = this.template; if (!this._ends) { let t = 0; const top = [], sole = [], H = a.idx_skinHead, B = a.idx_skinBody, G = a.rGeo; for (const i of H) t = Math.max(t, T[G[i] * 3 + 1]); for (const i of new Set(H)) if (T[G[i] * 3 + 1] > t - .03) top.push(G[i]); for (const i of new Set(B)) if (T[G[i] * 3 + 1] < .004) sole.push(G[i]); this._ends = [top, sole]; }
+    const y = v => { let s = this.personBase[v * 3 + 1]; if (v < nHead) D.faceSliders.forEach((n, k) => { const w = S.face[n]; if (w) s += w * a.faceDelta[(k * nHead + v) * 3 + 1]; }); D.bodySliders.forEach((n, k) => { const w = this.amount(n); if (w) s += w * a.bodyDelta[(k * nBody + v) * 3 + 1]; }); return s; };
+    return this._ends[0].reduce((m, v) => Math.max(m, y(v)), -9) - this._ends[1].reduce((m, v) => Math.min(m, y(v)), 9);
+  }
+  /** Shortest and tallest this person can be, in metres. */
+  statureRange() { const S = this.sliders.body, h = S.height, r = [-1, 1].map(v => { S.height = v; return this.stature(); }); S.height = h; return r; }
+  /** Moves the height slider so that the person stands this tall; returns the height reached. */
+  setStature(metres) { const [a, b] = this.statureRange(); let s = this.stature(); for (let k = 0; k < 3; k++) { this.setBody('height', Math.min(1, Math.max(-1, this.sliders.body.height + (metres - s) / (b - a) * 2))); s = this.stature(); } return s; }
+  /** How far the head has travelled from the template's place (metres up): subtract it from rest heights that shaders compare with fixed numbers. */
+  get lift() { return this.joints[16] - this.templateJoints[16]; }
+  shape() {
+    const { a, rest, nBody, nHead } = this, D = this.meta; rest.set(this.personBase); this.joints.set(this.personJoints);
+    D.faceSliders.forEach((n, s) => { const w = this.sliders.face[n]; if (!w) return; const o = s * nHead * 3; for (let i = 0; i < nHead * 3; i++) rest[i] += w * a.faceDelta[o + i]; });
+    const eyeMove = [[0, 0, 0], [0, 0, 0]]; const ev = [this._eyeVerts(0), this._eyeVerts(1)];
+    D.bodySliders.forEach((n, s) => { const w = this.amount(n); if (!w) return; const o = s * nBody * 3; for (let i = 0; i < nBody * 3; i++) rest[i] += w * a.bodyDelta[o + i]; for (let j = 0; j < 48; j++) this.joints[j] += w * a.bodyJoint[s * 48 + j]; });
+    for (let e = 0; e < 2; e++) { const c = eyeMove[e]; for (const v of ev[e]) for (let k = 0; k < 3; k++) c[k] += (rest[v * 3 + k] - this.personBase[v * 3 + k]) / ev[e].length; this.eyes[e] = [0, 1, 2].map(k => this.personEyes[e][k] + c[k]).concat(this.personEyes[e][3]); const j = 6 + e; for (let k = 0; k < 3; k++) this.joints[j * 3 + k] = this.eyes[e][k]; }
+    for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
+      const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) continue; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
+      for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
+      g.afterShape?.(this, g);
+    }
+    for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
+    const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));
+    this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids();
+  }
+  _eyeVerts(e) { const k = '_ev' + e; if (this[k]) return this[k]; const m = e ? 'eyeInR' : 'eyeInL', s = new Set(); for (const r of this.a['idx_' + m]) s.add(this.a.rGeo[r]); return this[k] = [...s]; }
+  _lids() {                                  // eyelid vertices that must never pass through the eyeball
+    const out = [[], []]; for (const [e, n] of [[0, '_l'], [1, '_r']]) { const s = this.exprIndex['eyes_closed' + n], { exprOff: o, exprIdx: x } = this.a; const c = this.eyes[e]; for (let k = o[s]; k < o[s + 1]; k++) { const v = x[k], d = Math.hypot(this.rest[v * 3] - c[0], this.rest[v * 3 + 1] - c[1], this.rest[v * 3 + 2] - c[2]); if (d < c[3] * 1.45 && this.rest[v * 3 + 2] > c[2]) out[e].push(v, Math.max(c[3] * 1.02, Math.min(d, c[3] * 1.06))); } } this.lids = out;
+  }
+  /** Applies expression weights to the moving vertices and uploads them. */
+  _express() {
+    const { a, cur, rest, expr } = this, n = this.nMove; for (let i = 0; i < n; i++) { cur[i * 4] = rest[i * 3]; cur[i * 4 + 1] = rest[i * 3 + 1]; cur[i * 4 + 2] = rest[i * 3 + 2]; }
+    for (let s = 0; s < 68; s++) { const w = expr[s]; if (Math.abs(w) < 1e-4) continue; for (let k = a.exprOff[s], e = a.exprOff[s + 1]; k < e; k++) { const v = a.exprIdx[k] * 4; cur[v] += w * a.exprDelta[k * 3]; cur[v + 1] += w * a.exprDelta[k * 3 + 1]; cur[v + 2] += w * a.exprDelta[k * 3 + 2]; } }
+    for (let e = 0; e < 2; e++) { const c = this.eyes[e], L = this.lids[e]; for (let k = 0; k < L.length; k += 2) { const v = L[k] * 4, r = L[k + 1], x = cur[v] - c[0], y = cur[v + 1] - c[1], z = cur[v + 2] - c[2], d = Math.hypot(x, y, z); if (d < r) { const q = r / d; cur[v] = c[0] + x * q; cur[v + 1] = c[1] + y * q; cur[v + 2] = c[2] + z * q; } } }
+    const gl = this.gl, h = Math.ceil(n / W); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, cur.subarray(0, h * W * 4));
+  }
+  _rig() {
+    const P = this.meta.parents, p = this.joints; const L = new Float32Array(16); this.prevHead.set(this.head);
+    for (let j = 0; j < 16; j++) { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); if (P[j] < 0) { this.J[j].set(L); this.J[j][12] += this.root[0]; this.J[j][13] += this.root[1]; this.J[j][14] += this.root[2]; } else mul(this.J[P[j]], L, this.J[j]); this.Jflat.set(this.J[j], j * 16); }
+    this.head.set(this.J[5]);
+  }
+  /** Call once per frame after changing expr / pose / sliders. */
+  update() {
+    if (this.dirtyShape) this.shape(); this._express(); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], hand = [this.fingers[0], this.fingers[1], this.curlScale || 0];
+    fullscreen(gl, this.pSkin, this.rtPos[this.flip], { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: hand }, vp);
+    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: hand }, vp); this.prevHead.set(this.head); this.first = false; }
+    fullscreen(gl, this.pNrm, this.rtNrm, { tPos: this.posTex, tRing: this.tRing }, vp);
+  }
+  get posTex() { return this.rtPos[this.flip].tex[0]; } get prevPosTex() { return this.rtPos[this.flip ^ 1].tex[0]; } get nrmTex() { return this.rtNrm.tex[0]; }
+  /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
+  restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }
+}
+export async function fetchBytes(url, onProgress) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); if (!onProgress || !r.body) return r.arrayBuffer();
+  const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onProgress(n); } const o = new Uint8Array(n); n = 0; for (const p of parts) { o.set(p, n); n += p.length; } return o.buffer;
+}
