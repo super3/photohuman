@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photohuman in a page</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { max-width: 640px; margin: 40px auto; padding: 0 20px; font: 17px/1.5 system-ui, sans-serif }
+#person { height: 420px; border-radius: 12px; overflow: hidden; background: #1a1a1a }
+input { width: 60%; font: inherit } button, select { font: inherit }
+</style>
+</head>
+<body>
+<h1>Photohuman in a page</h1>
+<p>How this works: <a href="https://github.com/super3/photohuman/blob/main/docs/API.md">API.md</a></p>
+<div id="person"></div>
+<form>
+  <p><select id="who" aria-label="Person"></select> <button type="button" id="nod">Nod</button> <button type="button" id="photo">Take a picture</button></p>
+  <p><input id="text" aria-label="What they should say" value="Hello! I live in this page."> <button>Say it</button></p>
+</form>
+<p id="note" role="status">Loading…</p>
+
+<script type="module">
+import { create } from '../../src/photohuman.js';
+
+const $ = id => document.getElementById(id), note = text => { $('note').textContent = text; };
+try {
+  const person = await create('#person', { controls: 'turn', feeling: 'Smile', onProgress: f => note(`Loading, ${Math.round(f * 100)}%`) });
+  note('');
+  person.on('speech', s => note(s.text));
+  person.on('error', e => note(e.message));
+
+  for (const p of person.people) $('who').add(new Option(p.name, p.id, false, p.id === person.current.id));
+  $('who').onchange = () => person.choose($('who').value).catch(e => note(e.message));
+  $('nod').onclick = () => person.move('nod');
+  document.forms[0].onsubmit = e => { e.preventDefault(); person.say($('text').value).catch(e => note(e.message)); };
+  $('photo').onclick = async () => {
+    try { const picture = await person.picture({ width: 800, quality: 'quick', onProgress: f => note(`Picture, ${Math.round(f * 100)}%`) }), img = new Image(); img.src = URL.createObjectURL(picture); img.alt = 'The finished picture'; img.style.width = '100%'; $('note').replaceChildren(img); } catch (e) { note(e.message); }
+  };
+} catch (e) { note(e.message); }
+</script>
+</body>
+</html>

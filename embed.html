@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photohuman</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+html, body { height: 100%; margin: 0; background: #0f0f0f; color: #e8e8e6; font: 14px/1.45 system-ui, sans-serif; overflow: hidden }
+#stage { height: 100% }
+#load { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; pointer-events: none }
+#load p { max-width: 36ch; margin: 0 }
+#load[role=alert] { background: #0f0f0fcc }
+#load div { width: 160px; height: 3px; border-radius: 2px; background: #ffffff26; overflow: hidden }
+#bar { height: 100%; background: #e8e8e6; transform: scaleX(0); transform-origin: 0 }
+</style>
+</head>
+<body>
+<!-- One person in a frame of another page. How to use it: docs/API.md -->
+<div id="stage"></div>
+<div id="load" role="status" aria-label="Loading"><div><i id="bar" style="display:block"></i></div></div>
+<noscript>This part of the page needs JavaScript.</noscript>
+<script type="module" src="src/embed.js"></script>
+</body>
+</html>

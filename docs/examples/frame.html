@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photohuman in a frame</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { max-width: 640px; margin: 40px auto; padding: 0 20px; font: 17px/1.5 system-ui, sans-serif }
+iframe { width: 100%; height: 420px; border: 0; border-radius: 12px; background: #1a1a1a } button { font: inherit }
+</style>
+</head>
+<body>
+<h1>Photohuman in a frame</h1>
+<p>How this works: <a href="https://github.com/super3/photohuman/blob/main/docs/API.md">API.md</a></p>
+<div id="here"></div>
+<p><button id="hello" disabled>Say hello</button> <button id="smile" disabled>Smile</button> <button id="body" disabled>Show the whole person</button></p>
+<p id="note" role="status">Loading…</p>
+
+<script type="module">
+const PHOTOHUMAN = new URL('../../', location.href).href; // on another site: the address of your copy, for example 'https://example.org/photohuman/'
+
+/** Puts a person into a frame and returns call(name, ...args). */
+function photohuman(parent, options, onEvent) {
+  const frame = document.createElement('iframe'), home = new URL(PHOTOHUMAN).origin, waiting = new Map(); let n = 0;
+  frame.src = `${PHOTOHUMAN}embed.html?${new URLSearchParams({ ...options, origin: location.origin })}`; frame.allow = 'autoplay'; frame.title = 'Photohuman';
+  addEventListener('message', ({ data, origin, source }) => {
+    if (source !== frame.contentWindow || origin !== home) return; // somebody else's message
+    if (data.photohuman === 'event') onEvent(data.type, data.detail);
+    if (data.photohuman === 'answer') { const w = waiting.get(data.id); waiting.delete(data.id); data.error ? w?.no(Object.assign(new Error(data.error.message), data.error)) : w?.ok(data.value); }
+  });
+  parent.append(frame);
+  return (name, ...args) => new Promise((ok, no) => { waiting.set(++n, { ok, no }); frame.contentWindow.postMessage({ photohuman: 'call', id: n, name, args }, home); });
+}
+
+const $ = id => document.getElementById(id), note = text => { $('note').textContent = text; };
+const call = photohuman($('here'), { person: 'ingrid', view: 'chest' }, (type, detail) => {
+  if (type === 'ready') { note(''); for (const b of document.querySelectorAll('button')) b.disabled = false; }
+  if (type === 'speech') note(detail.text);
+  if (type === 'error') note(detail.message);
+});
+$('hello').onclick = () => call('say', 'Hello from a frame.').catch(e => note(e.message));
+$('smile').onclick = () => call('feel', 'Smile');
+$('body').onclick = () => call('camera', { view: 'body' });
+</script>
+</body>
+</html>

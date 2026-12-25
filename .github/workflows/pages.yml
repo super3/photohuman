@@ -27,8 +27,8 @@ jobs:
       - name: Collect the site
         run: |
           mkdir -p _site/docs
-          cp -r index.html LICENSE assets css src vendor _site/
-          cp -r docs/CREDITS.md docs/licenses _site/docs/
+          cp -r index.html embed.html LICENSE assets css src vendor _site/
+          cp -r docs/CREDITS.md docs/licenses docs/API.md docs/examples _site/docs/
           du -sh _site
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
