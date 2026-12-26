@@ -23,7 +23,7 @@ export function readEarrings(photo, fit, rig, pose, masks, { debug } = {}) {
   const top = L.findIndex(l => l.E[0].kind === 'stud'); if (L.length > 1 && top >= 0) L.splice(top, 1); /* of a ring or drop sometimes only the top is noticed on the other side */
   if (L.length && !(L[1]?.sure > .8 * L[0].sure) /* the ears tell different stories */) {
     const { E } = L[0], w = E.reduce((s, e) => s + e.sure, 0), r = E.reduce((s, e) => s + e.r * e.sure, 0) / w, { kind } = E[0]; tint = metalOf(E, kind === 'stud'); let { metal } = tint;
-    const style = kind === 'ring' ? r < 8.6 ? 'huggie' : r < 18 ? 'hoop' : 'large' : kind === 'drop' ? 'drop' : kind === 'pearl' ? metal === 'black' ? null : 'pearl' : metal !== 'silver' ? 'ball' : 'stone', S = STYLES[style]; if (style === 'pearl') metal = 'silver';
+    const style = kind === 'ring' ? r < 8.6 ? 'huggie' : r < 18 ? 'hoop' : 'large' : kind === 'drop' ? 'drop' : kind === 'pearl' ? metal === 'black' ? null : 'pearl' : metal !== 'silver' ? 'ball' : r > 3.6 && tint.mid > 1 && tint.high < 1.5 * tint.mid ? 'pearl' : 'stone', S = STYLES[style]; if (style === 'pearl') metal = 'silver';
     if (style) out = { style, metal, size: round(clamp(kind === 'ring' ? r / S.ring : kind === 'drop' ? (r - 1) / 27 : r / S.r, ...SIZE) * 20) / 20 };
   } return debug ? { ears, out, tint } : out;
 }
@@ -61,10 +61,10 @@ function look(E, photo, fit, pose, masks) {
   R.ring = ring; { let w = 0; for (const q of ring.P || []) w = max(w, abs(q[0] - ring.P[0][0])); ring.wide = ring.P ? w / ring.r : 0; }
   // The network draws small things as blurred spots, so the photo itself decides what they are: a pearl is an even disc with an edge all round, the wire of a hoop a thin line that follows our ring.
   const see = sampler(photo, E), disc = R.disc = discIn(see, R, px, mass), wire = R.wire = ring.P ? wireAlong(see, ring.P) : { score: 0, jump: 9, colours: [] }, line = wire.score > .85 && wire.jump < .6, own = y0 > -6.4; // else it comes down from above the lobe: sideburns, glasses, something in the ear
-  const pearl = disc.r >= 3 && disc.uneven < .035 && disc.top > .3 && (disc.score > .5 && disc.spread < .085 && peak > (disc.score > .6 ? HOOP : SURE) || disc.score > .4 && stud.r >= 4 && stud.score > max(.9, ring.score + .05) /* a spot as clear as can be */ && peak > SURE), isDrop = own && (peak > SURE || peak > HOOP && R.drop.score > .85) && R.drop.score > .55 && h >= 12 && h < 60 && x1 - x0 < h * .55, isStud = peak > SURE && stud.q > .5 && stud.hold > .28 && stud.r <= 5 && disc.score > .45 && disc.r <= 4;
-  const isRing = own && ring.wide > .3 && (ring.score > .72 && ring.hold > .68 && ring.recall > .74 || line && ring.r > 8.6 && ring.recall > .6 && ring.score + ring.recall > 1.3);
+  const big = ring.r > 8.6, hollow = ring.score > disc.score + .28 && ring.score > stud.score && line /* a ring is seen better than a disc */, pearl = !hollow && disc.r >= 3 && disc.uneven < .035 && disc.top > .3 && (disc.score > .5 && disc.spread < .085 && peak > (disc.score > .6 ? HOOP : SURE) || disc.score > .4 && stud.r >= 4 && stud.score > max(.9, ring.score + .05) /* a spot as clear as can be */ && peak > SURE), isDrop = own && (peak > SURE || peak > HOOP && R.drop.score > .85) && R.drop.score > .55 && h >= 12 && h < 60 && x1 - x0 < h * .55 && !(big && ring.wide > .35 && ring.recall > .8) /* one side of a hoop */, isStud = (peak > SURE || peak > .25 && disc.score > .8 && disc.edge > .95 && stud.hold > .95 /* dark, but as clear as can be */) && stud.q > .5 && stud.hold > .28 && stud.r <= 5 && disc.score > .45 && disc.r <= 4;
+  const isRing = ring.wide > .3 && (own && ring.score > .72 && ring.hold > .68 && ring.recall > .74 && (big || disc.score < .6) || big && (own ? line && ring.recall > .6 || peak > .5 && ring.recall > .8 && ring.wide > .35 && ring.hold > .6 : ring.recall > .9 && wire.score > .8 && wire.jump < .5) && ring.score + ring.recall > 1.3);
   const spot = min(stud.r * 1.4, stud.r / 2 + 2.2); /* the network draws small things smaller and large ones larger */
-  if (pearl) Object.assign(R, { kind: 'pearl', r: max(disc.r, min(spot, disc.r * 1.5)), sure: disc.score * peak, colours: disc.colours }); else if (isRing && !(isDrop && !line && R.drop.score > ring.score) && !(isStud && ring.r < 8.6 && stud.score > ring.score)) Object.assign(R, { kind: 'ring', r: ring.r, sure: ring.score * peak, colours: wire.colours });
+  if (pearl) Object.assign(R, { kind: 'pearl', r: max(disc.r, min(spot, disc.r * 1.5)), sure: disc.score * peak, colours: disc.colours }); else if (isRing && !(isDrop && !line && R.drop.score > ring.score) && !(isStud && !big && stud.score > ring.score)) Object.assign(R, { kind: 'ring', r: ring.r, sure: ring.score * peak, colours: wire.colours });
   else if (isDrop) Object.assign(R, { kind: 'drop', r: h, sure: R.drop.score * peak }); else if (isStud && (h < 14 || !own)) Object.assign(R, { kind: 'stud', r: spot, sure: stud.score * peak, colours: disc.colours });
   if (R.kind) { R.colours ||= px.filter(([x, y]) => S[at(x, y)] > peak * .52).map(([x, y]) => see(x, y)).filter(Boolean); R.skin = skinBy(E, masks, S, see); }
   return R;
@@ -103,7 +103,7 @@ function skinBy({ x, y, ppm }, masks, S, see) {
 function metalOf(ears, small) {
   const V = ears.flatMap(e => e.colours).map(c => c.map(v => v ** 3)).sort((a, b) => lum(a) - lum(b)), L = V.map(lum), top = V.slice(V.length * .55 | 0, max(1, V.length * .97 | 0)), m = [0, 1, 2].map(e => top.reduce((s, v) => s + v[e], 0) / (top.length || 1)), K = ears.map(e => e.skin).filter(Boolean), skin = K.length ? [0, 1, 2].map(e => K.reduce((s, c) => s + c[e], 0) / K.length) : [.45, .27, .2];
   const c = { mid: q_(L, .5) / lum(skin), high: q_(L, .9) / lum(skin), gr: m[1] / m[0], br: m[2] / m[0] }; c.yellow = c.gr * c.gr / c.br;
-  return { ...c, metal: c.mid < .4 && c.high < .9 ? 'black' : c.br < .8 && c.yellow > (small ? 1.12 : .87) ? 'gold' : c.yellow < .76 && c.gr < .62 ? 'rose' : 'silver' };
+  return { ...c, metal: c.mid < .4 && c.high < .9 ? 'black' : c.br < .8 && c.yellow > (small ? 1.12 : .9) ? 'gold' : c.yellow < .76 && c.gr < .62 ? 'rose' : 'silver' };
 }
 /** Tells whether a point (mm beside and below the hole, depth) is in front of the head. */
 function coverOf(E, fit, pose) {
