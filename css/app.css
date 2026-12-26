@@ -121,6 +121,7 @@ button.chip[aria-pressed=true] i{transform:scale(.76)}
 button.switch{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0;border:0;background:none;color:var(--dim);text-align:start}
 button.switch:hover{background:none;color:var(--ink)}
 button.switch[aria-checked=true]{color:var(--ink)}
+.switch small{display:block;color:var(--dim);font-size:13px;line-height:1.35}.switch small:empty{display:none}
 .switch i{width:34px;height:20px;border-radius:10px;background:#3a3a37;position:relative;transition:background-color .15s;flex:none}
 .switch i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#b9b8b1;transition:transform .15s,background-color .15s}
 .switch[aria-checked=true] i{background:var(--on)}

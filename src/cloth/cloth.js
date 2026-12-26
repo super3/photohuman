@@ -25,37 +25,42 @@ void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=t
 const FS_WAY = BONES + `uniform sampler2D tOff;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=vec4(mat3(bones(t))*texelFetch(tOff,t,0).xyz,0);}`;
 
 const WAKE = .025, STILL = .015, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth (a shift of weight does, breathing does not), and below which it may go to sleep after LINGER seconds
-/** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. Up to twice as many steps while a limb moves farther than REACH in one: beyond the half thickness of an arm the sleeve would end up on its other side, and stay there. */
+/** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. While a limb moves farther than REACH in one step there are more of them, at any effort up to MOST: beyond the half thickness of an arm the sleeve would end up on its other side. */
 const EFFORT = [{ h: 1 / 90, most: 2, rounds: 4 }, { h: 1 / 120, most: 3, rounds: 4 }, { h: 1 / 170, most: 4, rounds: 5 }];
-const REACH = .035, HOLD = 20, FREE = 26, FIRM = 4e4, DRAG = 2.2, DROP = 400, THICK = .002, EVEN = 40;   // springs in 1/s², drag in 1/s, metres; how fast neighbours take on each other's speed, 1/s: long folds come out of it instead of dents
+const REACH = .035, MOST = 10, AGAIN = 240, HOLD = 20, FREE = 26, FIRM = 4e4, DRAG = 2.2, DROP = 400, THICK = .002, EVEN = 40;   // AGAIN: seconds until more effort is tried again; springs in 1/s², drag in 1/s, metres; how fast neighbours take on each other's speed, 1/s: long folds come out of it instead of dents
 const STUFF = { stretch: 10, area: 20, fold: 1, friction: .6 };
 /** Weight (kg/m²) and stiffness of the folds (N) of the fabrics in clothes.js. */
 const FABRIC = { jersey: [.17, 1.2e-3], heavy: [.3, 3e-3], wool: [.3, 1.8e-3], fleece: [.28, 3.5e-3], poplin: [.13, 1.8e-3], twill: [.24, 3.5e-3], denim: [.36, 5e-3] };
 
 export class Cloth {
   static FULL = EFFORT.length - 1;
-  constructor(engine) { this.engine = engine; this.gl = engine.gl; this.h = engine.human; this.effort = Cloth.FULL; this.state = 'none'; this.sheets = new Map(); this.token = 0; this.steps = 0; this.amount = 1; }
+  constructor(engine) { this.engine = engine; this.gl = engine.gl; this.h = engine.human; this.state = 'none'; this.sheets = new Map(); this.token = 0; this.steps = 0; this.amount = 1; this.retry(); }
   /** Is there anything to add to the resting drape? */
   get on() { return this.state === 'awake' || this.state === 'asleep' || this.state === 'leaving'; }
   get awake() { return this.state === 'awake'; }
   /** Is a top worn that only follows the skeleton? */
   get stiff() { return !!this.worn && !(this.sheet && this.wanted); }
+  /** Not moving although the visitor wants it: 'slow' or 'broken'. */
+  get off() { return this.failed ? 'broken' : this.effort < 0 ? 'slow' : ''; }
   /** Wishes of the visitor, and whether this machine can. */
-  get wanted() { return this.engine.params.clothes.moving !== false && this.effort >= 0 && !this.failed; }
+  get asked() { return this.engine.params.clothes.moving !== false; }
+  get wanted() { return this.asked && !this.off; }
 
   /** The solver, its small programs and the textures that do not depend on the garment; loaded with the first top. */
   _parts() {
     return this.parts ||= (async () => {
       const gl = this.gl, { Nedo } = await import('./nedo.js'); this.nedo = await Nedo.load(gl, this.engine.base); const P = (n, f) => new Program(gl, 'moving cloth ' + n, FULL_VS, f); this.p = { target: P('target', FS_TARGET), mix: P('steps', FS_MIX), push: P('push', FS_PUSH), offset: P('offset', FS_OFFSET), way: P('way', FS_WAY) };
       const rt = f => target(gl, SW, SW, f); this.rt = { t: [rt(['RGBA32F', 'RGBA32F']), rt(['RGBA32F', 'RGBA32F'])], s: [rt(['RGBA32F']), rt(['RGBA32F'])], push: rt(['RGBA32F']), start: rt(['RGBA32F', 'RGBA32F']), off: rt(['RGBA32F']), way: rt(['RGBA32F']) }; this.flip = 0; this.collider = new Collider(gl, this.h);
-    })();
+    })().catch(e => { this.parts = null; throw e; });
   }
   /** The clothes that are worn have changed. Nobody has to wait for this: until it is done they simply do not move. */
   async wear(top, low) {
     const token = ++this.token; this._drop(); this.worn = top; this.top = top?.meta.sim ? top : null; this.low = low; this.busy = false; if (!this.top || !this.wanted) return; this.busy = true;
     try { if (!this.sheets.has(top.id)) this.sheets.set(top.id, loadSheet(`${this.engine.base}garments/${top.id}_sim.bin`, top.meta.sim)); const [sheet] = await Promise.all([this.sheets.get(top.id), this._parts()]); if (token === this.token) this._dress(sheet); }
-    catch (e) { this.sheets.delete(top.id); this.parts = null; if (token === this.token) { this.failed = true; console.warn('moving cloth: ' + (e.message || e)); } } if (token === this.token) this.busy = false;
+    catch (e) { this.sheets.delete(top.id); if (token === this.token) this._fail(e); } if (token === this.token) this.busy = false;
   }
+  /** Something went wrong, in most cases with the graphics chip: the top follows the skeleton again, and everything else goes on. */
+  _fail(e) { console.warn('moving cloth: ' + (e.message || e)); this.failed = true; this.busy = false; this._drop(); const { gl, rt, nedo, collider } = this; for (const f of [() => nedo.dispose(), () => collider.dispose(), () => Object.values(rt).flat().forEach(t => freeTarget(gl, t))]) try { f(); } catch { } this.parts = this.nedo = this.collider = this.rt = null; }
   _drop() { this.state = 'none'; this.sheet = null; this._old(); for (const k of ['tCarry', 'tBoneI', 'tBoneW', 'tRest']) { freeTex(this.gl, this[k]); this[k] = null; } }
   /** Something about shape or fabric has changed. */
   _old() { this.stale = true; this.half = null; }
@@ -78,10 +83,11 @@ export class Cloth {
   _fabric() { const c = this.engine.params.clothes.fabric; return FABRIC[c] ? c : this.top.def.slots[0]; }
   _hair() { return Object.values(this.engine.hair?.layers || {}).map(L => L?.sim).filter(Boolean); }
   /** The visitor has used the switch: one more try, whatever went wrong before. */
-  retry() { this.effort = Cloth.FULL; this.failed = false; }
+  retry() { this.effort = Cloth.FULL; this.failed = this.tried = false; this.pause = this.patience = AGAIN; }
   get _effort() { return EFFORT[clamp(this.effort, 0, EFFORT.length - 1)]; }
-  /** This machine is too slow for it: less work, and at the end none. */
-  ease() { if (--this.effort < 0) console.info('moving cloth: switched off, too slow here'); }
+  /** This machine is too slow for it: less work, and at the end none. After a few minutes it may do more again; each time that was too much, the wait doubles. */
+  ease() { if (this.tried) this.patience = min(3600, this.patience * 2); this.tried = false; this.pause = this.patience; if (--this.effort < 0) console.info('moving cloth: switched off for now, too slow here'); }
+  _more(dt) { if (this.effort < Cloth.FULL && (this.pause -= dt) < 0) { this.effort++; this.tried = true; this.pause = this.patience; } }
   /** Back to the resting drape: at once, or in a quarter of a second where it would be seen. */
   rest() { if (this.on) this.state = 'ready'; this.amount = 1; }
   _leave() { if (this.on) this.state = 'leaving'; }
@@ -92,9 +98,11 @@ export class Cloth {
     if (this.seen) now.forEach((p, i) => { const q = this.seen[i]; d = max(d, hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }); this.seen = now; return d;
   }
   /** Called by human.update() once the body stands in its new pose, before the garments follow. */
-  update(dt) {
+  update(dt) { this._more(dt); try { this._update(dt); } catch (e) { this._fail(e); } }
+  _update(dt) {
     if (!this.sheet) { if (this.top && this.wanted && !this.busy) this.wear(this.top, this.low); return; } if (this.state === 'leaving' && (this.amount -= dt * 4) <= 0) this.rest(); if (!this.wanted) { this._leave(); return; } const h = this.h, d = this._travel(); if (this.fit !== h.shapeVersion) { this.fit = h.shapeVersion; this._old(); this.quiet = 0; this._leave(); return; } const hair = this.engine.hair?.layers?.scalp?.sim; const cut = this._fabric(); if (hair !== this.hair || cut !== this.fabric) { this.hair = hair; this.fabric = cut; this._old(); this._leave(); } // while a slider moves the resting drape follows by itself
-    if (dt < 2e-3) return; this.quiet = (this.quiet || 0) + dt; if (d > max(.04, 5 * dt) || dt > .15 || d > REACH * 2 * this._effort.most) { this.rest(); return; } // jumped, or far too slow to follow
+    if (dt < 2e-3) return; this.quiet = (this.quiet || 0) + dt; if (d > max(.04, 5 * dt)) { this.rest(); return; } // jumped
+    if (dt > .15 || d > REACH * MOST) { this._leave(); return; } // too far for one frame to follow
     if (this.state === 'leaving') return; if (this.stale) { if (this.quiet > .4 || d / dt > WAKE) this._shape(); if (this.stale) return; }
     const v = d / dt; if (!this.awake) { if (v > WAKE) this._wake(); else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; return; } this._run(dt, d);
   }
@@ -111,6 +119,7 @@ export class Cloth {
     }
     fullscreen(gl, p.offset, rt.off, { ...this._uni(), tX: nedo.tex, tT: now.tex[0], tSkin: collider.planes[0], uThick: THICK }, vp);
   }
-  /** What the skinning pass needs to add the movement. */
-  uniforms() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0] }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
+  /** Lets human.js skin the top once more, with what that pass needs to add the movement. */
+  carry(draw) { if (this.on) try { draw(this._carried()); } catch (e) { this._fail(e); } }
+  _carried() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0] }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
 }

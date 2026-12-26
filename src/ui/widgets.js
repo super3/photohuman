@@ -34,7 +34,7 @@ export function choice(S, o) {
   const eq = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b); let mask = ''; const sync = () => { if (o.off) { const m = o.options.map(x => +!!o.off(x.value)).join(''); if (m !== mask) { mask = m; bs.forEach((b, i) => { b.hidden = m[i] === '1'; }); } } const v = get(); if (cur !== undefined && eq(v, cur)) return; cur = Array.isArray(v) ? v.slice() : v; name.textContent = ''; o.options.forEach((x, i) => { const on = eq(x.value, v); bs[i].setAttribute('aria-pressed', on); if (on) name.textContent = x.label; }); }; sync(); return { el, sync, key: o.key, buttons: bs };
 }
 export function toggle(S, o) {
-  const get = o.get || (() => S.get(o.key)), set = o.set || (v => S.edit(o.key, v)); let cur; const b = h('button.switch', { role: 'switch', onclick: () => { set(!get()); sync(); } }, h('span', null, o.label), h('i')); const sync = () => { const v = !!get(); if (v === cur) return; cur = v; b.setAttribute('aria-checked', v); o.onchange?.(v); }; sync(); return { el: b, sync, key: o.key };
+  const get = o.get || (() => S.get(o.key)), set = o.set || (v => S.edit(o.key, v)); let cur; const note = o.note && h('small'), b = h('button.switch', { role: 'switch', onclick: () => { set(!get()); sync(); } }, h('span', null, o.label + (note ? ' ' : ''), note), h('i')); const sync = () => { const v = !!get(), t = o.note?.() || ''; if (note && note.textContent !== t) note.textContent = t; if (v === cur) return; cur = v; b.setAttribute('aria-checked', v); o.onchange?.(v); }; sync(); return { el: b, sync, key: o.key };
 }
 /** Linear or sRGB colour as [r,g,b] 0..1 or '#rrggbb'. */
 export function color(S, o) {
