@@ -31,7 +31,8 @@ void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);int m=in
  vec3 dx=dFdx(N),dy=dFdy(N);float wide=min(.5*(dot(dx,dx)+dot(dy,dy)),.07); /* thin wires: a highlight never narrower than a pixel */
  if(m==1)o.specular=stone(N,V,ao,sh);
  else if(m==2){float c=saturate(dot(N,V)),r2=sqrt(sqrt(.0002+wide)),r1=sqrt(sqrt(.006+wide));vec3 orient=mix(vec3(1),.62+.5*cos(6.2832*(vec3(.02,.30,.62)+.62*c)),.26);
-  o.specular=(.78*d+.22*b)*vec3(.71,.625,.53)*mix(vec3(1),orient,.4)*mix(.72,1.,c)+glint(N,V,vec3(.115,.105,.095)*orient,r1,ao,sh)*orient+glint(N,V,vec3(.03),r2,ao,sh);} /* cream body, the soft mirror of the nacre below, a clear skin on top */
+  float into=saturate(.5-.5*dot(N,out_()));vec3 cheek=uSkin*envDiffuse(normalize(out_()+vec3(0,0,.6)))*into; /* nacre is bright and lets light wander: what falls in on one side comes out on the other, and the lit skin beside it shines back */
+  o.specular=(.68*d+.32*b+.5*cheek)*vec3(.86,.785,.69)*mix(vec3(1),orient,.4)*mix(.84,1.,c)+glint(N,V,vec3(.115,.105,.095)*orient,r1,ao,sh)*orient+glint(N,V,vec3(.03),r2,ao,sh);} /* cream body, the soft mirror of the nacre below, a clear skin on top */
  else o.specular=glint(N,V,uMetal.rgb,sqrt(sqrt(pow(uMetal.a,4.)+wide)),ao,sh);
  o.diffuse=vec3(0);o.sss=0.;o.albedo=vec3(.6);o.N=N;}`;
 
