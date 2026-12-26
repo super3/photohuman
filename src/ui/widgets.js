@@ -12,7 +12,7 @@ export const group = (title, items, { reset, note } = {}) => { const i = id(), e
 export function range(S, o) {
   const i = id(), step = o.step ?? ((o.max ?? 1) - (o.min ?? 0)) / 200, dp = o.digits ?? digits(step), get = o.get || (() => S.get(o.key)), set = o.set || (v => S.edit(o.key, v)), def = o.def || (() => o.key ? S.def(o.key) : undefined); let cur = NaN, min = o.min ?? 0, max = o.max ?? 1;
   const show = o.show || (v => v.toFixed(Math.max(dp, max - min <= 4 ? 2 : 0) && Math.min(2, Math.max(dp, max - min <= 4 ? 2 : 0))));
-  const inp = h('input', { type: 'range', id: i, min, max, step: 'any', title: o.hint || '' }), num = h('input.num', { type: 'text', inputMode: o.read ? 'text' : 'decimal', autocomplete: 'off', spellcheck: false, 'aria-label': `${o.label}, exact value` }), back = h('button.plain.back', { 'aria-label': `Reset ${o.label.toLowerCase()}`, title: 'Reset', onclick: () => reset() }, icon('reset'));
+  const inp = h('input', { type: 'range', id: i, min, max, step: 'any', title: o.hint || '' }), num = h('input.num', { type: 'text', inputMode: o.read || (o.min ?? 0) < 0 ? 'text' : 'decimal' /* an iPhone's number pad has no minus sign */, autocomplete: 'off', spellcheck: false, 'aria-label': `${o.label}, exact value` }), back = h('button.plain.back', { 'aria-label': `Reset ${o.label.toLowerCase()}`, title: 'Reset', onclick: () => reset() }, icon('reset'));
   const snap = v => clamp(Math.round(v / step) * step, min, max), pc = v => (v - min) / (max - min) * 100;
   const reset = () => { if (o.reset) { if (o.isChanged()) { S.gesture++; o.reset(); cur = NaN; sync(); } return; } const d = def(); if (d !== undefined && get() !== d) { S.gesture++; set(d); sync(); } };
   const sync = () => {

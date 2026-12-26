@@ -1,9 +1,10 @@
 // Where things go: side panel or bottom sheet, the canvas size, and the part of the canvas that stays visible (the camera centres the person there).
 import { clamp, ease, calm, h } from './dom.js';
+import { followKeyboard } from './device.js';
 export const SHEET = '(max-width: 760px) and (max-aspect-ratio: 6/5)';
 export function createLayout({ rig, quality, canvas, app }) {
   const root = document.getElementById('app'), panel = document.getElementById('panel'), grip = document.getElementById('grip'), tabs = document.getElementById('tabs'), doc = document.documentElement, mq = matchMedia(SHEET), share = document.querySelector('claude-share'); let W = 0, H = 0, anim = null, busy = false, lock = null; const sheet = { state: app.saved.sheet || 'half', h: 0 };
-  const stops = () => { const c = grip.offsetHeight + tabs.offsetHeight + parseFloat(getComputedStyle(panel).paddingBottom || 0); return { closed: c, half: Math.max(c + 120, Math.round(clamp(H * .45, Math.min(330, H * .54), H * .6))), full: Math.max(c + 160, Math.round(H * .68)) }; };
+  const stops = () => { const c = grip.offsetHeight + tabs.offsetHeight + parseFloat(getComputedStyle(panel).paddingBottom || 0); if (doc.classList.contains('typing')) { const t = Math.max(c + 120, Math.min(c + 260, H - 90)); return { closed: c, half: t, full: t }; } return { closed: c, half: Math.max(c + 120, Math.round(clamp(H * .45, Math.min(330, H * .54), H * .6))), full: Math.max(c + 160, Math.round(H * .68)) }; };
   const setH = v => { sheet.h = v; root.style.setProperty('--sheet', v + 'px'); };
   function size(w, h_) { const d = quality.density(), a = Math.max(16, Math.round(w * d)), b = Math.max(16, Math.round(h_ * d)); if (canvas.width !== a || canvas.height !== b) { canvas.width = a; canvas.height = b; } canvas.style.width = w + 'px'; canvas.style.height = h_ + 'px'; rig.size = { w, h: h_ }; }
   function apply() {
@@ -20,7 +21,6 @@ export function createLayout({ rig, quality, canvas, app }) {
   for (const el of [grip, tabs]) { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   grip.addEventListener('click', () => { if (mq.matches) to({ closed: 'half', half: 'full', full: 'closed' }[sheet.state]); });
   let q = 0; const later = () => { cancelAnimationFrame(q); q = requestAnimationFrame(apply); }; const ro = new ResizeObserver(later); ro.observe(root); if (share) ro.observe(share); mq.addEventListener('change', later); addEventListener('resize', later);
-  // an on-screen keyboard shrinks the visual viewport only; follow it so the text box stays in view
-  const vv = window.visualViewport; vv?.addEventListener('resize', () => { const kb = innerHeight - vv.height * vv.scale; root.style.height = kb > 120 && vv.scale < 1.05 ? vv.height + 'px' : ''; later(); });
+  followKeyboard(root, document.getElementById('tabbody'), later);
   return { apply, tick() { anim?.(); }, sheet: { nudge() { if (mq.matches && sheet.state === 'closed') to('half'); }, get state() { return sheet.state; }, to }, lock(a) { lock = a; apply(); }, get isSheet() { return mq.matches; }, get visible() { return rig.rect; } };
 }

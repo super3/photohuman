@@ -10,6 +10,7 @@ import { createBuildup } from './buildup.js';
 import { barActions } from './talk.js';
 import { createAdd } from './add.js';
 import { createPeople } from './people.js';
+import { comeBack } from './device.js';
 const $ = i => document.getElementById(i), Q = new URLSearchParams(location.search), doc = document.documentElement;
 const STEP = { people: 'Getting the cast ready', skin: 'Mixing skin', eyes: 'Setting the eyes', hair: 'Growing hair', clothes: 'Sewing clothes', acting: 'Learning to act', person: 'Bringing the person in' };
 
@@ -29,7 +30,7 @@ async function start(data = {}) {
   const saved = { ...(Q.has('fresh') ? {} : load()), ...data }, canvas = $('view'), app = { saved: { line: saved.line, voice: saved.voice, photo: saved.photo, sheet: Q.get('sheet') || saved.sheet } }, fixed = parseFloat(Q.get('scale')) || 0;
   const pbar = $('loadbar').firstElementChild, text = t => { $('loadtext').textContent = t; }; let shown = 0; const progress = f => { shown = Math.max(shown, f); pbar.style.transform = `scaleX(${shown})`; }; doc.classList.toggle('solo', !!saved.solo); doc.classList.toggle('sheet', matchMedia(SHEET).matches);
   let E, S, stopped = false; app.stop = () => { stopped = true; };
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stopped = true; S?.flush(); fail('The picture was interrupted', 'The graphics driver restarted or ran out of memory. Your settings are kept. Reload the page to carry on.'); });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stopped = true; S?.flush(); if (comeBack(canvas, () => S && E?.people?.current?.saved !== false && !app.add?.active)) return; fail('The picture was interrupted', 'The graphics driver restarted or ran out of memory. Your settings are kept. Reload the page to carry on.'); });
   let Core; try { const [r, a] = await Promise.all([import('../core/renderer.js'), import('../assemble.js')]); Core = { ...r, ...a }; } catch (e) { return report(e); }
   try { E = new Core.Engine(canvas, { base: 'assets/' }); } catch (e) { return report(e); }
   const scene = flat(structuredClone(Core.DEFAULTS)); if (typeof saved.p?.env === 'string') E.params.env = saved.p.env; let defaults = null, total = 0; const only = Q.get('only')?.split(','), order = Object.keys(Core.MODULES).filter(k => !only || only.includes(k)).concat('person');
@@ -75,7 +76,7 @@ async function start(data = {}) {
     if (stopped) return; requestAnimationFrame(loop); if (document.hidden || !on || photo.busy || app.paused) { last = 0; quality.gap(); return; } if (S.hold && now - S.hold < 22000) { last = 0; quality.gap(); layout.tick(); return; } if (pace && now - last < pace) return; const dt = last ? Math.min((now - last) / 1000, pace ? .4 : .1) : 1 / 60; last = now;
     if (E.gl.isContextLost()) return; try { layout.tick(); build.step(dt); rig.update(dt); quality.begin(); E.render(dt); quality.end(); bad = 0; } catch (e) { quality.end(); if (!bad++) console.warn(e); if (bad > 3 && drop(e)) bad = 0; if (bad > 20) { stopped = true; return report(e); } return; }
     quality.tick(now); if (++frames === (fixed ? 3 : 8)) { progress(1); $('load').classList.add('gone'); fail.t = setTimeout(() => { $('load').hidden = true; }, 700); S.muted = false; window.ready = true; if (lost) toast(lost, 45000, { label: 'Reload', run: () => location.reload() }); if (Q.has('build')) build.play(Q.get('build') || 0); }
-    if (now - ui > 180) { ui = now; if (!build.active) panel.sync(); barSync(); } if (now - ft > 700 && quality.fps) { ft = now; const n = Math.round(quality.fps); fps.textContent = innerWidth < 420 ? `${n} fps` : `${n} ${n === 1 ? 'frame' : 'frames'} a second`; }
+    if (now - ui > 180) { ui = now; if (!build.active) panel.sync(); barSync(); } if (now - ft > 700 && quality.fps) { ft = now; const n = Math.round(quality.fps); fps.textContent = doc.classList.contains('narrow') ? `${n} fps` : `${n} ${n === 1 ? 'frame' : 'frames'} a second`; }
   }
   if (Q.has('dev')) window.app = app; app.build = build; app.photo = photo; app.layout = layout; requestAnimationFrame(loop);
 }

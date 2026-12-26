@@ -294,3 +294,14 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 /* touch: 16px text in fields stops the page from zooming */
 @media (pointer:coarse){textarea,select,input.text,.num{font-size:16px}.num{font-size:max(16px,1em);letter-spacing:-.02em}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;transition-duration:.01s!important}.busy{animation:none}}
+/* phones: a long press on the picture must not mark the text around it */
+#stage{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* on its side: beside the panel no notch cuts into the picture, and the panel keeps its width beside the notch */
+#stage{--sar:0px}:is(.solo,.sheet,.demo) #stage{--sar:env(safe-area-inset-right,0px)}
+@media (max-height:480px){:root{--panel:calc(288px + var(--sar))}#photo{width:min(460px,calc(100% - 24px - var(--sal) - var(--sar)))}}
+@media (max-height:480px) and (max-width:760px){#photo .field:nth-child(2) .grid{--cols:2!important}#photo>div:first-child .field:first-child{grid-row:span 1}}
+/* while the on-screen keyboard is open (device.js) the text box and its button get all the room there is */
+.typing #panelfoot,.typing #brand,.typing #actions,.typing #bar{display:none}
+.typing #tabbody{padding-bottom:6px}
+.typing .group>textarea~button.wide{position:sticky;bottom:0;z-index:1;box-shadow:0 0 0 6px var(--bg)}.typing .group>textarea~button.wide:disabled{opacity:1;color:#77766f}
+@media (max-height:260px){.typing:not(.sheet) #tabs{display:none}}

@@ -2,6 +2,7 @@
 // Google's selfie multiclass segmenter (256 x 256, Apache 2.0) looks at the photo twice, once with room for long hair and once close up;
 // a guided filter then lets the soft masks follow the edges in the photo itself. Runs in segment.worker.js, or on the page when workers are blocked.
 import { startWorker } from './worker.js';
+const OffscreenCanvas = globalThis.document ? undefined : globalThis.OffscreenCanvas; // on the page an ordinary canvas: Safari 16.4 to 16.6 has the other kind without WebGL, so its worker fails and the page takes over
 const NAMES = ['back', 'hair', 'body', 'face', 'clothes', 'other'], N = 256, LOW = 384, { min, max, round, ceil, floor, hypot } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x;
 const gone = s => { if (s?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' }); };
 

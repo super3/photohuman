@@ -29,7 +29,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   function open(file) {
     app.closeAll?.(); const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
     const r = run, loop = now => { if (run !== r) return; requestAnimationFrame(loop); scan.draw(now); r.tick?.(); }; requestAnimationFrame(loop);
-    r.preview = createImageBitmap(file, { imageOrientation: 'from-image' }).then(b => { if (run === r && !scan.src) scan.photo(b, b.width, b.height); }, () => {}); working();
+    if (file.size < 4e6 || !matchMedia('(pointer: coarse)').matches) createImageBitmap(file, { imageOrientation: 'from-image' }).then(b => { if (run === r && !scan.src) scan.photo(r.early = b, b.width, b.height); else b.close(); }, () => {}); working(); // a phone's own photos have 24 or 48 million pixels, up to 200 MB each time they are opened: there the picture appears with the first step
   }
   function close(focus = true) {
     const r = run; if (!r) return; run = null; app.paused = false; for (const i of ['stage', 'panel']) document.getElementById(i).inert = false; el.classList.add('gone'); setTimeout(() => { if (!run) { el.hidden = true; scan?.clear(); faces.replaceChildren(); } }, calm.matches ? 0 : 420); if (focus) (r.back?.isConnected && r.back !== document.body ? r.back : document.getElementById('view')).focus({ preventScroll: true });
@@ -41,7 +41,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     const all = Math.min(1, (i + Math.min(1, Math.max(0, f || 0))) / STEPS.length); bar.firstChild.style.transform = `scaleX(${all})`; bar.setAttribute('aria-valuenow', Math.round(all * 100)); scan.progress(name, f);
   }
   function onStep(name, info = {}) {
-    const { photo, face, fit, points } = info; if (photo && !run.photo) { run.photo = photo; const c = document.createElement('canvas'); c.width = photo.width; c.height = photo.height; c.getContext('2d').putImageData(photo.data instanceof ImageData ? photo.data : new ImageData(new Uint8ClampedArray(photo.data.buffer, photo.data.byteOffset, photo.data.length), photo.width, photo.height), 0, 0); scan.photo(c, photo.width, photo.height); }
+    const { photo, face, fit, points } = info; if (photo && !run.photo) { run.photo = photo; const c = document.createElement('canvas'); c.width = photo.width; c.height = photo.height; c.getContext('2d').putImageData(photo.data instanceof ImageData ? photo.data : new ImageData(new Uint8ClampedArray(photo.data.buffer, photo.data.byteOffset, photo.data.length), photo.width, photo.height), 0, 0); scan.photo(c, photo.width, photo.height); run.early?.close(); run.early = null; }
     if (face?.box && !scan.box) { scan.whole = false; scan.face(face.box); } const seen = points || face?.points?.p || face?.points; if (seen?.length > 200) scan.points(seen); if (fit) scan.fit(fit); step(name, info.fraction);
   }
   /** Several faces: the visitor taps one on the photo. */
