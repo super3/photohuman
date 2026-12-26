@@ -27,6 +27,7 @@ Metres, Y up, person faces **+Z**, their left is **+X**. Feet at y=0, eyes y≈1
 ## Renderer (`src/core/renderer.js`)
 Read it before writing a material. `Engine`: `gl, params, human, env, camera, lights, hairVolume, addDefaults(), set(), addModule(), addMaterial(), step(), render(dt), renderPhoto()`.
 Pass order: module updates → CPU morphs → GPU skinning + normals → shadow maps (≤4, `tShadow`) → depth+normal prepass → AO → shading into 4 targets → skin scattering blur → multisampled hair pass (only inside the person's rectangle, `_bounds`) → blurred room at quarter size (redrawn only when the view, the place or the blur changes) → composite over it, with the floor and its shadow → lens blur → TAA → bloom → film curve.
+**Drawing state** (`core/gl.js`): `remember(gl)` puts a memory in front of `activeTexture, bindTexture, useProgram, enable, disable, cullFace`, and `Program.set` keeps the last value of every uniform, so a call that changes nothing never reaches the browser (about half of all calls of a frame). Call these functions on the context as usual; only state changed behind its back (another library drawing into the same context, a saved copy of `gl.bindTexture`) would confuse it. The textures nearly every program reads sit on fixed units (`SEAT`, 24 to 31) and stay bound; a program's own textures count up from 0, so it may have 24 of them.
 **Opaque materials**: `new MeshMaterial(engine,{name,vertex,fragment,uniforms(engine,pass),draw,clip,cull,visible})`.
  `vertex` defines `void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv)` (use `BODY_VERTEX` + `drawBody([...parts])` for body meshes; varyings `vP vN vUV vRest flat vGeo`).
  `fragment` defines `void surface(inout Out o)` and fills
@@ -54,6 +55,8 @@ Pass order: module updates → CPU morphs → GPU skinning + normals → shadow 
 ## Module interface
 Each module exports `async create(engine)` returning an object kept as `engine.<name>`; it registers its defaults with `engine.addDefaults({<section>:{...}})`, its materials, optional `update(engine,dt)` via `engine.addModule(this)`, and `controls` (below). It must react to parameter changes by comparing values each frame (cheap) so the UI only ever writes `engine.params`, plus `setPerson(person)` when the person changes.
 `controls`: array read by the UI: `{tab, group, key:'skin.tone', label, type:'range'|'choice'|'color'|'toggle'|'action', min,max,step, options:[{value,label,swatch?}], hint?, run?(engine)}`. Labels are plain words in sentence case.
+
+**Loading**: `assemble.js` asks for the program files of all modules, and for the files each module lists in `export const files`, while the body is still arriving, then for the first person and their clothes (`filesOf` in `people.js` and `clothes.js`). `ahead(url)` starts such a request, `get(url)` hands it over; `imageTexture` and `fetchBytes` use `get`. A new file that is needed at the start belongs in the list of its module: without that it still works, but comes later. The program files themselves are listed in `index.html` by `node tools/preload.mjs`; run it after adding or renaming a file under `src/`.
 
 | Module | Files |
 |---|---|

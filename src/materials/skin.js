@@ -147,6 +147,7 @@ void main(){vec3 A=geoPos(aEdge.x),B=geoPos(aEdge.y);vP=(gl_VertexID&1)==0?A:B;f
 const FS_WIRE = `in float vD,vL;in vec3 vP;uniform float uWide;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL/7.))*(uLayA.x>-5.?1.-layer(uLayA.x,vP):1.);o0=o1=vec4(0,0,0,a*.86);}`;
 
+export const files = ['verts', 'micro', 'masks', 'masks2', 'wrinkles', 'body'].map(f => `tex/skin_${f}.png`); // see assemble.js
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
   const [verts, micro, m1, m2, wrk, body] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'micro.png', { wrap: 'repeat', aniso: 4 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 })]);

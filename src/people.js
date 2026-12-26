@@ -1,17 +1,19 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
 // Loads a person's shape, skin textures and settings, hands them to every module, and blends two people. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
-import { F, imageTexture, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
+import { F, get as fetched, imageTexture, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
+const RELIEF = { grey: true, filter: 'linear', aniso: 0 }; // one channel, no smaller copies: skin.js reads it once, to make slopes out of it (4 MB on the graphics chip instead of 22)
+export const files = ['people/index.json'], filesOf = p => [p.mesh, p.albedo, p.relief].map(f => 'people/' + f); // see assemble.js
 export async function create(engine) {
   const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
-  const mine = shelf.cards(), [list, first] = await Promise.all([fetch(base + 'index.json').then(r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
+  const mine = shelf.cards(), [list, first] = await Promise.all([fetched(base + 'index.json').then(r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
   const get = e => {
     let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };
   const shipped = async e => {
-    const [buf, albedo, relief] = await Promise.all([fetchBytes(base + e.mesh), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, { aniso: 8 })]);
+    const [buf, albedo, relief] = await Promise.all([fetchBytes(base + e.mesh), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, RELIEF)]);
     const n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
     return { ...e, base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))], tex: { albedo, relief } };
   };
@@ -22,7 +24,7 @@ export async function create(engine) {
     const B = { ...e.params?.body }; for (const k in H.meta.bodyGain || {}) if (B[k] > 0) B[k] /= H.meta.bodyGain[k]; e.params = { ...e.params, body: B }; e.stance = NOW; e.data = o; if (e.saved) shelf.put(e, o).catch(() => { e.saved = false; }); /* not stored: the old form stays as it is, and is carried over again next time */ return o;
   };
   const local = async e => {
-    let d = e.data || await shelf.body(e.id); if (d.base.length === H.nBody * 3 && (e.stance ?? 0) !== NOW) d = await renew(e, d); if (d.base.length !== H.nBody * 3) throw new Error('made with another version of the body'); const t = await Promise.allSettled([blobTexture(gl, d.albedo, true), blobTexture(gl, d.relief, false)]), bad = t.find(x => x.reason);
+    let d = e.data || await shelf.body(e.id); if (d.base.length === H.nBody * 3 && (e.stance ?? 0) !== NOW) d = await renew(e, d); if (d.base.length !== H.nBody * 3) throw new Error('made with another version of the body'); const t = await Promise.allSettled([blobTexture(gl, d.albedo, { srgb: true }), blobTexture(gl, d.relief, RELIEF)]), bad = t.find(x => x.reason);
     if (bad) { for (const x of t) freeTex(gl, x.value); throw bad.reason; } const p = { ...e, base: d.base, joints: d.joints, eyes: d.eyes, tex: { albedo: t[0].value, relief: t[1].value } }; delete p.data; return p;
   };
   const free = id => { const pr = cache.get(id); cache.delete(id); pr?.then(p => { freeTex(gl, p.tex.albedo); freeTex(gl, p.tex.relief); }, () => {}); };
@@ -30,8 +32,8 @@ export async function create(engine) {
   const lerp = (a, b, t) => { const o = new Float32Array(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
   const mixTex = (a, b, t) => {                      // two render targets are reused; the sRGB one encodes and decodes by itself
     pMix ||= new Program(gl, 'blend people', FULL_VS, `precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D tA,tB; uniform float uT; void main(){o=mix(textureLod(tA,vUV,0.),textureLod(tB,vUV,0.),uT);}`);
-    const w = a.albedo.w, h = a.albedo.h; if (!mixed || mixed.w !== w) { mixed && [mixed.al, mixed.re].forEach(x => freeTarget(gl, x)); mixed = { w, al: target(gl, w, h, ['SRGB8']), re: target(gl, w, h, ['RGBA8']) }; }
-    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); for (const [rt, k] of [[mixed.al, 'albedo'], [mixed.re, 'relief']]) { fullscreen(gl, pMix, rt, { tA: a[k], tB: b[k], uT: t }); sampling(gl, rt.tex[0], { filter: 'mip', aniso: 8 }); }
+    const w = a.albedo.w, h = a.albedo.h; if (!mixed || mixed.w !== w) { mixed && [mixed.al, mixed.re].forEach(x => freeTarget(gl, x)); mixed = { w, al: target(gl, w, h, ['SRGB8']), re: target(gl, w, h, ['R8'], { filter: 'linear' }) }; }
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); for (const [rt, k] of [[mixed.al, 'albedo'], [mixed.re, 'relief']]) { fullscreen(gl, pMix, rt, { tA: a[k], tB: b[k], uT: t }); if (k === 'albedo') sampling(gl, rt.tex[0], { filter: 'mip', aniso: 8 }); }
     return { albedo: mixed.al.tex[0], relief: mixed.re.tex[0] };
   };
   /** Hands a person to every module in turn; stops as soon as somebody else is wanted. */
@@ -109,8 +111,8 @@ export async function create(engine) {
   if (first) shelve(first); else late = mine.then(c => { shelve(c); late = null; say(); }); // a slow disk never holds up the start
   engine.addModule(self); globalThis.addEventListener?.('pagehide', remember); return self;
 }
-async function blobTexture(gl, blob, srgb) {
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+async function blobTexture(gl, blob, { srgb, grey, filter = 'mip' }) {
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), fmt = grey ? 'R8' : srgb ? 'SRGB8' : 'RGBA8', [i, f, t] = F[fmt], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
-  const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt: srgb ? 'SRGB8' : 'RGBA8' }; bmp.close(); sampling(gl, o, { filter: 'mip', aniso: 8 }); return o;
+  const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt }; bmp.close(); sampling(gl, o, { filter, aniso: filter === 'mip' ? 8 : 0 }); return o;
 }

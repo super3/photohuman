@@ -181,6 +181,7 @@ function horizon(H, e, out) {
   for (let i = 0; i < 32; i++) out[i] = .5 * b[i] + .25 * (b[(i + 1) & 31] + b[(i + 31) & 31]);
 }
 // ------------------------------------------------------------------ module
+export const files = ['eye_iris.jpg', 'eye_sclera.jpg', 'eye_light.png', 'mouth_detail.jpg', 'mouth_teeth.bin'].map(f => 'tex/' + f); // see assemble.js
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, T = engine.base + 'tex/'; engine.addDefaults({ eyes: { color: 'brown', ring: .45, pupil: .38, irisSize: 1, redness: .22, wetness: .7, catchlight: .6, lids: 0, teeth: .5 } });
   const [tIris, tSclera, tLight, data] = await Promise.all([imageTexture(gl, T + 'eye_iris.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_sclera.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_light.png', { aniso: 0, filter: 'linear' }), fetch(T + 'eye_data.json').then(r => { if (!r.ok) throw new Error('eye_data.json'); return r.json(); })]);

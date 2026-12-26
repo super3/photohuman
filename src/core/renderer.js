@@ -1,5 +1,5 @@
 // The engine: owns the human, environment, lights, camera and every pass. Materials plug in through addMaterial().
-import { Program, Block, target, freeTarget, texture, fullscreen, FULL_VS, solid, F } from './gl.js';
+import { Program, Block, target, freeTarget, texture, fullscreen, FULL_VS, solid, F, remember } from './gl.js';
 import * as M from './math.js';
 import { Human } from './human.js';
 import { Environment } from './env.js';
@@ -38,7 +38,7 @@ const SOFT = .13; // smallest lamp radius in radians: tiny ceiling spots would o
 export class Engine {
   constructor(canvas, { base = 'assets/' } = {}) {
     this.canvas = canvas; this.base = base; const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    if (!gl) throw new Error('no-webgl2'); if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no-float-targets');
+    if (!gl) throw new Error('no-webgl2'); if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no-float-targets'); remember(gl);
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');      // many phones cannot smooth 32-bit textures: sampling one with 'linear' would read black
     for (const e of ['OES_texture_float_linear', 'EXT_float_blend', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(e);
     this.params = structuredClone(DEFAULTS); this.materials = []; this.modules = []; this.time = 0; this.frameNo = 0; this.reset = true;
@@ -61,10 +61,11 @@ export class Engine {
   removeMaterial(m) { this.materials = this.materials.filter(x => x !== m); }
   /** Bindings every material needs. */
   shared() { const h = this.human; return this._shared = { tPos: h.posTex, tPrev: h.prevPosTex, tNrm: h.nrmTex, tRestPos: h.tRest, tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, tHairVol: this.hairVolume.tex, tAO: this.aoTex || this.white }; }
+  /** One shadow map per light that is on (up to 4); more are added when somebody switches a lamp on. */
   _shadowSetup(n) {
-    const gl = this.gl, s = this.params.shadowSize; if (this.shadowTex && this.shadowTex.s === s) return; if (this.shadowTex) { gl.deleteTexture(this.shadowTex.tex); this.shadowFB.forEach(f => gl.deleteFramebuffer(f)); }
-    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, s, s, 4); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.CLAMP_TO_EDGE);
-    this.shadowTex = { tex: t, target: gl.TEXTURE_2D_ARRAY, s }; this.shadowFB = [0, 1, 2, 3].map(i => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i); gl.drawBuffers([gl.NONE]); return f; });
+    const gl = this.gl, s = this.params.shadowSize; n = Math.max(1, n, this.shadowTex?.n || 0); if (this.shadowTex && this.shadowTex.s === s && this.shadowTex.n === n) return; if (this.shadowTex) { gl.deleteTexture(this.shadowTex.tex); this.shadowFB.forEach(f => gl.deleteFramebuffer(f)); }
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, s, s, n); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.CLAMP_TO_EDGE);
+    this.shadowTex = { tex: t, target: gl.TEXTURE_2D_ARRAY, s, n }; this.shadowFB = [0, 1, 2, 3].slice(0, n).map(i => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i); gl.drawBuffers([gl.NONE]); return f; });
   }
   _targets(w, h, photo) {
     const k = [w, h, photo, this.params.hairSamples].join(); if (this.rtKey === k) return; const gl = this.gl; this._freeTargets(); this.rtKey = k; const R = this.rt = {};
@@ -140,7 +141,7 @@ export class Engine {
   }
   _each(fn) { for (const m of this.materials) if (m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
   _scene(w, h, photo) {                                  // renders one jittered image into rt.c
-    const gl = this.gl, P = this.params, R = this.rt; this._shadowSetup(); this._frame(w, h, photo); const sh = this.shared(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+    const gl = this.gl, P = this.params, R = this.rt; this._frame(w, h, photo); this._shadowSetup(this.lights.length); const sh = this.shared(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     for (let i = 0; i < this.lights.length; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB[i]); gl.viewport(0, 0, P.shadowSize, P.shadowSize); gl.enable(gl.DEPTH_TEST); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.castShadow !== false && m.draw(this, 'SHADOW', { ...sh, uLight: i })); }
     if (P.layers.hair > .005) this._each(m => m.prepare?.(this, this.shared())); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, R.pre.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', sh));

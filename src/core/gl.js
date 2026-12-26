@@ -21,14 +21,20 @@ export function sampling(gl, o, { filter = 'linear', wrap = 'clamp', aniso = 0 }
   if (o.target === gl.TEXTURE_3D) gl.texParameteri(o.target, gl.TEXTURE_WRAP_R, w);
   const e = aniso && gl.getExtension('EXT_texture_filter_anisotropic'); if (e) gl.texParameterf(o.target, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
 }
-/** Loads an image file as a mipmapped texture. srgb: decode to linear when sampled. Images are kept top row first (v = 0 at the top of the file). */
-export async function imageTexture(gl, url, { srgb = false, wrap = 'clamp', aniso = 8, filter = 'mip' } = {}) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`);
+const early = new Map();
+/** Asks for a file before anybody needs it. The first get() of the same address is handed it; if it failed, get() simply asks again. */
+export const ahead = url => { if (!early.has(url)) early.set(url, fetch(url).catch(() => null)); };
+/** A look into a JSON file that was asked for with ahead(), which stays there for get(). null: not there. */
+export const peek = async url => { const r = await early.get(url); return r?.ok ? r.clone().json().catch(() => null) : null; };
+export const get = async url => { const p = early.get(url); early.delete(url); const r = p && await p; return r?.ok ? r : fetch(url); };
+/** Loads an image file as a mipmapped texture. srgb: decode to linear when sampled. grey: keep one channel only. Images are kept top row first (v = 0 at the top of the file). */
+export async function imageTexture(gl, url, { srgb = false, grey = false, wrap = 'clamp', aniso = 8, filter = 'mip' } = {}) {
+  const r = await get(url); if (!r.ok) throw new Error(`${r.status} ${url}`);
   const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  const fmt = grey ? 'R8' : srgb ? 'SRGB8' : 'RGBA8', [i, f, t] = F[fmt], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
-  const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt: srgb ? 'SRGB8' : 'RGBA8' }; bmp.close(); sampling(gl, o, { filter, wrap, aniso }); return o;
+  const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt }; bmp.close(); sampling(gl, o, { filter, wrap, aniso }); return o;
 }
 export function solid(gl, rgba) { return texture(gl, 1, 1, 'RGBA8', new Uint8Array(rgba)); }
 export const freeTex = (gl, o) => o && gl.deleteTexture(o.tex);
@@ -55,6 +61,25 @@ export function target(gl, w, h, formats, { depth = false, filter = 'nearest', s
 }
 export function freeTarget(gl, o) { if (!o) return; o.tex.forEach(t => gl.deleteTexture(t.tex)); o.rb.forEach(r => gl.deleteRenderbuffer(r)); if (o.depth) gl.deleteTexture(o.depth.tex); gl.deleteFramebuffer(o.fb); }
 
+/** Leaves out drawing-state calls that would change nothing. A frame makes well over 2,000 calls and half of them repeat what is set already; in a browser every one of them crosses over to the graphics process.
+ *  Textures are remembered per unit whatever their kind, so raw calls to gl anywhere in the app stay correct. Program.set() reads gl.units and does the same for uniforms. */
+export function remember(gl) {
+  if (gl.units) return; const raw = {}, on = new Map(), U = gl.units = []; for (const k of ['activeTexture', 'bindTexture', 'deleteTexture', 'useProgram', 'enable', 'disable', 'cullFace']) raw[k] = gl[k].bind(gl); let unit = 0, prog = null, cull = 0;
+  gl.activeTexture = u => { if (u - gl.TEXTURE0 !== unit) { unit = u - gl.TEXTURE0; raw.activeTexture(u); } };
+  gl.bindTexture = (t, x) => { if (!x || U[unit] !== x) { U[unit] = x; raw.bindTexture(t, x); } };
+  gl.deleteTexture = x => { for (let i = 0; i < U.length; i++) if (U[i] === x) U[i] = null; raw.deleteTexture(x); };
+  gl.useProgram = p => { if (p !== prog) { prog = p; raw.useProgram(p); } };
+  gl.enable = c => { if (on.get(c) !== true) { on.set(c, true); raw.enable(c); } }; gl.disable = c => { if (on.get(c) !== false) { on.set(c, false); raw.disable(c); } };
+  gl.cullFace = f => { if (f !== cull) { cull = f; raw.cullFace(f); } };
+}
+/** True when this uniform holds these values already; otherwise takes them down. Long lists change every frame anyway. */
+const holds = (u, v) => {
+  const n = v.length; if (n === undefined) { if (u.v === v) return true; u.v = v; return false; } if (n > 40) return false; const o = u.v; if (!o || o.length !== n) { u.v = Array.from(v); return false; }
+  let same = true; for (let i = 0; i < n; i++) if (o[i] !== v[i]) { o[i] = v[i]; same = false; } return same;
+};
+
+/** Pictures that nearly every program reads keep a unit of their own (WebGL 2 has at least 32), so they stay put from one drawing call to the next. */
+const SEAT = { tPos: 24, tPrev: 25, tNrm: 26, tRestPos: 27, tEnvSpec: 28, tShadow: 29, tHairVol: 30, tAO: 31 };
 const HEAD = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;precision highp usampler2D;precision highp sampler3D;precision highp samplerCube;\n';
 export class Program {
   constructor(gl, name, vs, fs, defines = {}) {
@@ -71,7 +96,7 @@ export class Program {
     }
     gl.deleteShader(this.vs); gl.deleteShader(this.fs); this.u = {}; this.s = {}; let unit = 0; gl.useProgram(p);
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), S = new Set([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.SAMPLER_2D_ARRAY_SHADOW]);
-    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, a.name); if (!l) continue; const k = a.name.replace(/\[0\]$/, ''); if (S.has(a.type)) { this.s[k] = unit; gl.uniform1i(l, unit++); } else this.u[k] = { l, t: a.type, n: a.size }; }
+    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, a.name); if (!l) continue; const k = a.name.replace(/\[0\]$/, ''); if (S.has(a.type)) gl.uniform1i(l, this.s[k] = SEAT[k] ?? unit++); else this.u[k] = { l, t: a.type, n: a.size }; }
     const b = gl.getUniformBlockIndex(p, 'Frame'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0);
     this.ready = true; return this;
   }
@@ -80,11 +105,11 @@ export class Program {
     const gl = this.gl; this.finish(); gl.useProgram(this.p); return vals ? this.set(vals) : this;
   }
   set(vals) {
-    const gl = this.gl;
+    const gl = this.gl, S = this.s, units = gl.units || [];
     for (const k in vals) {
-      const v = vals[k]; if (v == null) continue;
-      if (k in this.s) { gl.activeTexture(gl.TEXTURE0 + this.s[k]); gl.bindTexture(v.target, v.tex); continue; }
-      const u = this.u[k]; if (!u) continue;
+      const v = vals[k]; if (v == null) continue; const i = S[k];
+      if (i !== undefined) { if (units[i] !== v.tex) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(v.target, v.tex); } continue; }
+      const u = this.u[k]; if (!u || holds(u, v)) continue;
       switch (u.t) {
         case gl.FLOAT: typeof v === 'number' ? gl.uniform1f(u.l, v) : gl.uniform1fv(u.l, v); break;
         case gl.INT: case gl.BOOL: gl.uniform1i(u.l, +v); break; case gl.UNSIGNED_INT: gl.uniform1ui(u.l, v); break;

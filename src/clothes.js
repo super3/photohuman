@@ -1,6 +1,6 @@
 // The wardrobe: loads simulated garments (assets/garments, made by tools/bake_garments.py), fits them to the current body and colours them.
 import { unpack, fetchBytes } from './core/human.js';
-import { imageTexture, sampling } from './core/gl.js';
+import { get, imageTexture, sampling } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
@@ -35,9 +35,13 @@ const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), ALL = O
 /** Accepts '#rrggbb', a preset name, or [r,g,b] in 0..1 sRGB. */
 export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(c || '') ? c : ALL[plain(c)] || '#8a8a88';
 
+/** What people wear who have not said otherwise. */
+export const WORN = { top: 'sweatshirt', bottom: 'jeans', shoes: 'sneakers' };
+/** What the start needs from here, and what a set of clothes needs (see assemble.js). */
+export const files = ['garments/index.json', ...Object.keys(TILES).map(k => `tex/cloth_${k}.png`)], filesOf = c => [c.bottom, c.top].filter(k => GARMENTS[k]).flatMap(k => [`garments/${k}.bin`, `garments/${k}.jpg`]).concat(GARMENTS[c.shoes] ? `garments/${c.shoes}.bin` : []);
 export async function create(engine) {
-  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], wantKey = '', job = Promise.resolve(), failed = 0;
-  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White } });
+  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await get(base + 'index.json')).json(), cache = new Map(); let worn = [], wantKey = '', job = Promise.resolve(), failed = 0;
+  engine.addDefaults({ clothes: { ...WORN, topColor: COLORS['Off-white'], fabric: 'auto', bottomColor: BOTTOM_COLORS['Dark indigo'], shoeColor: SHOE_COLORS.White } });
   const tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
@@ -198,13 +202,13 @@ export async function create(engine) {
   self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))])];
   if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Colour', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom colour', 'color'));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Colour', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom colour', 'color'));
-  engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
+  engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); if (!engine.people?.list.length) await wear(wanted()); /* otherwise the first person brings their own */ return self;
 }
 function flat(gl) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); const o = { tex: t, target: gl.TEXTURE_2D, w: 1, h: 1 }; sampling(gl, o, { filter: 'nearest' }); return o; }
 /** All fabric tiles in one mipmapped array texture. */
 async function loadTiles(engine) {
   const { gl } = engine, S = 512, n = Object.keys(TILES).length, tex = gl.createTexture(), o = { tex, target: gl.TEXTURE_2D_ARRAY, w: S, h: S };
-  const img = await Promise.all(Object.keys(TILES).map(async k => { const r = await fetch(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }));
+  const img = await Promise.all(Object.keys(TILES).map(async k => { const r = await get(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }));
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, S, S, n);
   Object.values(TILES).forEach(([l], i) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img[i]); img[i].close(); }); sampling(gl, o, { filter: 'mip', wrap: 'repeat', aniso: 8 }); return o;
 }
