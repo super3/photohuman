@@ -53,7 +53,7 @@ export class Talk {
   _drop() { if (this.segs.length && this.o.w > 0) this.last = { e: this.o.e.slice(), seal: this.o.seal, nod: this.beat || 0, k: 1 }; for (const s of this.segs) if (s.node) try { const g = s.gain.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .04); s.node.stop(t + .05); } catch { } this.segs = []; }
   stop() { this.job++; this.voice?.stop(); this._drop(); this.fin?.(); this.fin = null; this.cut?.(); this.cut = null; }
   /** slept: the sound that was put to sleep here. It has to wake up again even if nothing is queued yet. */
-  pause(on) { if (!on) { this.slept?.resume?.(); this.slept = null; } else if (this.ctx && !this.silent) { this.slept = this.ctx; this.ctx.suspend?.(); } }
+  pause(on) { if (!on) { this.slept?.resume?.()?.catch?.(() => {}); this.slept = null; } else if (this.ctx && !this.silent) { this.slept = this.ctx; this.ctx.suspend?.(); } }
   /** Queues sound (AudioBuffer or null) with its compiled track; returns when it will be over. */
   _add(buf, c, gap = 0, offset = 0) {
     const t = this.silent ? Math.max(this.clock + .5, this.end + gap) : Math.max(this.ctx.currentTime + (this.segs.length ? .06 : .42), this.end + gap), s = { t, c, end: t + c.dur, n: 0 }; if (buf && !this.silent) { s.node = this.ctx.createBufferSource(); s.node.buffer = buf; s.gain = this.ctx.createGain(); s.node.connect(s.gain).connect(this.gain); s.node.start(t + Math.max(0, -offset), Math.max(0, offset)); } this.segs.push(s); this.end = s.end; return s;
