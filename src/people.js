@@ -47,21 +47,26 @@ export async function create(engine) {
     const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
     if (!bare || H.range.skinBody.count !== bare) { if (!mask) { mask = new Uint8Array(H.nBody); for (let i = 0; i < mask.length; i++) mask[i] = H.template[i * 3 + 1] < 1.445 ? 1 : 0; } H.setHidden(mask); bare = H.range.skinBody.count || -1; }
   }
-  /** What the visitor changed on a local person stays with that person. */
-  const remember = () => { const c = self.current, e = c?.local && list.find(x => x.id === c.id); if (!e) return; const p = { ...e.params, ...Object.fromEntries(looks().map(k => [k, structuredClone(engine.params[k])])) }; p.face = { ...H.sliders.face }; p.body = { ...H.sliders.body }; if (JSON.stringify(p) === JSON.stringify(e.params)) return; e.params = p; if (e.saved) shelf.card(e).catch(() => {}); };
+  /** The settings of whoever is on screen, as they are now. */
+  const look = e => ({ ...e.params, ...Object.fromEntries(looks().map(k => [k, structuredClone(engine.params[k])])), face: { ...H.sliders.face }, body: { ...H.sliders.body } });
+  let came = null; // the same as text, when the person came on screen or was last written down
+  /** What the visitor changed on a local person stays with that person. `first` keeps what was read from the photo, so that Reset still leads back to it. */
+  const remember = () => { const c = self.current, e = c?.local && list.find(x => x.id === c.id); if (!e) return; const p = look(e), s = JSON.stringify(p); if (s === came) return; came = s; c.first = e.first ||= e.params; e.params = p; if (e.saved) shelf.card(e).catch(() => {}); };
   /** Small picture for somebody who has none yet (their making was cut short). */
   const face = async e => { if (self.current?.id !== e.id || e.thumb || self.making || engine.photo) return; try { const b = await (await import('./photo/person.js')).portrait(engine); if (b && self.current?.id === e.id) await self.setThumb(e.id, b); } catch (x) { console.info('people: ' + x.message); } };
   const self = {
     list, current: null, loading: null, blended: null, blending: false, version: 0, making: null,
     /** 'ok', or why people are only kept for this visit: 'blocked' (private window, storage off) or 'full'. */
     get storage() { return shelf.state; },
+    /** The people stored here could not be read: there may be more than the list shows. */
+    get unread() { return !!shelf.unread; },
     /** f(people) runs whenever the list changes. */
     on(f) { ears.push(f); return () => { const i = ears.indexOf(f); if (i >= 0) ears.splice(i, 1); }; },
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
       if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = list.find(x => x.id === id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
       if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
-      self.blended = null; H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S }); engine.reset = true; dress(); await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+      self.blended = null; H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
     /** Moves the current person's face and skin towards another person. amount 0..1; id null undoes it. Fast repeated calls collapse into the last one. */
     async blend(id, amount = .5) {
@@ -92,22 +97,33 @@ export async function create(engine) {
       if (thumb) e.thumbURL = URL.createObjectURL(thumb); list.push(e); say(); await self.keep(e.id); return e;
     },
     /** Stores a local person, or tries again after storage was full. Resolves to true when it is safe on the device. */
-    async keep(id) { const e = list.find(x => x.id === id && x.local); if (!e) return false; if (!e.saved && e.data) { try { await shelf.put(e, e.data); if (list.includes(e)) e.saved = true; else await shelf.drop(id); } catch (x) { console.info('people: kept for this visit only, ' + (x?.name || x)); } say(); } return e.saved; },
+    async keep(id) { const e = list.find(x => x.id === id && x.local); if (!e) return false; if (!e.saved && e.data) { try { await shelf.put(e, e.data, () => list.includes(e)); if (list.includes(e)) e.saved = true; else await shelf.drop(id); } catch (x) { console.info('people: kept for this visit only, ' + (x?.name || x)); } say(); } return e.saved; },
     /** New small portrait (Blob) for a local person. */
     async setThumb(id, blob) { const e = list.find(x => x.id === id && x.local); if (!e || !blob) return; const old = e.thumbURL; e.thumb = blob; e.thumbURL = URL.createObjectURL(blob); if (old) setTimeout(() => URL.revokeObjectURL(old), 2000); if (e.saved) await shelf.card(e).catch(() => {}); say(); },
+    /** Writes down what the visitor has changed on the person on screen. Not while something else borrows the settings (the build-up). */
+    remember,
+    /** Is somebody stored on this device? */
+    has: id => shelf.has(id),
+    /** lost(entry), if set, is called instead of remove() when another tab has deleted somebody: the interface has to show somebody else first. */
+    lost: null,
     async rename(id, name) { const e = list.find(x => x.id === id && x.local), n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!e || !n) return null; e.name = n; if (self.current?.id === id) self.current.name = n; if (e.saved) await shelf.card(e).catch(() => {}); say(); return e; },
-    /** Deletes a local person from this device. restore(id) brings them back until the page is closed. */
-    async remove(id) {
-      const i = list.findIndex(x => x.id === id && x.local); if (i < 0) return null; const e = list[i], was = self.current?.id === id; if (was) remember(); if (self.blended?.id === id) await self.blend(null); if (!e.data) try { e.data = await shelf.body(id); } catch { /* damaged: nothing to bring back */ }
-      const at = list.indexOf(e); if (at < 0) return null; list.splice(at, 1); if (e.data) gone.set(id, { e, at }); await shelf.drop(id).catch(() => {}); e.saved = false; if (was && self.current?.id === id) await self.load(list[Math.min(at, list.length - 1)].id); free(id); say(); return e;
+    /** Deletes a local person from this device. restore(id) brings them back until the page is closed. Resolves to null, with the person still on the list, if the device did not delete them. there: another tab has done it already. */
+    async remove(id, { there = false } = {}) {
+      const i = list.findIndex(x => x.id === id && x.local); if (i < 0) return null; const e = list[i], was = self.current?.id === id, kept = e.saved; if (was && !there) remember(); if (self.blended?.id === id) await self.blend(null); if (!e.data && !there) try { e.data = await shelf.body(id); } catch { /* damaged: nothing to bring back */ }
+      const at = list.indexOf(e); if (at < 0) return null; list.splice(at, 1); e.saved = false; if (e.data && !there) gone.set(id, { e, at }); // from here on nothing writes them any more
+      try { if (!there) await shelf.drop(id); } catch (x) { console.warn(x); if (kept && !list.includes(e)) { gone.delete(id); e.saved = true; list.splice(Math.min(at, list.length), 0, e); say(); return null; } } // somebody who was never stored is gone all the same
+      if (was && self.current?.id === id) await self.load(list[Math.min(at, list.length - 1)].id); free(id); say(); if (shelf.state === 'full') for (const x of list.filter(x => x.local && !x.saved)) self.keep(x.id); /* there may be room for them now */ return e;
     },
+    /** Takes a local person off the device at once although they are still on screen; keep(id) stores them again. */
+    async unkeep(id) { const e = list.find(x => x.id === id && x.local); if (e?.saved) try { e.data ||= await shelf.body(id); await shelf.drop(id); e.saved = false; } catch (x) { console.warn(x); } },
     async restore(id) { const g = gone.get(id); if (!g) return null; gone.delete(id); list.splice(Math.min(g.at, list.length), 0, g.e); say(); await self.keep(id); return g.e; },
     update() { dress(); },
     controls: [],
   };
   const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && [NOW, ...MOVES].includes(c.stance ?? 0)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
   if (first) shelve(first); else late = mine.then(c => { shelve(c); late = null; say(); }); // a slow disk never holds up the start
-  engine.addModule(self); globalThis.addEventListener?.('pagehide', remember); return self;
+  shelf.listen(id => { const e = list.find(x => x.id === id && x.local); if (e) (self.lost ? self.lost(e) : self.remove(id, { there: true })).catch(x => console.warn(x)); });
+  engine.addModule(self); return self;
 }
 async function blobTexture(gl, blob, srgb) {
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);

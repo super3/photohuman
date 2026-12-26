@@ -26,11 +26,12 @@
     <div id="tabbody" role="tabpanel" tabindex="-1"></div>
     <div id="panelfoot"></div>
   </aside>
-  <div id="load" role="status" aria-live="polite">
+  <div id="load">
     <div>
       <h1>Photohuman</h1>
       <p id="loadtext">Loading a photoreal person you can shape, light and direct.</p>
       <div class="bar" id="loadbar"><i></i></div>
+      <p class="quiet" id="loadsay" role="status" aria-live="polite"></p>
     </div>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -39,7 +40,7 @@
 <script>
 // If the program itself cannot load (opened from disk, offline), say so instead of waiting for ever.
 function loadFailed() {
-  var t = document.getElementById('loadtext'), file = location.protocol === 'file:', shut = !file && window.origin === 'null', b = document.createElement(shut ? 'a' : 'button');
+  document.getElementById('load').setAttribute('role', 'alert'); var t = document.getElementById('loadtext'), file = location.protocol === 'file:', shut = !file && window.origin === 'null', b = document.createElement(shut ? 'a' : 'button');
   t.textContent = file ? 'This page has to be opened through a web server. Start one in this folder, for example with “python3 -m http.server”, and open the address it prints.' : shut ? 'The page around Photohuman does not let it load its own files. Open Photohuman in a tab of its own:' : 'Photohuman could not be loaded. Check the connection and reload the page.';
   document.getElementById('loadbar').hidden = true; if (file) return;
   if (shut) { b.href = b.textContent = location.href.split(/[?#]/)[0]; b.target = '_blank'; b.rel = 'noopener'; } else { b.textContent = 'Reload the page'; b.className = 'main'; b.onclick = function () { location.reload(); }; } t.after(b);
