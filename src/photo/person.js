@@ -1,12 +1,14 @@
 // From a photo to a person: read the file, find the faces, fit the head, separate hair and skin, make the skin pictures, choose hair and colours, show the person.
 // Everything stays on this device; the photo itself is dropped as soon as the person exists. Can be cancelled at any moment.
-export const MAX = 2048, SMALL = 80; const { min, max, round, hypot } = Math, CODES = ['unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'];
+export const MAX = 2048, SMALL = 80; const { min, max, round, hypot } = Math, CODES = ['unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off', 'model', 'memory', 'failed', 'cancelled'];
 const TEXT = {
   unreadable: 'This file could not be opened as a picture. Try a JPEG or PNG.', 'no-face': 'No face was found in this photo. Try one where the face is lit and in full view.', 'too-small': 'The face is too small in this photo. Choose one taken from closer up.',
-  'too-turned': 'The head is turned too far to the side. Choose a photo that shows both eyes.', covered: 'Too much of the face is covered. Choose a photo without a mask, hand or dark glasses in front of it.', model: 'Something needed for this could not be loaded or did not work. Check the connection and try again.', cancelled: 'Cancelled.',
+  'too-turned': 'The head is turned too far to the side. Choose a photo that shows both eyes.', covered: 'Too much of the face is covered. Choose a photo without a mask, hand or dark glasses in front of it.', 'cut-off': 'Part of the face is outside the picture. Choose a photo that shows the whole face.', memory: 'This device ran out of memory. Close other tabs and apps, then try again.', failed: 'Something unexpected went wrong. Try again, or choose another photo.', model: 'Something needed for this could not be loaded or did not work. Check the connection and try again.', cancelled: 'Cancelled.',
 };
 export class PhotoError extends Error { constructor(code, message, cause) { super(message || TEXT[code] || code, cause ? { cause } : undefined); this.name = 'PhotoError'; this.code = code; } }
-const asError = e => e instanceof PhotoError ? e : e?.name === 'AbortError' ? new PhotoError('cancelled') : CODES.includes(e?.code) ? new PhotoError(e.code, e.code === 'model' ? '' : e.message, e) : new PhotoError('model', '', e);
+const asError = e => e instanceof PhotoError ? e : e?.name === 'AbortError' ? new PhotoError('cancelled') : CODES.includes(e?.code) && e.code !== 'model' ? new PhotoError(e.code, e.message, e) : new PhotoError(short(e?.cause || e) ? 'memory' : e?.code === 'model' || lost.test(String(e).split('\n', 1)) ? 'model' : 'failed', '', e);
+/** What browsers say when there is no room for another array or worker, and when a file or a part of the program did not arrive. */
+const short = e => /out of memory|allocat/i.test(e?.message || e), lost = /fetch|import|load|network|https?:|^Error: [45]\d\d /i;
 
 // ---- reading ----
 /** First bytes tell HEIC (iPhone) files apart, which way a JPEG has to be turned, and with which lens it was taken (35 mm equivalent, only if the picture was not cropped since). */
@@ -66,7 +68,7 @@ export async function fromPhoto(engine, source, opts = {}) {
     await creep('hair', .65, show ? show(entry) : engine.people.load(entry.id)); const hair = engine.hair, grown = await creep('hair', .8, Promise.race([Promise.resolve(hair?.ready?.()).then(() => true), new Promise(r => setTimeout(r, 30000))])); /* this person's hair, or the little picture would show somebody else's */ await until(engine.settled?.(4000)); shown = true; step('hair', .8);
     // from here on the person exists: stopping only skips the small picture, which people.load() then makes later
     const th = grown && !hair?.busy && await creep('hair', 1, portrait(engine, signal), 20).catch(() => null); if (th) await engine.people.setThumb(entry.id, th); else later(engine, entry.id); if (!signal?.aborted) step('done', 1, { entry }); return entry;
-  } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (x.code === 'model') console.warn(x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
+  } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (/^(model|memory|failed)$/.test(x.code)) console.warn(x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
 }
 /** The light somebody from a photo is first shown in: the window of the usual room more in front and a little brighter, close to how most photos are lit. PLAIN is the room as the cast has it. */
 export const PLAIN = { envYaw: 0, exposure: 1 }, LIGHT = { envYaw: 25, exposure: 1.2 }, litBy = (P, L) => P.env === 'office' && P.envIntensity === 1 && !P.key.on && !P.rim.on && P.envYaw === L.envYaw && P.exposure === L.exposure;

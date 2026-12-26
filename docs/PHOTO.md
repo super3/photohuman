@@ -44,7 +44,7 @@ engine.people.fromPhoto(file | Blob | ImageBitmap, { onStep(step, info), choose(
 engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/blend/thumb work for them too
 ```
 `onStep` names: 'read', 'find', 'shape', 'skin', 'hair', 'done'; `info` = { fraction, photo, face, fit } as known so far.
-Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'.
+Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off' (a good part of the face lies outside the picture), 'model' (something could not be loaded), 'memory', 'failed' (anything else), 'cancelled'. Dark or mirrored glasses in front of both eyes count as covered (`hidden()` in look.js).
 The code must run on the page when workers are not allowed. Paths come from `engine.base`; nothing is fetched from another host. In a frame without an origin of its own (`sandbox="allow-scripts"`) the browser refuses a worker from a file, but allows one made from a blob that then loads the file: `startWorker()` does that, so the heavy steps stay off the page there too. A classic worker started this way has no address of its own; it finds its neighbours from `self.src`. The host has to send `Access-Control-Allow-Origin`.
 
 ## Memory, small faces, poor photos

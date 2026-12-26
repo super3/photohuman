@@ -12,6 +12,8 @@ const SAY = {
   'too-small': ['The face is too small', 'There are too few pixels to work with. Use a photo taken from closer, or the original instead of a shrunken copy.'],
   'too-turned': ['The face is turned too far', 'Use a photo where the person looks towards the camera and both eyes can be seen.'],
   covered: ['Part of the face is covered', 'Sunglasses, a mask, a hand or hair over the face hide its shape. Use a photo with the face in the clear.'],
+  'cut-off': ['Part of the face is outside the picture', 'Use a photo that shows the whole face, with some room around it.'],
+  memory: ['This device ran out of memory', 'Making a person needs a lot of it for a moment. Close other tabs and apps, then try again.'],
   model: ['The face reader did not load', 'A part of Photohuman that reads faces could not be downloaded or started. Check the connection, then try again.'],
 };
 const isImage = f => f && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|heic|heif)$/i.test(f.name || ''));
@@ -57,7 +59,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     });
   }
   function trouble(e) {
-    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || e.code === 'model'; if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
+    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || /^(model|memory)$/.test(e.code); if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
     buttons(again && ['Try again', () => restart(r.file), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file)], ['Choose another photo', () => { close(); pick(); }, !again], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
   }
   const restart = f => { const { back, figure: body } = run; close(false); start(f); if (run) { Object.assign(run, { back, figure: body }); figure.sync(); } };
