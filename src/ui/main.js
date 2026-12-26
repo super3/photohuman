@@ -26,18 +26,19 @@ const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: '
 function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.list.find(x => x.id === F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
 
 async function start(data = {}) {
-  const saved = { ...(Q.has('fresh') ? {} : load()), ...data }, canvas = $('view'), app = { saved: { line: saved.line, voice: saved.voice, photo: saved.photo, sheet: Q.get('sheet') || saved.sheet } }, fixed = parseFloat(Q.get('scale')) || 0;
+  const saved = { ...(Q.has('fresh') || Q.has('speed') ? {} : load()), ...data }, canvas = $('view'), app = { saved: { line: saved.line, voice: saved.voice, photo: saved.photo, sheet: Q.get('sheet') || saved.sheet } }, fixed = parseFloat(Q.get('scale')) || 0;
   const pbar = $('loadbar').firstElementChild, text = t => { $('loadtext').textContent = t; }; let shown = 0; const progress = f => { shown = Math.max(shown, f); pbar.style.transform = `scaleX(${shown})`; }; doc.classList.toggle('solo', !!saved.solo); doc.classList.toggle('sheet', matchMedia(SHEET).matches);
   let E, S, stopped = false; app.stop = () => { stopped = true; };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stopped = true; S?.flush(); fail('The picture was interrupted', 'The graphics driver restarted or ran out of memory. Your settings are kept. Reload the page to carry on.'); });
   let Core; try { const [r, a] = await Promise.all([import('../core/renderer.js'), import('../assemble.js')]); Core = { ...r, ...a }; } catch (e) { return report(e); }
   try { E = new Core.Engine(canvas, { base: 'assets/' }); } catch (e) { return report(e); }
+  const speed = Q.has('speed') ? await import('../speed/tour.js').catch(console.warn) : null; speed?.watch(E.gl); // ?speed: a tour of about a minute that says how fast it was
   const scene = flat(structuredClone(Core.DEFAULTS)); if (typeof saved.p?.env === 'string') E.params.env = saved.p.env; let defaults = null, total = 0; const only = Q.get('only')?.split(','), order = Object.keys(Core.MODULES).filter(k => !only || only.includes(k)).concat('person');
   text('Loading the body');
   try {
     await Core.assemble(E, { only, person: Q.get('person') || saved.person,
       onProgress: n => { if (!total && E.human.meta) total = Math.max(...Object.values(E.human.meta.arrays).map(a => a.off + a.shape.reduce((x, y) => x * y, 1) * { float32: 4, uint32: 4, int16: 2, uint16: 2, uint8: 1 }[a.dtype])); if (total) { progress(.04 + .46 * clamp(n / total)); text(`Loading the body, ${(n / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB`); } },
-      onStage: k => { progress(.5 + .45 * order.indexOf(k) / order.length); text(STEP[k] || 'Nearly there'); if (k === 'person') defaults = flat(structuredClone(E.params)); } });
+      onStage: k => { speed?.stage(k); progress(.5 + .45 * order.indexOf(k) / order.length); text(STEP[k] || 'Nearly there'); if (k === 'person') defaults = flat(structuredClone(E.params)); } });
   } catch (e) { return report(e); }
   if (stopped) return; if (!E.people?.current && !only) return report(new Error('load: people', { cause: E.failed.person || E.failed.people })); if (saved.person && E.people?.current && E.people.current.id !== saved.person) for (const k of ['p', 'face', 'body', 'blend']) delete saved[k]; /* that person is gone: their settings would sit on somebody else */ progress(.97); text('Turning on the lights');
   const quality = new Quality(E, fixed), rig = new CameraRig(E, canvas); S = new Store(E, scene); S.moduleDefaults = defaults || flat(structuredClone(E.params)); S.fail = m => toast(m); S.muted = true; const mm = f => 12 / Math.tan(f * Math.PI / 360); S.virtual.lens = { get: () => Math.round(mm(rig.goal.fov)), set: v => rig.setLens(2 * Math.atan(12 / v) * 180 / Math.PI), def: 59 }; /* full-frame millimetres for a vertical angle */ S.rebase();
@@ -74,7 +75,7 @@ async function start(data = {}) {
   function loop(now) {
     if (stopped) return; requestAnimationFrame(loop); if (document.hidden || !on || photo.busy || app.paused) { last = 0; quality.gap(); return; } if (S.hold && now - S.hold < 22000) { last = 0; quality.gap(); layout.tick(); return; } if (pace && now - last < pace) return; const dt = last ? Math.min((now - last) / 1000, pace ? .4 : .1) : 1 / 60; last = now;
     if (E.gl.isContextLost()) return; try { layout.tick(); build.step(dt); rig.update(dt); quality.begin(); E.render(dt); quality.end(); bad = 0; } catch (e) { quality.end(); if (!bad++) console.warn(e); if (bad > 3 && drop(e)) bad = 0; if (bad > 20) { stopped = true; return report(e); } return; }
-    quality.tick(now); if (++frames === (fixed ? 3 : 8)) { progress(1); $('load').classList.add('gone'); fail.t = setTimeout(() => { $('load').hidden = true; }, 700); S.muted = false; window.ready = true; if (lost) toast(lost, 45000, { label: 'Reload', run: () => location.reload() }); if (Q.has('build')) build.play(Q.get('build') || 0); }
+    quality.tick(now); if (++frames === (fixed ? 3 : 8)) { progress(1); $('load').classList.add('gone'); fail.t = setTimeout(() => { $('load').hidden = true; }, 700); S.muted = false; window.ready = true; if (lost) toast(lost, 45000, { label: 'Reload', run: () => location.reload() }); if (speed) speed.run(app, Q.get('speed')); else if (Q.has('build')) build.play(Q.get('build') || 0); }
     if (now - ui > 180) { ui = now; if (!build.active) panel.sync(); barSync(); } if (now - ft > 700 && quality.fps) { ft = now; const n = Math.round(quality.fps); fps.textContent = innerWidth < 420 ? `${n} fps` : `${n} ${n === 1 ? 'frame' : 'frames'} a second`; }
   }
   if (Q.has('dev')) window.app = app; app.build = build; app.photo = photo; app.layout = layout; requestAnimationFrame(loop);

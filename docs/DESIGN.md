@@ -69,6 +69,7 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
 | acting | `src/acting/*`, `vendor/*`, `assets/voice/*` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
+| speed test | `src/speed/*` (loaded only with `?speed`) |
 
 ### Glasses
 `params.glasses = {style, color, size, height, tint, tintColor}`: style 'none' or a key of `FRAMES`, color a key of `COLORS`, size about 1, height in mm (below 0 = further down the nose), tint 0..1, tintColor a key of `TINTS` (all in `src/frames.js`). No assets: everything is computed.
@@ -87,3 +88,5 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 ## Testing
 `node tools/shot.mjs out.png '{"w":640,"h":480,"photo":24,...}'` renders a still without a window, on the processor alone if there is no graphics chip. The header of `tools/shot.mjs` lists every option (`only`, `camera`, `params`, `expr`, `pose`, `js`, `each`, `frames`). Up to four renders run at once, the rest wait. Without a graphics chip keep to about 700×600 and 32 photo samples unless judging final quality. Look at the pictures: numbers and "it compiles" are not enough.
 Performance target on a mid laptop GPU: 60 fps at 1280×800, so count texture fetches and overdraw.
+
+**Speed test**: open the app with `?speed` (or `?speed=low`, `medium`, `high` to fix the quality). `src/speed/tour.js` goes through five scenes that are the same every time (portrait, whole body, long hair, talking, moving), about ten seconds each, and shows the times as tables; "Copy result" gives them as text. Saved settings are neither used nor changed, nothing is sent. In every scene it measures six seconds as they come (pictures a second, slow pictures, processor), then the graphics chip pass by pass, then draws one second without waiting for the screen: that number still says something when the screen holds the speed at 60. Time on the graphics chip needs `EXT_disjoint_timer_query_webgl2` (Chrome and Edge on computers; often not in Safari, Firefox or on phones). A pass is a framebuffer that is drawn into, so its name comes from `PASS` in `src/speed/meter.js`; a new target in `engine.rt` shows up under its key until it has a name there, any other under "Other". Passes are measured one by one, which hinders the chip a little: their sum is larger than the whole. Processor parts are measured by wrapping `update` of every module. Memory is counted from the sizes asked for, without what the browser adds.
