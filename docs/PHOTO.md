@@ -16,6 +16,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/folds.js` | folds, pouches and hollows that the fitted head does not have, as heights read from their shading |
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
+| `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |
 | `src/readglasses.js`, `src/frames.js` | which of our frames comes closest to the glasses in the photo |
 | `src/readearrings.js`, `src/jewels.js` | whether earrings are worn and which of ours come closest |
 | `src/ui/*`, `css/*`, `index.html` | tile, drop, paste, face choice, progress, errors, delete |
@@ -50,6 +51,8 @@ The code must run on the page when workers are not allowed. Paths come from `eng
 ## Memory, small faces, poor photos
 - **Memory**: making the skin is the largest step, about 1.2 GB for a moment, because it works on 2048 x 2048 maps of 16 MB each. `bake()` is one long function and a browser keeps what such a function made until it ends, so big maps are handed back with `spent()` after their last use, and `F32()` gives them out again; without that it was 2.3 GB. Whoever adds a step hands back its maps too, and never reads one after `spent()`. The networks that find and fit the face are let go before it starts (`release()` in detect.js). A skin worker that breaks down is not repeated on the page but once more in a new worker at 1024 x 1024, a quarter of the memory; the page itself does the work only where no worker starts.
 - **Small faces**: everything works on a copy of at most 2048 pixels. When the face is small in it and the file has more, the head with its hair is read again from the file (`closer()` in person.js) and fitted there. `Photo.of` then says where that part lies in the whole picture, because the lens looks through the middle of the whole. `info.fit` is always given as it lies in the whole photo. Whether a face is too small is decided by the pixels of the file.
+- **No color** (`mend.js`): a photo is black-and-white, or brown all over, when places of equal brightness have equal colors (`colors()` < .075; the plainest color photo we tried has .14). Then skin and lips get the ordinary color for the brightness of that face, hair and dark eyes too, light hair stays grey, and the visitor is told that the colors are a guess.
+- **Far too dark**: when nothing in the whole picture is bright, all of it is lifted first. A dark face in a bright picture is not lifted, that may be the person. Very dark and burnt-out photos lower `quality` and get a sentence for the visitor.
 - The hair search stops after 120 seconds whatever it has found. That is only for emergencies: on an ordinary computer it needs 6 to 10.
 
 ## Shape: from points to a resting face (`src/photo/fit.js`)
