@@ -3,13 +3,14 @@
 // It wakes when the body moves, sleeps soon after it has stopped (the folds stay as they are and cost next to nothing), and starts afresh whenever person, build or garment change.
 import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } from '../core/gl.js';
 import { clamp, smooth, xform } from '../core/math.js';
+import { BONES } from '../core/human.js';
 import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
 const { min, max, ceil, hypot } = Math;
 
-const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;uniform mat4 uJ[16];mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
+const HANGS = BONES + `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
 /** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
-const FS_TARGET = BONES + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
+const FS_TARGET = HANGS + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec4 r=texelFetch(tRest,t,0);if(uKeep>.5)r.xyz+=texelFetch(tOff,t,0).xyz;o=vec4((M*vec4(r.xyz,1.)).xyz,r.w);g=vec4(9.81*(normalize(M[1].xyz)-vec3(0,1,0)),r.w);}`;
 const FS_MIX = `uniform sampler2D tA,tB;uniform float uF;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=mix(texelFetch(tA,t,0),texelFetch(tB,t,0),uF);}`;
 /** Push on each vertex besides the spring that draws it to its place on the skeleton (firm towards collar and shoulders, soft where the cloth hangs, so that what swings comes back), in m/s²:
@@ -17,12 +18,12 @@ const FS_MIX = `uniform sampler2D tA,tB;uniform float uF;out vec4 o;void main(){
 const FS_PUSH = `uniform sampler2D tX,tP,tT,tTP,tG;uniform float uH,uDrag,uDrop;out vec4 o;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz,T=texelFetch(tT,t,0).xyz,a=texelFetch(tG,t,0).xyz+uDrag*(T-texelFetch(tTP,t,0).xyz-x+texelFetch(tP,t,0).xyz)/uH;a.y-=min(9.81,uDrop*max(0.,x.y-T.y));float l=length(a);o=vec4(a*min(1.,150./(l+1e-6)),0);}`;
 /** How far each vertex is from its place on the skeleton, in the rest pose. Everything, held or not, is first put in front of the skin it covers. Nothing for texels beyond the last vertex, and should the solver ever lose one. */
-const FS_OFFSET = BONES + `uniform sampler2D tX,tT,tSkin;uniform float uThick;out vec4 o;
+const FS_OFFSET = HANGS + `uniform sampler2D tX,tT,tSkin;uniform float uThick;out vec4 o;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=texelFetch(tX,t,0).xyz;if(s.w>-999.)x+=s.xyz*clamp(s.w+uThick-dot(s.xyz,x),0.,.02);vec3 d=x-texelFetch(tT,t,0).xyz;float l=length(d);
  o=vec4(0);if(l<9.&&texelFetch(tBoneW,t,0).x>0.)o.xyz=inverse(mat3(bones(t)))*d*min(1.,.35/(l+1e-6));}`;
 
 /** The same as the body stands now. The garment takes this and not its own joints for it: where skin weights change quickly, as in the armpit, vertices side by side would turn one movement in different directions. */
-const FS_WAY = BONES + `uniform sampler2D tOff;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=vec4(mat3(bones(t))*texelFetch(tOff,t,0).xyz,0);}`;
+const FS_WAY = HANGS + `uniform sampler2D tOff;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=vec4(mat3(bones(t))*texelFetch(tOff,t,0).xyz,0);}`;
 
 const WAKE = .025, STILL = .015, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth (a shift of weight does, breathing does not), and below which it may go to sleep after LINGER seconds
 /** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. While a limb moves farther than REACH in one step there are more of them, at any effort up to MOST: beyond the half thickness of an arm the sleeve would end up on its other side. */
@@ -65,7 +66,7 @@ export class Cloth {
   /** Something about shape or fabric has changed. */
   _old() { this.stale = true; this.half = null; }
   _dress(sheet) {
-    const gl = this.gl, g = this.top, { I, F, gI, gW } = skinOf(sheet, g), pad = (C, a) => { const o = new C(SW * SW * 4); o.set(a); return o; }; this.sheet = sheet; this.rows = ceil(sheet.n / SW); this.tCarry = carryTexture(gl, sheet, g.off, g.n); this.tBoneI = texture(gl, SW, SW, 'RGBA8UI', pad(Uint8Array, I)); this.tBoneW = texture(gl, SW, SW, 'RGBA32F', pad(Float32Array, F)); this.tRest = texture(gl, SW, SW, 'RGBA32F'); this.h._static(g.off, g.n, gI, gW); this._old(); this.state = 'ready'; this.fit = -1;
+    const gl = this.gl, g = this.top, { I, F, gI, gW } = skinOf(sheet, g, this.h), pad = (C, a) => { const o = new C(SW * SW * 4); o.set(a); return o; }; this.sheet = sheet; this.rows = ceil(sheet.n / SW); this.tCarry = carryTexture(gl, sheet, g.off, g.n); this.tBoneI = texture(gl, SW, SW, 'RGBA8UI', pad(Uint8Array, I)); this.tBoneW = texture(gl, SW, SW, 'RGBA32F', pad(Float32Array, F)); this.tRest = texture(gl, SW, SW, 'RGBA32F'); this.h._static(g.off, g.n, gI, gW); this._old(); this.state = 'ready'; this.fit = -1;
   }
   /** A new shape: rest shape of the sheet, contact distances. Done while nothing moves, in two frames, because each half takes a few hundredths of a second. */
   _shape() {
@@ -106,9 +107,9 @@ export class Cloth {
     if (this.state === 'leaving') return; if (this.stale) { if (this.quiet > .4 || d / dt > WAKE) this._shape(); if (this.stale) return; }
     const v = d / dt; if (!this.awake) { if (v > WAKE) this._wake(); else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; return; } this._run(dt, d);
   }
-  _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW, uJ: this.h.Jflat }; }
-  /** Starts from the folds it fell asleep with. */
-  _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), uJ: h.Jlast, tOff: rt.off.tex[0] }; fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
+  _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW }; }
+  /** Starts from the folds it fell asleep with, where the body was a frame ago. */
+  _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), tOff: rt.off.tex[0] }; h.bonesLast.upload(); fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); h.bones.bind(); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
   _run(dt, far) {
     const { gl, rt, p, nedo, collider } = this, E = this._effort, n = max(clamp(ceil(dt / E.h - .05), 1, E.most), ceil(far / REACH)), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm), late = smooth(.2, 1.2, this.calm), back = 1 + 1.3 * late; // settles down, slides more easily and finds back into the drape before it goes to sleep
     this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
