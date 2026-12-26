@@ -105,5 +105,5 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
   }
   async function stop() { if (run && !run.finish) run.skip = true; if (!run?.finish || ending) return; ending = true; const s = el.querySelector('.shade'); s?.classList.add('on'); await new Promise(r => setTimeout(r, calm.matches ? 0 : 260)); try { run?.finish(); } finally { ending = false; } }
   addEventListener('keydown', e => { if (run && e.key === 'Escape') { e.preventDefault(); stop(); } });
-  return { play: (at, o) => play(at, o).catch(e => { console.warn(e); toast('The build-up could not start.'); return run?.finish?.(); }), stop, /** Jumps to a moment, in seconds. */ seek: t => run?.seek?.(t), get active() { return !!run; }, step: dt => run?.step_?.(dt), get state() { return run; } };
+  return { play: (at, o) => play(at, o).catch(e => { console.warn(e); toast('The build-up could not start.'); return run?.finish?.(); }), stop, /** Jumps to a moment, in seconds. */ seek: t => run?.seek?.(t), get active() { return !!run; }, step: dt => run?.step_?.(dt) };
 }

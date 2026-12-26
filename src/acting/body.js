@@ -14,8 +14,6 @@ export function both(a, b) {
 }
 export class Body {
   constructor() { this.s = Object.fromEntries(NAMES.map(n => [n, { x: 0, v: 0 }])); this.turn = 0; this.busy = 0; this.next = rand(2, 5); this.pose = {}; this.frame = ident(); this.yaw = 0; this.last = 0; }
-  /** Leaves every move at once. */
-  still() { for (const n of NAMES) this.s[n].x = this.s[n].v = 0; this.turn = this.busy = 0; }
   /** moves: [{m, t, k, s}] as kept by acting.js; calm: 0..1, how much idle life; stiff: clothes that cannot move are worn, which would tear at the shoulder in a wide movement. */
   update(dt, moves, calm, stiff) {
     const goal = {}; let turn = 0, busy = 0; for (const m of moves) if (m.m.body) { const b = m.m.body(m.t), e = smooth(0, 1, m.k), k = e * (stiff ? m.m.stiff || 1 : 1), S = m.s; busy = Math.max(busy, e * smooth(0, .3, m.t) * (1 - smooth(m.m.d - .8, m.m.d, m.t))); if (b.turn) turn += b.turn * S; for (const n of NAMES) { const v = b[n]; if (v) { const o = S < 0 ? OTHER(n) : n; goal[o] = (goal[o] || 0) + v * k * (S < 0 && SIDED.has(n) ? -1 : 1); } } }
