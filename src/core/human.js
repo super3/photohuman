@@ -13,11 +13,12 @@ uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a t
 vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tCarry,ivec2(t.x,t.y-int(uCarry.x)+k*int(uCarry.y)),0); for(int j=0;j<4;j++) d+=float(c[j]>>12)/1048575.*texelFetch(tOff,ivec2(int(c[j]&63u),int((c[j]&4095u)>>6)),0).xyz; } return d*uCarry.z; }
 #endif
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
-#ifdef CLOTH
- p.xyz+=moved(t);
-#endif
  uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
- o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.); }`;
+ o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.);
+#ifdef CLOTH
+ o.xyz+=moved(t);
+#endif
+}`;
 const FS_NRM = `uniform sampler2D tPos; uniform usampler2D tRing; out vec4 o;
 vec3 g(uint i){ return texelFetch(tPos,ivec2(int(i&511u),int(i>>9)),0).xyz; }
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec3 p=texelFetch(tPos,t,0).xyz; uvec4 r=texelFetch(tRing,t,0); vec3 q[8];
@@ -49,10 +50,10 @@ export class Human {
     this.J = Array.from({ length: 16 }, ident); this.Jflat = new Float32Array(256); this.Jlast = new Float32Array(256); this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
   }
-  /** Uploads skinning and ring data for vertices [off, off+n). */
+  /** Uploads skinning and, if given, ring data for vertices [off, off+n). */
   _static(off, n, idx, wgt, ring) {
     const gl = this.gl; const up = (t, fmt, type, src, C) => { const y0 = off >> 9, y1 = (off + n - 1) >> 9; const key = '_s' + fmt + type; const full = this[key] ||= new C(this.capacity * 4); full.set(src, off * 4); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y0, W, y1 - y0 + 1, gl[fmt], gl[type], full.subarray(y0 * W * 4, (y1 + 1) * W * 4)); };
-    gl.activeTexture(gl.TEXTURE0); up(this.tIdx, 'RGBA_INTEGER', 'UNSIGNED_BYTE', idx, Uint8Array); up(this.tWgt, 'RGBA', 'UNSIGNED_BYTE', wgt, Uint8Array);
+    gl.activeTexture(gl.TEXTURE0); up(this.tIdx, 'RGBA_INTEGER', 'UNSIGNED_BYTE', idx, Uint8Array); up(this.tWgt, 'RGBA', 'UNSIGNED_BYTE', wgt, Uint8Array); if (!ring) return;
     const r = new Uint32Array(n * 4); for (let i = 0; i < n * 4; i++) r[i] = ((ring[2 * i] + (this._ringBase | 0)) | ((ring[2 * i + 1] + (this._ringBase | 0)) << 16)) >>> 0;
     up(this.tRing, 'RGBA_INTEGER', 'UNSIGNED_INT', r, Uint32Array);
   }

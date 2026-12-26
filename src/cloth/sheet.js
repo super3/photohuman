@@ -2,6 +2,7 @@
 // The garment that is drawn hangs on it: every garment vertex takes the smoothed movement of the sheet vertices around it.
 import { unpack, fetchBytes, W } from '../core/human.js';
 import { texture } from '../core/gl.js';
+import { smooth } from '../core/math.js';
 export const SW = 64, NEAR = 12;             // width of all per-sheet textures; sheet vertices that carry one garment vertex
 const { hypot, min, max } = Math;
 
@@ -47,10 +48,19 @@ export function restOf(sheet, rest, off) {
   const { n, at, atWgt, next } = sheet; let x = new Float32Array(n * 3), y = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = (off + at[i * 3 + k]) * 3, w = atWgt[i * 3 + k]; for (let c = 0; c < 3; c++) x[i * 3 + c] += w * rest[v + c]; }
   for (let r = 0; r < 2; r++) { for (let i = 0; i < n; i++) { const a = next.at[i], b = next.at[i + 1]; for (let c = 0; c < 3; c++) { let s = 0; for (let k = a; k < b; k++) s += x[next.L[k] * 3 + c]; y[i * 3 + c] = b > a + 4 ? .75 * x[i * 3 + c] + .25 * s / (b - a) : x[i * 3 + c]; } } [x, y] = [y, x]; } return x;
 }
-/** Joints and weights of the sheet vertices, from the garment vertices they sit on. */
+/** Joints and weights of the sheet vertices (I, F) and, evened out in the same way, of the garment vertices that hang on them (gI, gW, as bytes). In a creased armpit the weights of the garment go back and
+ *  forth between trunk and arm from vertex to vertex, which shows as jagged edges once the arm is up. Along the cloth they are made to change slowly instead, except near the collar. */
 export function skinOf(sheet, g) {
-  const { n, at, atWgt } = sheet, I = new Uint8Array(n * 4), F = new Float32Array(n * 4), s = new Float32Array(16);
-  for (let i = 0; i < n; i++) { s.fill(0); for (let k = 0; k < 3; k++) { const v = at[i * 3 + k] * 4; let t = 0; for (let c = 0; c < 4; c++) t += g.skinWgt[v + c]; for (let c = 0; c < 4; c++) s[g.skinIdx[v + c]] += atWgt[i * 3 + k] * g.skinWgt[v + c] / (t || 1); } const o = [...s.keys()].sort((a, b) => s[b] - s[a]).slice(0, 4), t = o.reduce((a, j) => a + s[j], 0); o.forEach((j, c) => { I[i * 4 + c] = j; F[i * 4 + c] = s[j] / t; }); } return { I, F };
+  const { n, at, atWgt, hold, next, carry } = sheet, J = 16; let F = new Float32Array(n * J), E = new Float32Array(n * J);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = at[i * 3 + k] * 4; let t = 0; for (let c = 0; c < 4; c++) t += g.skinWgt[v + c]; for (let c = 0; c < 4; c++) F[i * J + g.skinIdx[v + c]] += atWgt[i * 3 + k] * g.skinWgt[v + c] / (t || 1); }
+  const free = i => 1 - smooth(.5, .9, hold[i]); for (let r = 0; r < 8; r++) { for (let i = 0; i < n; i++) { const a = next.at[i], b = next.at[i + 1], f = b > a ? .6 * free(i) : 0; for (let j = 0; j < J; j++) { let s = 0; if (f) for (let k = a; k < b; k++) s += F[next.L[k] * J + j]; E[i * J + j] = F[i * J + j] * (1 - f) + (f && f * s / (b - a)); } } [F, E] = [E, F]; }
+  const best = (s, put) => { const o = [...s.keys()].sort((a, b) => s[b] - s[a]).slice(0, 4), t = o.reduce((a, j) => a + s[j], 0) || 1; o.forEach((j, c) => put(c, j, s[j] / t)); }, I = new Uint8Array(n * 4), V = new Float32Array(n * 4), gI = Uint8Array.from(g.skinIdx), gW = Uint8Array.from(g.skinWgt), s = new Float32Array(J);
+  for (let i = 0; i < n; i++) best(F.subarray(i * J, i * J + J), (c, j, w) => { I[i * 4 + c] = j; V[i * 4 + c] = w; });
+  for (let v = 0; v < g.n; v++) {
+    let t = 0, f = 0; s.fill(0); for (let k = 0; k < NEAR; k++) { const q = carry[v * NEAR + k], i = q & 4095, w = (q >>> 12) / 1048575; if (!w) continue; t += w; f += w * free(i); for (let j = 0; j < J; j++) s[j] += w * F[i * J + j]; } if (t < .5 || !f) continue;
+    let u = 0; for (let c = 0; c < 4; c++) u += g.skinWgt[v * 4 + c]; for (let j = 0; j < J; j++) s[j] *= f / t; for (let c = 0; c < 4; c++) s[g.skinIdx[v * 4 + c]] += (1 - f) * g.skinWgt[v * 4 + c] / (u || 1); best(s, (c, j, w) => { gI[v * 4 + c] = j; gW[v * 4 + c] = Math.round(w * 255); });
+  }
+  return { I, F: V, gI, gW };
 }
 /** Area that belongs to each vertex, m². */
 export function areas({ n, tri }, x) { const A = new Float32Array(n), p = i => i * 3; for (let t = 0; t < tri.length; t += 3) { const a = p(tri[t]), b = p(tri[t + 1]), c = p(tri[t + 2]), u = [0, 1, 2].map(k => x[b + k] - x[a + k]), v = [0, 1, 2].map(k => x[c + k] - x[a + k]), s = hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 6; for (let k = 0; k < 3; k++) A[tri[t + k]] += s; } return A; }

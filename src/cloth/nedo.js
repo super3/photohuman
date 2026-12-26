@@ -6,9 +6,9 @@
 // partly held, contact planes that move within a step. Cloth does not feel itself.
 import { texture, Program, fullscreen, freeTex, FULL_VS } from '../core/gl.js';
 const W = 64, Q = 12, NONE = 0xffffffff;      // texels per row; the network's 48 numbers per vertex in groups of four
-/** Material in N/m, kg and seconds. thickness: how far cloth stays off a surface (m); slide: speed below which it sticks (m/s); hold: how fast half-held vertices return (rad/s); smooth: 0..1, evens out neighbours' speeds; damping: how
+/** Material in N/m, kg and seconds. fold: how much harder sharp folds get, the force grows by 1 + fold * angle²; above 0 cloth cannot be folded flat, which nothing here would undo again. thickness: how far cloth stays off a surface (m); slide: speed below which it sticks (m/s); hold: how fast half-held vertices return (rad/s); smooth: 0..1, evens out neighbours' speeds; damping: how
  *  fast speed is lost (1/s); follow: how far the first guess goes along with the body instead of flying on (needs `home`): 0 swings a little too far when rounds are few, 1 much too little. */
-export const CLOTH = { stretch: 10, area: 20, bend: 1e-3, friction: .6, thickness: .002, contact: 1000, slide: .01, damping: 0, smooth: 0, hold: 20, follow: .25, stick: true, lift: true };
+export const CLOTH = { stretch: 10, area: 20, bend: 1e-3, fold: 0, friction: .6, thickness: .002, contact: 1000, slide: .01, damping: 0, smooth: 0, hold: 20, follow: .25, stick: true, lift: true };
 
 const LIMIT = Math.log(.0085);                // a round starts from steps of at most this size (m), as in NeDO
 const row = f => Array.from({ length: Q }, (_, k) => f(k)), J = [...'xyzw'], lines = f => row(f).join('\n');
@@ -45,13 +45,13 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); cand=move=last=goal=vec4(0); cand.w
  if(uDt.w>0.) cand.xyz+=uDt.w*(x+uWay.x*(T(tHome,c).xyz-T(tHomeP,c).xyz)-cand.xyz); }`;
 
 // The slope of the energy at each vertex. Its triangles and hinges are worked out right here, more than once each, which saves the passes that would store and collect them.
-const SLOPE = COMMON + PLANE + `uniform sampler2D tV,tC,tG,tX,tF,tH,tK; uniform usampler2D tI; uniform vec4 uM; out vec4 o; // shear, area stiffness, slope of a collapsed triangle, bending
+const SLOPE = COMMON + PLANE + `uniform sampler2D tV,tC,tG,tX,tF,tH,tK; uniform usampler2D tI; uniform vec4 uM; uniform float uFold; out vec4 o; // shear, area stiffness, slope of a collapsed triangle, bending
 vec3 at3(uint i){ return T(tC,at(i)).xyz; }
 vec3 touch(vec3 x,vec4 a,vec3 l,vec3 way){ float h=max(uTouch.x-gap(x,a,l),0.), f=uTouch.y*h*h/uTouch.x; if(!(f>0.)) return vec3(0); vec3 t=way-l*uWay.x; t-=dot(t,a.xyz)*a.xyz; float s=length(t), q=min(s/uTouch.w,1.);
  return s>0.? uTouch.z*f*q*(2.-q)*t/s-f*a.xyz : -f*a.xyz; }
 vec3 stretch(vec3 a,vec3 b,vec4 m){ vec3 f=a*m.x, g=a*m.y+b*m.z, c=cross(f,g); float d=dot(c,c), r=sqrt(max(d,1e-20)), e=2.*(d<1e-20? uM.z : (uM.y*(r-1.)-uM.x)/(2.*r)); vec3 p=uM.x*f+e*cross(g,c), q=uM.x*g+e*cross(c,f); return -m.w*(p*m.x+q*(m.y+m.z)); }
 /** Hinge with the edge e; n, m: normals of its two sides as long as twice their area; w: weight, angle at rest. Returns the turning force, 0 where a side has collapsed. */
-float turn(vec3 n,vec3 m,vec3 e,vec2 w){ if(w.x==0.) return 0.; float l=length(e), a=dot(n,n), b=dot(m,m); if(a<1e-12||b<1e-12||l<1e-6) return 0.; float t=atan(dot(e,cross(n,m))/l,dot(n,m))-w.y; return w.x*uM.w*(t-6.2831853*round(t/6.2831853)); }
+float turn(vec3 n,vec3 m,vec3 e,vec2 w){ if(w.x==0.) return 0.; float l=length(e), a=dot(n,n), b=dot(m,m); if(a<1e-12||b<1e-12||l<1e-6) return 0.; float t=atan(dot(e,cross(n,m))/l,dot(n,m))-w.y; t-=6.2831853*round(t/6.2831853); return w.x*uM.w*t*(1.+uFold*t*t); }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); o=vec4(0); if(nobody(p)) return; vec4 v=T(tV,p), y=T(tG,p); if(y.w<=0.) return; vec3 x=T(tC,p).xyz, g=y.w*(x-y.xyz);
  vec4 a=T(tA,p), b=T(tB,p); if(max(a.w,b.w)>-999.){ vec3 way=x-T(tX,p).xyz+T(tK,p).xyz; if(a.w>-999.) g+=touch(x,a,T(tLA,p).xyz,way); if(b.w>-999.) g+=touch(x,b,T(tLB,p).xyz,way); }
  int d=int(v.z); uvec4 e=texelFetch(tI,p,0), l=e; if(d>2) l=texelFetch(tI,ivec2(p.x+64*((d-1)>>1),p.y),0); uint first=e.x; vec3 B=at3((d&1)==0? l.z : l.x)-x, C=at3(first)-x, start=C, nb=cross(B,C); // side before, spoke
@@ -177,7 +177,7 @@ export class Nedo {
    *  e.g. drag; everything in CLOTH can be given too. */
   step({ dt, substeps = 3, iterations = 5, target, targetPrev = target, home, planes, slip, gravity = [0, -9.81, 0], accel, ...more }) {
     const { gl, p, f, t, sheet: { N, H, free }, w } = this, m = { ...CLOTH, ...more }, h = dt / substeps, bulk = m.area + m.stretch, lift = m.lift ? .95 * m.thickness : 0; this._state(); if (!free) return this._out(target);
-    const all = { ...t, tW: this.tW, tTo: target, tFrom: targetPrev, uN: N, uCells: H / 8, uFree: free, uSteep: bulk * this.edge, uG: [...gravity, 0], uDt: [h, Math.exp(-m.damping * h), m.smooth, home ? m.follow : 0], uHome: !!home, tHome: home ? home[0] : t.zero, tHomeP: home ? home[1] : t.zero, tPull: accel || t.zero, uHold: [m.hold * m.hold, lift, m.stick ? 1 : 0], uTouch: [m.thickness, m.contact, m.friction, m.slide * h], uM: [m.stretch, bulk, (bulk * (1e-10 - 1) - m.stretch) / 2e-10, m.bend] };
+    const all = { ...t, tW: this.tW, tTo: target, tFrom: targetPrev, uN: N, uCells: H / 8, uFree: free, uSteep: bulk * this.edge, uFold: m.fold, uG: [...gravity, 0], uDt: [h, Math.exp(-m.damping * h), m.smooth, home ? m.follow : 0], uHome: !!home, tHome: home ? home[0] : t.zero, tHomeP: home ? home[1] : t.zero, tPull: accel || t.zero, uHold: [m.hold * m.hold, lift, m.stick ? 1 : 0], uTouch: [m.thickness, m.contact, m.friction, m.slide * h], uM: [m.stretch, bulk, (bulk * (1e-10 - 1) - m.stretch) / 2e-10, m.bend] };
     const run = (k, to, v) => { const V = {}; for (const u of p[k].names) V[u] = v && v[u] || all[u]; fullscreen(gl, p[k], to, V); }; // only what the program asks for
     if (planes) run('load', f.load, { tPA: planes[0], tPB: planes[1], tSA: slip ? slip[0] : t.zero, tSB: slip ? slip[1] : t.zero });
     else if (this.touching) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.load.fb); for (let k = 0; k < 4; k++) gl.clearBufferfv(gl.COLOR, k, [0, 0, 0, k < 2 ? -1e3 : 0]); } this.touching = !!planes;

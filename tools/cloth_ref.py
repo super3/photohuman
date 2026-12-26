@@ -4,7 +4,7 @@ import json, struct
 import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as sl
 
 norm = lambda a: np.sqrt((a * a).sum(-1))
-SET = dict(stretch=10., area=20., bend=1e-3, friction=.6, thickness=.002, contact=1000., slide=.01, hold=20., gravity=(0., -9.81, 0.), damping=0., accel=0., lift=False, stick=False)   # as CLOTH in nedo.js; lift and stick are three-drape's additions to NeDO
+SET = dict(stretch=10., area=20., bend=1e-3, fold=0., friction=.6, thickness=.002, contact=1000., slide=.01, hold=20., gravity=(0., -9.81, 0.), damping=0., accel=0., lift=False, stick=False)   # as CLOTH in nedo.js; lift and stick are three-drape's additions to NeDO
 
 class Sheet:
     def __init__(s, rest, tri, mass, bend=None, hold=None):
@@ -39,14 +39,14 @@ class Step:
             if hess: N = n[:, :, None] * n[:, None]; B[0] += (2 * o['contact'] * p / o['thickness'])[:, None, None] * N + w[:, None, None] * (np.eye(3) - N)
         a, b = x[T[:, 1]] - x[T[:, 0]], x[T[:, 2]] - x[T[:, 0]]; f = np.stack([a * D[:, 0, 0, None] + b * D[:, 1, 0, None], a * D[:, 0, 1, None] + b * D[:, 1, 1, None]], 1); k = np.cross(f[:, 0], f[:, 1]); J = np.maximum(norm(k), 1e-10); u = k / J[:, None]
         e += (c.A * (mu / 2 * ((f * f).sum((1, 2)) - 2 * J) + be / 2 * (J - 1) ** 2)).sum(); dJ = np.stack([np.cross(f[:, 1], u), np.cross(u, f[:, 0])], 1); P = c.A[:, None, None] * (mu * f + (be * (J - 1) - mu)[:, None, None] * dJ)
-        W = np.stack([-D.sum(1), D[:, 0], D[:, 1]], 1); G = np.einsum('ivk,ikc->ivc', W, P); t, dt = c.angles(x); e += (o['bend'] * c.w * t * t).sum() / 2; R = (o['bend'] * c.w * t)[:, None, None] * dt
+        W = np.stack([-D.sum(1), D[:, 0], D[:, 1]], 1); G = np.einsum('ivk,ikc->ivc', W, P); t, dt = c.angles(x); e += (o['bend'] * c.w * t * t * (1 + o['fold'] / 2 * t * t)).sum() / 2; R = (o['bend'] * c.w * t * (1 + o['fold'] * t * t))[:, None, None] * dt
         for I, V in ((T, G), (c.H, R)):
             for q in range(3): g[:, q] += np.bincount(I.ravel(), V[:, :, q].ravel(), minlength=c.n)
         g[c.held] = 0
         if not hess: return e, g
         C = lambda v: np.stack([np.stack([0 * v[:, 0], -v[:, 2], v[:, 1]], 1), np.stack([v[:, 2], 0 * v[:, 0], -v[:, 0]], 1), np.stack([-v[:, 1], v[:, 0], 0 * v[:, 0]], 1)], 1); Q = np.concatenate([-C(f[:, 1]), C(f[:, 0])], 2); U = np.eye(3) - u[:, :, None] * u[:, None]
         Z = np.zeros((len(T), 6, 6)); Z[:, :3, 3:] = -C(u); Z[:, 3:, :3] = C(u); q = dJ.reshape(-1, 6); K = mu * np.eye(6) + be * q[:, :, None] * q[:, None] + (be * (J - 1) - mu)[:, None, None] * (np.einsum('iaj,iab,ibk->ijk', Q, U, Q) / J[:, None, None] + Z)
-        l, v = np.linalg.eigh((K + K.transpose(0, 2, 1)) / 2); K = np.einsum('iak,ik,ibk->iab', v, np.maximum(l, 0) * c.A[:, None], v).reshape(-1, 2, 3, 2, 3); K = np.einsum('iva,iacbd,iwb->ivcwd', W, K, W); q = dt.reshape(-1, 12); B2 = ((o['bend'] * c.w)[:, None, None] * q[:, :, None] * q[:, None]).reshape(-1, 4, 3, 4, 3)
+        l, v = np.linalg.eigh((K + K.transpose(0, 2, 1)) / 2); K = np.einsum('iak,ik,ibk->iab', v, np.maximum(l, 0) * c.A[:, None], v).reshape(-1, 2, 3, 2, 3); K = np.einsum('iva,iacbd,iwb->ivcwd', W, K, W); q = dt.reshape(-1, 12); B2 = ((o['bend'] * c.w * (1 + 3 * o['fold'] * t * t))[:, None, None] * q[:, :, None] * q[:, None]).reshape(-1, 4, 3, 4, 3)
         I, J_, V = [], [], []
         for idx, M in ((np.arange(c.n)[:, None], B[0][:, None, :, None]), (T, K), (c.H, B2)):
             m = idx.shape[1]; r = (3 * idx[:, :, None] + np.arange(3)).reshape(len(idx), -1); I.append(np.repeat(r, 3 * m, 1).ravel()); J_.append(np.tile(r, (1, 3 * m)).ravel()); V.append(M.reshape(-1))
