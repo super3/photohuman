@@ -115,7 +115,7 @@ function eyeballMesh(seg = 72) {
   const th = [0]; for (let i = 1; i <= 24; i++) th.push(i * 1.25); for (let t = 33; t <= 118; t += 5) th.push(t); const v = [], x = [];
   for (const t of th) for (let k = 0; k <= seg; k++) { const a = k / seg * 2 * Math.PI, s = Math.sin(t * Math.PI / 180), c = Math.cos(t * Math.PI / 180), d = [s * Math.cos(a), s * Math.sin(a), c], r = eyeRadius(c); v.push(d[0] * r, d[1] * r, d[2] * r, ...d, 0, 0); }
   // true normals from the profile, for the prepass and ambient occlusion
-  const W = seg + 1; for (let i = 0; i < th.length; i++) for (let k = 0; k <= seg; k++) { const o = (i * W + k) * 8, p = v.slice(o, o + 3), rho = Math.hypot(p[0], p[1]), l = vlen(p), q = [p[0], p[1], p[2] - ZC], lc = vlen(q), m = p[2] > 0 ? Math.min(1, Math.max(0, (l - RS - lc + RC + .28) / .56)) : 0, n = vnorm(vmix(vnorm(p), vnorm(q), m * m * (3 - 2 * m))); v[o + 3] = n[0]; v[o + 4] = n[1]; v[o + 5] = n[2]; }
+  const W = seg + 1; for (let i = 0; i < th.length; i++) for (let k = 0; k <= seg; k++) { const o = (i * W + k) * 8, p = v.slice(o, o + 3), l = vlen(p), q = [p[0], p[1], p[2] - ZC], lc = vlen(q), m = p[2] > 0 ? Math.min(1, Math.max(0, (l - RS - lc + RC + .28) / .56)) : 0, n = vnorm(vmix(vnorm(p), vnorm(q), m * m * (3 - 2 * m))); v[o + 3] = n[0]; v[o + 4] = n[1]; v[o + 5] = n[2]; }
   for (let i = 0; i + 1 < th.length; i++) for (let k = 0; k < seg; k++) { const a = i * W + k, b = a + W; x.push(a, b, b + 1, a, b + 1, a + 1); }
   return { v: new Float32Array(v), x: new Uint16Array(x) };
 }

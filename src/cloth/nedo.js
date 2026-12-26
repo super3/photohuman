@@ -160,7 +160,7 @@ export class Nedo {
   /** New shape at rest for the same sheet, e.g. after a slider. */
   setRest(x) {
     const { gl, sheet: { use, fans, bend, H, D } } = this, F = new Float32Array(W * D * H * 4), A = new Float32Array(F.length), len = [], v = (a, b) => [x[3 * b] - x[3 * a], x[3 * b + 1] - x[3 * a + 1], x[3 * b + 2] - x[3 * a + 2]];
-    use.forEach((i, k) => fans[i].forEach((s, q, all) => {
+    use.forEach((i, k) => fans[i].forEach((s, q) => {
       const o = ((k >> 6) * W * D + (k & 63) + W * q) * 4, b = s.next, p = s.prev;
       if (b >= 0) { const e = v(i, s.a), f = v(i, b), l = Math.hypot(...e), c = cross(e, f), w = Math.hypot(...c), h = w / l; len.push(l); if (w > 1e-12) F.set([1 / l, -dot(e, f) / l / w, 1 / h, w / 2], o); }
       const hinge = (p0, p1, e0, e1, z) => { const e = v(e0, e1), l = Math.hypot(...e), n = cross(v(p0, e0), v(p0, e1)), m = cross(v(p1, e1), v(p1, e0)); A[o + z] = l * (bend ? (bend[p0] + bend[p1] + bend[e0] + bend[e1]) / 4 : 1); A[o + z + 1] = Math.atan2(dot(e, cross(n, m)) / l, dot(n, m)); };
@@ -171,7 +171,7 @@ export class Nedo {
   }
   /** Puts the whole sheet onto the target, at rest. */
   reset(to) {
-    const { gl, sheet: { N, H, rows } } = this; this._state(); this.at = this.it = 0; fullscreen(gl, this.p.reset, this.f.end[0], { ...this.t, uN: N, tTo: to });
+    const { gl, sheet: { N } } = this; this._state(); this.at = this.it = 0; fullscreen(gl, this.p.reset, this.f.end[0], { ...this.t, uN: N, tTo: to });
     for (let k = 0; k < 2; k++) fullscreen(gl, this.p.out, this.f.out[k], { tM: this.t.tM, tX: this.t.X0, tTo: to });
   }
   /** One frame of dt seconds in `substeps` parts with `iterations` rounds each. target, targetPrev: what holds the cloth, at the end of this frame and of the one before; home: [now, before], where the
