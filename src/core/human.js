@@ -2,6 +2,7 @@
 // Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
 import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident } from './math.js';
+import { Flesh } from './flesh.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
@@ -48,7 +49,7 @@ export class Human {
     this._static(0, this.nGeo, a.skinIdx, a.skinWgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
     this.J = Array.from({ length: 16 }, ident); this.Jflat = new Float32Array(256); this.Jlast = new Float32Array(256); this.head = ident(); this.prevHead = ident();
-    this._vao(); this.dirtyShape = true; this.first = true;
+    this._vao(); this.dirtyShape = true; this.first = true; this.flesh = new Flesh(this);
   }
   /** Uploads skinning and, if given, ring data for vertices [off, off+n). */
   _static(off, n, idx, wgt, ring) {
@@ -132,6 +133,7 @@ export class Human {
   _express() {
     const { a, cur, rest, expr } = this, n = this.nMove; for (let i = 0; i < n; i++) { cur[i * 4] = rest[i * 3]; cur[i * 4 + 1] = rest[i * 3 + 1]; cur[i * 4 + 2] = rest[i * 3 + 2]; }
     for (let s = 0; s < 68; s++) { const w = expr[s]; if (Math.abs(w) < 1e-4) continue; for (let k = a.exprOff[s], e = a.exprOff[s + 1]; k < e; k++) { const v = a.exprIdx[k] * 4; cur[v] += w * a.exprDelta[k * 3]; cur[v + 1] += w * a.exprDelta[k * 3 + 1]; cur[v + 2] += w * a.exprDelta[k * 3 + 2]; } }
+    this.flesh?.apply(cur, expr);
     for (let e = 0; e < 2; e++) { const c = this.eyes[e], L = this.lids[e]; for (let k = 0; k < L.length; k += 2) { const v = L[k] * 4, r = L[k + 1], x = cur[v] - c[0], y = cur[v + 1] - c[1], z = cur[v + 2] - c[2], d = Math.hypot(x, y, z); if (d < r) { const q = r / d; cur[v] = c[0] + x * q; cur[v + 1] = c[1] + y * q; cur[v + 2] = c[2] + z * q; } } }
     const gl = this.gl, h = Math.ceil(n / W); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, cur.subarray(0, h * W * 4));
   }
