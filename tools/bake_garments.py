@@ -782,7 +782,7 @@ def sheet(id,h=.018):
     for p,k,lo,hi,a0,a1 in (('front',.8,1.1,1.38,.09,.18),('back',.5,1.18,1.4,.08,.17)):   # fades out down the middle of chest and back: with a short edge, what raised arms push up would fold over the collar in one hard step
         i=np.unique(gq[pn==p]); hold[i]=np.maximum(hold[i],k*smooth(lo,hi,y[i])*(1-smooth(a0,a1,np.abs(S[i,0]))))
     for k in (1,2):   # the shoulder goes with the skeleton as well: raised arms fold the cloth over the tip of it, and a layer that does not feel itself would stay folded when they come down
-        i=np.intersect1d(gq[np.isin(pn,('front','back'))],gq[np.isin(pn,('sleeve'+'LR'[k-1],))]); hold=np.maximum(hold,.95*(1-smooth(.06,.16,np.linalg.norm(S-S[i[S[i,1].argmax()]],axis=1))))
+        i=np.intersect1d(gq[np.isin(pn,('front','back'))],gq[np.isin(pn,('sleeve'+'LR'[k-1],))]); hold=np.maximum(hold,.95*(1-smooth(.11,.24,np.linalg.norm(S-S[i[S[i,1].argmax()]],axis=1))))
     ends=[('front','hem'),('back','hem')]*('hemrib' not in names)+[(c,'wrist') for c in('sleeveL','sleeveR')]*('cuffL' not in names)
     for c in ends: bend[new[M.g[M.curve[c]]]]=5
     if id=='shirt': r=(pn=='front')&(np.abs(M.uv[q][:,0])<.02); bend[gq[r]]=np.maximum(bend[gq[r]],3)
