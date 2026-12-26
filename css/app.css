@@ -41,7 +41,7 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 #view{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab;outline:none}
 #view.drag{cursor:grabbing}
 .plate{position:absolute;background:#0f0f0fd1;border-radius:12px}
-#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:36px;display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
+#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
 #brand strong{font-size:14px;font-weight:620;letter-spacing:-.005em}
 #fps{color:#bebdb7;font-variant-numeric:tabular-nums}
 #fps:empty{display:none}

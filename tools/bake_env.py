@@ -7,7 +7,7 @@ OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets','env')
 LIST=[('office','poly_haven_studio','Office by the window',.115,1.),('softbox','studio_small_08','Softbox studio',.30,1.),('loft','brown_photostudio_02','White loft',.60,1.),('manor','photo_studio_loft_hall','Green room',.45,1.),
  ('lodge','cayley_interior','Lodge at dusk',.10,1.),('neon','neon_photostudio','Neon studio',.47,1.),('harbor','venice_sunset','Harbour sunset',.72,1.),('plain','kloppenheim_06','Open sky',.30,1.),('forest','hochsal_forest','Overcast woods',.45,1.),('city','shanghai_bund','City at night',.62,1.)]
 # exposure correction where the light from the front is much brighter than the room
-LEVEL=dict(lodge=.72)
+LEVEL=dict(lodge=.72,city=.5)
 def dirs(h,w):
     v=(np.arange(h)+.5)/h; u=(np.arange(w)+.5)/w; lat=np.pi/2-v*np.pi; ph=(u-.5)*2*np.pi; c=np.cos(lat)[:,None]
     return np.stack([np.sin(ph)[None]*c,np.repeat(np.sin(lat)[:,None],w,1),-np.cos(ph)[None]*c],-1), np.repeat((np.cos(lat)*(np.pi/h)*(2*np.pi/w))[:,None],w,1)
