@@ -11,6 +11,7 @@ import os, sys, json, time, copy, argparse, numpy as np
 from collections import defaultdict
 from scipy.spatial import cKDTree, Delaunay
 import numba as nb
+import rig
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); A=os.path.join(ROOT,'assets'); OUT=os.path.join(A,'garments')
 rng=np.random.default_rng(7); B_META=json.load(open(f'{A}/human.json')); B_STANCE=B_META.get('stance',1); B_MIX=[q['name'] for q in B_META.get('bodyMix',[]) if [*q['of']]==['figure']]      # B_MIX: shapes the ordinary man has beyond the slider
 def cr2(a,b): return a[...,0]*b[...,1]-a[...,1]*b[...,0]
@@ -26,11 +27,9 @@ class Body:
         m=s.meta=json.load(open(f'{A}/human.json')); b=open(f'{A}/human.bin','rb').read()
         def g(k):
             a=m['arrays'][k]; x=np.frombuffer(b,a['dtype'],int(np.prod(a['shape'])),a['off']).reshape(a['shape']); return x*a['scale'] if 'scale' in a else x
-        s.P=g('base').astype(float); s.J=g('joints').astype(float); s.JN=m['joints']; s.par=m['parents']; rG=g('rGeo').astype(int); s.region=g('region')
+        s.P=g('base').astype(float); s.J=np.concatenate([g('joints'),g('joints2')]).astype(float); s.JN,s.par=rig.NAMES,rig.PARENTS; assert m['joints']+m['rig']['joints']==s.JN,'bake_rig.py has not run'; s.axes=np.array([h['axis'] for h in m['rig']['helpers']]); rG=g('rGeo').astype(int); s.region=g('region')
         s.F=np.concatenate([rG[g('idx_skinHead')].reshape(-1,3),rG[g('idx_skinBody')].reshape(-1,3)]); s.F=s.F[s.region[s.F][:,:,7].min(1)>0] # outer skin only
-        s.W=np.zeros((len(s.P),16)); si,sw=g('skinIdx'),g('skinWgt')/255.
-        for k in range(4): np.add.at(s.W,(np.arange(len(s.P)),si[:,k]),sw[:,k])
-        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint'); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta'))] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
+        s.W=rig.spread(g('skinIdx'),g('skinWgt')); s.arm=s.W[:,rig.ARMS].sum(1); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=np.concatenate([g('bodyJoint'),g('bodyJoint2')],1); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta'))] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
         F=s.F; s.sb=np.concatenate([np.c_[s.used,s.used,s.used],F,np.c_[F[:,0],F[:,1],F[:,1]],np.c_[F[:,1],F[:,2],F[:,2]],np.c_[F[:,2],F[:,0],F[:,0]]])  # collision samples: corners, centres, edge middles
         s.sb=np.unique(np.sort(s.sb,1),axis=0); s.sb=s.sb[thin(s.P[s.sb].mean(1),.0045)]; s.N=s.normals(s.P)
     def at(s,**k):
@@ -44,15 +43,17 @@ class Body:
         for k in range(3): np.add.at(n,s.F[:,k],f)
         return norm(n)
     def pose(s,rot):
-        """rot: {joint: axis-angle}. Returns posed vertices and joint matrices."""
+        """rot: {joint: axis-angle}. Returns posed vertices and the matrices of joints and helpers, as _rig() in src/core/human.js."""
         from scipy.spatial.transform import Rotation as R
-        T=[None]*16
-        for j in range(16):
+        T=[None]*len(s.JN)
+        for j in range(len(s.JN)):
             r=R.from_rotvec(rot.get(s.JN[j],[0,0,0])).as_matrix(); L=np.eye(4); L[:3,:3]=r; L[:3,3]=s.J[j]-r@s.J[j]; T[j]=L if s.par[j]<0 else T[s.par[j]]@L
+        for h,x in zip(rig.HELPERS,s.axes):
+            q=R.from_rotvec(rot.get(h['by'],[0,0,0])).as_quat(); o=s.JN.index(h['of']); r=R.from_rotvec(x*2*np.arctan2(q[:3]@x,q[3])*(h['share']-(h['of']==h['by']))).as_matrix(); L=np.eye(4); L[:3,:3]=r; L[:3,3]=s.J[o]-r@s.J[o]; T.append(T[o]@L)
         T=np.array(T); H=np.c_[s.P,np.ones(len(s.P))]; return np.einsum('ij,jkl,il->ik',s.W,T[:,:3],H),T
     def samples(s,P,span=None,bare=-9):
         """Points and normals of the skin and how much of each is arm; span=(low, high): only what lies between these heights in the rest pose, and below `bare` only the arms: the rest is under trousers, and cloth must not find itself between the two."""
-        n=s.normals(P); b=s.sb; a=s.W[b][:,:,[9,10,11,13,14,15]].sum(-1).mean(1)
+        n=s.normals(P); b=s.sb; a=s.arm[b].mean(1)
         if span: y=s.P[b].mean(1)[:,1]; k=(y>span[0])&(y<span[1])&((y>bare)|(a>.4)); b,a=b[k],a[k]
         return P[b].mean(1),norm(n[b].mean(1)),a
 
@@ -630,15 +631,15 @@ def lap(n,F):
     e=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); e=np.concatenate([e,e[:,::-1]]); A=sp.csr_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)); A.data[:]=1; d=np.asarray(A.sum(1)).ravel(); return sp.diags(1/np.maximum(d,1))@A
 def closest_body(B,X,cls=None):
     """Nearest point on the outer skin: three corner vertices and weights. cls per point: 1 sleeve (arm skin only), 0 body and legs (never the arm, nor the other leg), .5 anywhere."""
-    F=B.F; c=B.P[F].mean(1); arm=B.W[F][:,:,[9,10,11,13,14,15]].sum(-1).mean(1); cls=np.full(len(X),.5) if cls is None else cls; low=X[:,1]<.80; out=[np.zeros((len(X),3),int),np.zeros((len(X),3)),np.zeros((len(X),3))]
+    F=B.F; c=B.P[F].mean(1); arm=B.arm[F].mean(1); cls=np.full(len(X),.5) if cls is None else cls; low=X[:,1]<.80; out=[np.zeros((len(X),3),int),np.zeros((len(X),3)),np.zeros((len(X),3))]
     sets=[(cls==.5,arm>=0)]+[((cls==1)&(X[:,0]*s>0),(arm>.25)&(c[:,0]*s>0)) for s in(1,-1)]+[((cls==0)&~low,arm<.6)]+[((cls==0)&low&(X[:,0]*s>=0),(arm<.05)&(c[:,0]*s>0)) for s in(1,-1)]
     for m,f in sets:
         if not m.any(): continue
         F_=F[f]; x=X[m][:,None]; _,I=cKDTree(c[f]).query(X[m],k=24); a,b,d=B.P[F_[I,0]],B.P[F_[I,1]],B.P[F_[I,2]]; e0,e1=b-a,d-a; v=x-a; d00=(e0*e0).sum(-1);d01=(e0*e1).sum(-1);d11=(e1*e1).sum(-1);d20=(v*e0).sum(-1);d21=(v*e1).sum(-1); D=d00*d11-d01*d01+1e-18; w1=(d11*d20-d01*d21)/D; w2=(d00*d21-d01*d20)/D; w=np.stack([1-w1-w2,w1,w2],-1); w=np.clip(w,0,None); w/=w.sum(-1,keepdims=True); p=a*w[...,:1]+b*w[...,1:2]+d*w[...,2:]; e=np.linalg.norm(p-x,axis=-1); j=e.argmin(1); r=np.arange(len(j)); out[0][m]=F_[I[r,j]]; out[1][m]=w[r,j]; out[2][m]=p[r,j]
     return out
-def bind(B,g,k=.6):
-    """Skin weights (from the body, smoothed over the cloth), body binding and rest gap."""
-    n=len(g['P']); L=lap(n,g['F']); f,w,p=closest_body(B,g['P'],g.get('cls')); W=(B.W[f]*w[...,None]).sum(1); W[:,4]+=W[:,5]+W[:,6]+W[:,7]; W[:,5:8]=0
+def bind(B,g,k=.6,kind='top'):
+    """Skin weights (from the body, smoothed over the cloth), body binding and rest gap. Worked out for trunk and arms first; rig.soften() then divides them among legs and helpers."""
+    n=len(g['P']); L=lap(n,g['F']); f,w,p=closest_body(B,g['P'],g.get('cls')); skin=(B.W[f]*w[...,None]).sum(1); W=rig.fold(skin); W[:,4]+=W[:,5]+W[:,6]+W[:,7]; W[:,5:8]=0
     nb_=norm((B.N[f]*w[...,None]).sum(1)); gap=((g['P']-p)*nb_).sum(1); up=g['P'][:,1]>1.28; near=(1-smooth(.007,.020,gap))*up; near=np.maximum(near,L@near); k=(k+(1-k)*near)[:,None]     # cloth lying on the shoulders is carried by the skin, cloth standing off follows the neck less
     W=np.c_[W[:,:3],W[:,3:4]+W[:,4:5]*(1-k),W[:,4:5]*k,W[:,5:]]; W0=W.copy()
     import scipy.sparse as sp; q=np.array(sorted(cKDTree(g['P']).query_pairs(.0042))).reshape(-1,2); q=q[np.abs(np.subtract(*g.get('cls',np.zeros(n))[q].T))<.6]; K=sp.csr_matrix((np.ones(2*len(q)+n),(np.r_[q[:,0],q[:,1],np.arange(n)],np.r_[q[:,1],q[:,0],np.arange(n)])),(n,n)); K=sp.diags(1/np.asarray(K.sum(1)).ravel())@K
@@ -646,7 +647,7 @@ def bind(B,g,k=.6):
     n0=near.copy()
     for _ in range(6): n0=.5*n0+.5*(L@n0); W0=.5*W0+.5*(L@W0)
     n0=(K@n0)[:,None]; W=W+(K@W0-W)*n0; W=K@W
-    i=np.argsort(-W,1)[:,:4]; v=np.take_along_axis(W,i,1); v/=v.sum(1,keepdims=True); q=np.floor(v*255+.5).astype(int); q[:,0]+=255-q.sum(1); g.update(skinIdx=i.astype(np.uint8),skinWgt=q.astype(np.uint8),bindIdx=np.c_[f,f[:,:1]].astype(np.uint16),bindWgt=np.c_[w,0*w[:,:1]].astype(np.float32),gap=gap.astype(np.float32)); return g
+    i,q=rig.soften(kind,W,skin,g['ring'],g['P']); g.update(skinIdx=i,skinWgt=q,bindIdx=np.c_[f,f[:,:1]].astype(np.uint16),bindWgt=np.c_[w,0*w[:,:1]].astype(np.float32),gap=gap.astype(np.float32)); return g
 @nb.njit(cache=True,parallel=False,fastmath=True)
 def raycast(O,D,A,E1,E2,tmax,hit):
     for i in range(len(O)):
@@ -707,13 +708,13 @@ def save(g,meta,id):
         while len(blob)%4: blob.append(0)
         e['dtype']=str(a.dtype); e['off']=len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); man[k]=e
     c=np.array([0,.9,0]); put('pos',g['P']-c,1); 'PF' in g and put('posF',g['PF']-c,1); put('ring',g['ring'].astype(np.uint16)); put('skinIdx',g['skinIdx']); put('skinWgt',g['skinWgt']); put('bindIdx',g['bindIdx']); put('bindWgt',np.round(g['bindWgt']*65535).astype(np.uint16)); put('gap',g['gap'],1); put('rGeo',g['rg'].astype(np.uint16)); put('rUV',(g['uv']/g['size']).astype(np.float32)); put('rTan',g['tanIdx'].astype(np.uint16)); put('rAng',np.c_[g['tanAng'],g['hand']*3.],1); put('rSeam',np.clip(np.c_[g['dist'],g['along']],-3,3),1); put('rInfo',np.c_[g['part'],g['style']].astype(np.uint8)); put('idx',g['I'].astype(np.uint16)); 
-    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,mixed=B_MIX,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
+    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,rig=B_META['rig']['version'],mixed=B_MIX,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
 
-def complete(g,B,openings,neck=.6):
-    g['ring']=rings(len(g['P']),g['F']); g['N']=ring_normals(g['P'],g['ring']); tangents(g); bind(B,g,neck); g['hidden']=hidden(B,g,openings); return g
-def both(pt,B,M,x,xF,o,openings,extra=None,neck=.6):
+def complete(g,B,openings,neck=.6,kind='top'):
+    g['ring']=rings(len(g['P']),g['F']); g['N']=ring_normals(g['P'],g['ring']); tangents(g); bind(B,g,neck,kind); g['hidden']=hidden(B,g,openings); return g
+def both(pt,B,M,x,xF,o,openings,extra=None,neck=.6,kind='top'):
     """Render mesh on the man's body and the same vertices on the woman's; skin is hidden only where both cover it."""
-    g,R=finish(pt,B[1],M,x,dict(o),extra); w,_=finish(pt,B[2],M,xF,dict(o,woman=True),extra); assert len(g['P'])==len(w['P']); complete(g,B[1],openings(x),neck); g['PF']=w['P']; h=dict(P=w['P'],F=g['F'],cls=g['cls']); n=norm((B[2].N[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)); q=(B[2].P[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)
+    g,R=finish(pt,B[1],M,x,dict(o),extra); w,_=finish(pt,B[2],M,xF,dict(o,woman=True),extra); assert len(g['P'])==len(w['P']); complete(g,B[1],openings(x),neck,kind); g['PF']=w['P']; h=dict(P=w['P'],F=g['F'],cls=g['cls']); n=norm((B[2].N[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)); q=(B[2].P[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)
     g['gap']=np.minimum(g['gap'],((w['P']-q)*n).sum(1)).astype(np.float32); g['hidden']=g['hidden']&hidden(B[2],h,openings(xF)); return g
 def top_done(pt,B,M,x,xF,o,op,extra=None,neck=.6):
     g=both(pt,B,M,x,xF,o,op,extra=extra,neck=neck); id=o['id']; bake_map(pt,g,M,x,xF,1024,f'{OUT}/{id}.jpg'); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); sheet(id); return g
@@ -740,7 +741,7 @@ def settled(pt,M,x,B,under,keep=.35,slope=.12,gap=.0055,level=.6,top=1.24):
     # the hem line, by direction
     cz=.02; ang=lambda q:np.arctan2(q[:,0],q[:,2]-cz); e=on&(V<low+.004); a=ang(y[e]); o=np.argsort(a); a,h=a[o],y[e][o,1]; t=np.linspace(-np.pi,np.pi,181)[:-1]; H=gaussian_filter1d(np.interp(t,a,h,period=2*np.pi),7,mode='wrap'); H1=H+(np.percentile(H,30)-H)*level; y[:,1]+=np.interp(ang(y),t,H1,period=2*np.pi)*0+on*(1-smooth(low,low+.20,V))**1*(np.interp(ang(y),t,H1,period=2*np.pi)-np.interp(ang(y),a,h,period=2*np.pi)*(1-smooth(low,low+.05,V))-np.interp(ang(y),t,H,period=2*np.pi)*smooth(low,low+.05,V))
     # how far out the body and the trousers reach, and the cloth, by direction and height
-    NA,dy=96,.01; y0=y[on,1].min()-.03; NY=int((top+.05-y0)/dy)+1; W=B.W[B.used]; skin=B.P[B.used][W[:,[9,10,11,13,14,15]].sum(1)<.2]; q=np.r_[skin,under]; q=q[(q[:,1]>y0-.02)&(q[:,1]<top+.06)]
+    NA,dy=96,.01; y0=y[on,1].min()-.03; NY=int((top+.05-y0)/dy)+1; skin=B.P[B.used][B.arm[B.used]<.2]; q=np.r_[skin,under]; q=q[(q[:,1]>y0-.02)&(q[:,1]<top+.06)]
     cell=lambda q:((ang(q)/(2*np.pi)+.5)*NA,(q[:,1]-y0)/dy); rad=lambda q:np.hypot(q[:,0],q[:,2]-cz)
     def fill(G,ok):
         from scipy.ndimage import distance_transform_edt; k=np.concatenate([ok]*3,1); i=distance_transform_edt(~k,return_distances=False,return_indices=True); return np.concatenate([G]*3,1)[i[0],i[1]][:,NA:2*NA]
@@ -894,7 +895,7 @@ def trouser_pattern(o):
     L=2*(plen(dict(pt.p('fL').curves)['waist'])+plen(dict(pt.p('bL').curves)['waist'])); pt.add(Panel('band',strip=dict(along=[(('fR','waist'),True),(('fL','waist'),True),(('bL','waist'),True),(('bR','waist'),True)],length=L,height=o['band'],scale=(1.,.975),profile=[(0,.0),(.001,.9),(.004,1.),(.017,1.),(.030,1.)]),part=1)); return pt
 def leg_axis(B,y):
     """Centre and half circumference of the left leg by height, measured on the body."""
-    P=B.P[B.used]; W=B.W[B.used]; P=P[(P[:,0]>0)&(W[:,8:].sum(1)<.3)]; Y=np.linspace(.03,.76,30); c=[]
+    P=B.P[B.used]; W=(B.arm+B.W[:,8]+B.W[:,12])[B.used]; P=P[(P[:,0]>0)&(W<.3)]; Y=np.linspace(.03,.76,30); c=[]
     for q in Y: k=P[np.abs(P[:,1]-q)<.014]; c.append([(k[:,0].min()+k[:,0].max())/2,(k[:,2].min()+k[:,2].max())/2] if q>.10 else None)
     k=next(i for i,v in enumerate(c) if v); c=np.array([c[k]]*k+c[k:]); return np.interp(y,Y,c[:,0]),np.interp(y,Y,c[:,1])
 def spread(P,k): Q=P.copy(); Q[:,0]+=np.sign(P[:,0])*k*smooth(.90,.55,P[:,1])*smooth(0,.02,np.abs(P[:,0])); return Q
@@ -944,7 +945,7 @@ def make_jeans(B,a,id='jeans'):
         else: p.lines=[(f(pocket(.131,.866,.138,.150)),4),(f(poly([.062,.941],[.200,.941])),4),(f(poly([.018,.978],[.250,1.000])),4)] if J else [(f(poly([.070,.925],[.200,.930])),5),(f(poly([.070,.913],[.200,.918])),7)]
         if not J: p.lines.append((f(poly([.105,.066],[.106,.48],[.112,.80]) if p.name[0]=='f' else poly([.108,.066],[.106,.48],[.114,.74])),13))      # pressed crease
     pt.styles={'inseam':4 if J else 1,'crotch':4 if J else 1,'side':1,'hem':6 if J else 8,('band','seam'):4 if J else 1,'waist':4 if J else 1}
-    o=dict(id=id,h=.0165,fine={'hem':.011,'waist':.012},thick={0:.0016 if J else .0012,1:.0034},hem_k=1.8,hems={(p,'hem'):.02 for p in('fL','bL','fR','bR')},over=f'{a.cache}/sneakers_layer.npz'); op=lambda x:[(np.concatenate([loop(pt,M,x,p+s,'hem') for p in 'fb']),.03) for s in 'LR']+[(loop(pt,M,x,'band','free'),.03)]; g=both(pt,B,M,x,xF,o,op); bake_map(pt,g,M,x,xF,1024,f'{OUT}/{id}.jpg'); save(g,dict(kind='bottom',map=id+'.jpg'),id); layer(a,id,x,xF,M.T); return g
+    o=dict(id=id,h=.0165,fine={'hem':.011,'waist':.012},thick={0:.0016 if J else .0012,1:.0034},hem_k=1.8,hems={(p,'hem'):.02 for p in('fL','bL','fR','bR')},over=f'{a.cache}/sneakers_layer.npz'); op=lambda x:[(np.concatenate([loop(pt,M,x,p+s,'hem') for p in 'fb']),.03) for s in 'LR']+[(loop(pt,M,x,'band','free'),.03)]; g=both(pt,B,M,x,xF,o,op,kind='bottom'); bake_map(pt,g,M,x,xF,1024,f'{OUT}/{id}.jpg'); save(g,dict(kind='bottom',map=id+'.jpg'),id); layer(a,id,x,xF,M.T); return g
 def make_chinos(B,a): return make_jeans(B,a,'chinos')
 
 # ---- shoes: lofted, not simulated. Every piece is closed or ends inside another one, so there is nothing to see through from any side.
@@ -1072,7 +1073,7 @@ def make_sneakers(B,a):
             dr=np.gradient(np.r_[r[-2],r,r[1]],an[1])[1:-1]; pt_=mc+u*r[:,None]+np.stack([-np.sin(an),np.cos(an)],1)*dr[:,None]; Z.append(np.c_[pt_+u*.0022,np.full(25,y)])
         Z=np.array(Z); Z[:,-1]=Z[:,0]; o_=norm((Z-Z.mean(1,keepdims=True))*[1,1,0]); Z[-1]-=o_[-1]*.0040; l5=arc(Z,0); a5=arc(Z,1)[5]; grid(wld(Z),np.dstack([np.broadcast_to(a5,l5.shape),l5.mean(1,keepdims=True).repeat(25,1)]),SOCK,dirw(o_),name='sock')
     g=assemble_('sneakers',np.concatenate(G),np.concatenate(Ug),np.concatenate(U),np.concatenate(Up),np.concatenate(Us),np.concatenate(T),np.concatenate(Tp),np.concatenate(Tin),lines,parts,np.zeros((len(parts),2)),1.,pst); g['tag']=np.array(tag)[g['pid']]
-    complete(g,B,[]); h=B.P[:,1]; g['hidden']=(h<.19).astype(np.uint8); save(g,dict(kind='shoes'),'sneakers')
+    complete(g,B,[],kind='shoes'); h=B.P[:,1]; g['hidden']=(h<.19).astype(np.uint8); save(g,dict(kind='shoes'),'sneakers')
     r=[np.r_[P,P[g['F']].mean(1)] for P in (shoe_fit(Bs[0],b,g) for b in Bs[1:])]; n=[np.r_[ring_normals(P[:len(g['P'])],g['ring']),norm(np.cross(P[g['F'][:,1]]-P[g['F'][:,0]],P[g['F'][:,2]]-P[g['F'][:,0]]))] for P in r]; P=np.r_[g['P'],g['P'][g['F']].mean(1)]; k=np.ones(len(P),bool)
     for s in (1,-1): m=P[:,0]*s>0; c=P[m&(P[:,1]>.14)].mean(0); k[m]=((P[m]-c)*n[0][m])[:,[0,2]].sum(1)>-.004      # only what faces outwards can hold cloth up
     k|=P[:,1]<.05; np.savez(f'{a.cache}/sneakers_layer.npz',p=r[0][k],n=n[0][k],pF=r[1][k],nF=n[1][k]); return g

@@ -214,7 +214,8 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1
 },
 "sneakers": {
 "kind": "shoes",
@@ -348,7 +349,8 @@
 "dtype": "uint8",
 "off": 776712
 }
-}
+},
+"rig": 1
 },
 "jeans": {
 "kind": "bottom",
@@ -492,7 +494,8 @@
 "dtype": "uint8",
 "off": 453368
 }
-}
+},
+"rig": 1
 },
 "tee": {
 "kind": "top",
@@ -709,7 +712,8 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1
 },
 "turtleneck": {
 "kind": "top",
@@ -926,7 +930,8 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1
 },
 "shirt": {
 "kind": "top",
@@ -1143,7 +1148,8 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1
 },
 "chinos": {
 "kind": "bottom",
@@ -1287,7 +1293,8 @@
 "dtype": "uint8",
 "off": 458820
 }
-}
+},
+"rig": 1
 },
 "hoodie": {
 "kind": "top",
@@ -1504,6 +1511,7 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1
 }
 }
