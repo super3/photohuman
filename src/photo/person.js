@@ -54,7 +54,7 @@ async function jpeg(px, size, quality) {
 /** A face that fills little of a large picture: the head and its hair again from the file, where it has more pixels. -> [Photo, face], or null if that would bring little. */
 async function closer(source, photo, face) {
   const [x, y, w, h] = face.box, s = hypot(w, h) / 1.45; if (min(1 / photo.scale, MAX / (s * 4)) < 1.25) return null;
-  try { const p = await readPhoto(source, [x + w / 2 - s * 1.9, y + h / 2 - s * 1.7, s * 3.8, s * 4].map(v => v / photo.scale)), k = p.of[0] / photo.width; return [p, { ...face, points: null, box: [x * k - p.of[2], y * k - p.of[3], w * k, h * k] }]; } catch (e) { console.info('photo: not read again, ' + (e.cause?.message || e.message)); return null; }
+  try { const p = await readPhoto(source, [x + w / 2 - s * 1.9, y + h / 2 - s * 1.7, s * 3.8, s * 4].map(v => v / photo.scale)), k = p.of[0] / photo.width, q = face.points; return [p, { ...face, points: q && { ...q, p: q.p.map((v, i) => v * k - p.of[2 + i % 2]) }, box: [x * k - p.of[2], y * k - p.of[3], w * k, h * k] }]; } catch (e) { console.info('photo: not read again, ' + (e.cause?.message || e.message)); return null; }
 }
 /** A fit found in such a part, as it lies in the whole photo. */
 const whole = (fit, { of }, photo) => { const k = of[0] / photo.width; return { ...fit, size: [photo.width, photo.height], K: fit.K.map((v, i) => (i > 1 ? v + of[i] : v) / k), lm2d: fit.lm2d.map((v, i) => (v + of[2 + i % 2]) / k) }; };
