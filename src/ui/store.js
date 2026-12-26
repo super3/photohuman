@@ -4,6 +4,11 @@ import { clamp } from './dom.js';
 const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'quality', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+/** Limits of the settings that belong to no module: light, lens and picture. The sliders of the panel and the checks of pasted settings both read them. */
+export const LIMITS = {
+  envYaw: [-180, 180], envIntensity: [0, 2.5], exposure: [.2, 3], lens: [24, 135], aperture: [0, 60], contrast: [.7, 1.6], saturation: [0, 1.8], warmth: [-1, 1], bloom: [0, .4], vignette: [0, 1], grain: [0, .2], sharpen: [0, 1], backdropColor: [0, 1],
+  ...Object.fromEntries(['key', 'rim'].flatMap(k => [[k + '.yaw', [-360, 360]], [k + '.pitch', [-40, 85]], [k + '.power', [0, 10]], [k + '.size', [.5, 30]], [k + '.warm', [-1, 1]]])),
+};
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 export const put = (o, path, v) => { const p = path.split('.'), l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
@@ -63,10 +68,10 @@ export class Store {
   changed(k) { const d = this.def(k); return d !== undefined && !same(d, this.get(k)); }
   reset(keys) { const c = {}; for (const k of keys) if (this.changed(k)) c[k] = this.def(k); if (Object.keys(c).length) this.batch(c); }
 
-  /** Learns from the modules' controls what a pasted or saved setting may be; a colour with its own picker is free. */
+  /** Learns from LIMITS and the modules' controls what a pasted or saved setting may be. colors: settings with a colour picker, each with the named colours it knows besides '#rrggbb'. */
   learn() {
-    const E = this.e, C = (E.controls || []).filter(c => c.key); this.ranges = {}; this.renamed = {}; this.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) }; for (const c of C) if (c.renamed) this.renamed[c.key] = c.renamed; // choices an earlier version called something else
-    for (const c of C) if (c.type === 'range') this.ranges[c.key] = c; else if (c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !C.some(x => x.key === c.key && x.type === 'color')) this.options[c.key] = new Set([...c.options.map(x => x.value), this.get(c.key)]);
+    const E = this.e, C = (E.controls || []).filter(c => c.key); this.ranges = {}; this.renamed = {}; this.colors = {}; for (const k in LIMITS) this.ranges[k] = { min: LIMITS[k][0], max: LIMITS[k][1] }; this.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) }; for (const c of C) if (c.renamed) this.renamed[c.key] = c.renamed; // choices an earlier version called something else
+    for (const c of C) if (c.type === 'range') this.ranges[c.key] = c; else if (c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !C.some(x => x.key === c.key && x.type === 'color')) this.options[c.key] = new Set([...c.options.map(x => x.value), this.get(c.key)]); else if (c.type === 'color') this.colors[c.key] = new Set(C.filter(x => x.key === c.key && x.options).flatMap(x => x.options.map(y => y.value)));
   }
   /** Compact form: only what differs from the defaults. */
   export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; if (s.blend) o.blend = s.blend; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k])) o[g][k] = s[g][k]; return o; }

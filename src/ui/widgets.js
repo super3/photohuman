@@ -1,4 +1,5 @@
 // Controls bound to the store. Each returns {el, sync(), keys}; sync() refreshes from the present value and is cheap to call often.
+import { LIMITS } from './store.js';
 import { h, icon, clamp } from './dom.js';
 let uid = 0; const id = () => `c${++uid}`;
 const digits = s => Math.max(0, Math.min(3, Math.ceil(-Math.log10(s || .01) - 1e-9)));
@@ -58,7 +59,7 @@ export function lampPad(S, base, view) {
   const D = Math.PI / 180, dir = () => { const y = S.get(base + '.yaw') * D, p = S.get(base + '.pitch') * D; return [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)]; };
   const toXY = d => { const t = Math.acos(clamp(d[2], -1, 1)), r = t < Math.PI / 2 ? Math.sin(t) * IN : IN + (t / (Math.PI / 2) - 1) * (OUT - IN), l = Math.hypot(d[0], d[1]) || 1; return [C + d[0] / l * r, C - d[1] / l * r]; };
   const fromXY = (x, y) => { x -= C; y = C - y; let r = Math.hypot(x, y); const l = r || 1; r = Math.min(r, OUT); const t = r < IN ? Math.asin(r / IN) : (1 + (r - IN) / (OUT - IN)) * Math.PI / 2, s = Math.sin(t); return [x / l * s, y / l * s, Math.cos(t)]; };
-  const setDir = d => { const pitch = clamp(Math.asin(clamp(d[1], -1, 1)) / D, -40, 85), yaw = Math.atan2(d[0], d[2]) / D; S.mark(base + '.dir'); S.raw(base + '.yaw', Math.round(yaw)); S.raw(base + '.pitch', Math.round(pitch)); S.emit(base); S.save(); sync(); };
+  const setDir = d => { const pitch = clamp(Math.asin(clamp(d[1], -1, 1)) / D, ...LIMITS[base + '.pitch']), yaw = Math.atan2(d[0], d[2]) / D; S.mark(base + '.dir'); S.raw(base + '.yaw', Math.round(yaw)); S.raw(base + '.pitch', Math.round(pitch)); S.emit(base); S.save(); sync(); };
   const draw = d => {
     const w = N * 2, im = g.createImageData(w, w), a = im.data; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = (i / 2 - C) / IN, y = (C - j / 2) / IN, r2 = x * x + y * y, k = (j * w + i) * 4; if (r2 < 1.04) { const z = Math.sqrt(Math.max(0, 1 - r2)), l = Math.max(0, x * d[0] + y * d[1] + z * d[2]), v = 34 + 205 * Math.pow(l, .8); a[k] = v; a[k + 1] = v * .985; a[k + 2] = v * .96; a[k + 3] = 255 * clamp((1.02 - Math.sqrt(r2)) * IN * 2 * .5); } }
     g.putImageData(im, 0, 0); g.lineWidth = 2; g.strokeStyle = '#ffffff26'; g.beginPath(); g.arc(w / 2, w / 2, OUT * 2, 0, 7); g.stroke();
