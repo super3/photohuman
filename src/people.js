@@ -41,7 +41,7 @@ export async function create(engine) {
   const isLocal = id => !!id && !!list.find(x => x.id === id)?.local, wore = {}; let bare = false, mask = null;
   const clothed = () => !!self.current && (!!self.current.local || !!self.blended && isLocal(self.blended.id)), kindOf = id => engine.clothes?.garments?.[id]?.kind;
   function dress() {
-    if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; if (w.length) { const m = new Uint8Array(H.nBody); for (const g of w) for (let i = 0; i < m.length; i++) m[i] |= g.hidden[i]; H.setHidden(m); } else H.setHidden(null); } return; }
+    if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; H.setHidden(w.length ? engine.clothes.mask : null); } return; }
     const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (engine.clothes || c[k] === 'none') c[k] = wore[k] || d[k]; }
     // cloth missing (still loading, or its download failed): the body below the collar is not drawn at all
     const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
@@ -60,7 +60,7 @@ export async function create(engine) {
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
       if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = list.find(x => x.id === id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
-      if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = S || {}, { acting, ...look } = engine.defaults || {}; engine.set(structuredClone(look)); engine.set(structuredClone(rest)); }   // start from the plain defaults so nothing of the last person sticks
+      if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
       self.blended = null; H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S }); engine.reset = true; dress(); await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
     /** Moves the current person's face and skin towards another person. amount 0..1; id null undoes it. Fast repeated calls collapse into the last one. */
@@ -71,7 +71,7 @@ export async function create(engine) {
     async _blend({ id, amount }) {
       const A = self.current; if (!A) return; const wanted = () => self.current === A && !queued, e = id && id !== A.id && list.find(x => x.id === id); if (!e) { if (self.blended) { self.blended = null; H.setPerson(A); await tell(A, wanted); self.trim(); } return; }
       const B = await get(e); if (self.current !== A) return; self.blended = { id, amount }; dress();
-      const p = { ...A, base: lerp(A.base, B.base, amount), joints: lerp(A.joints, B.joints, amount), eyes: A.eyes.map((x, i) => x.map((v, k) => v + (B.eyes[i][k] - v) * amount)), tex: mixTex(A.tex, B.tex, amount), blend: { id, amount } };
+      const p = { ...A, base: lerp(A.base, B.base, amount), joints: lerp(A.joints, B.joints, amount), eyes: A.eyes.map((x, i) => x.map((v, k) => v + (B.eyes[i][k] - v) * amount)), tex: mixTex(A.tex, B.tex, amount), folds: A.local || B.local, blend: { id, amount } };
       H.setPerson(p); await tell(p, wanted); if (!queued) self.trim(); await new Promise(r => setTimeout(r));
     },
     thumb: e => e.local ? e.thumbURL || '' : base + e.thumb,

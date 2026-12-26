@@ -3,7 +3,7 @@
 // SKIN = {id: {lum, red, blue}} are deliberate changes to a cast member's tone (log units). Pictures are read and written through python (numpy, opencv).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, mkdtempSync } from 'fs'; import { spawnSync } from 'child_process'; import path from 'path'; import os from 'os'; import { fileURLToPath, pathToFileURL } from 'url';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../..'), { bake, prepare, headData, unpack } = await import(process.env.HE_TEXTURE ? pathToFileURL(process.env.HE_TEXTURE) : '../../src/photo/texture.js'), { browSet } = await import('../../src/photo/look.js');
-export const SKIN = { samuel: { lum: -.32, red: .04, blue: -.09 }, kenji: { red: .02, blue: -.07 } };
+export const SKIN = { samuel: { lum: -.32, red: .04, blue: -.09 } };
 const [id, fitFile, photoFile, maskFile] = process.argv.slice(2), out = /[\/.]/.test(id) ? path.resolve(id) : `${root}/assets/people/${id}`, tmp = mkdtempSync(os.tmpdir() + '/skin-'), size = +(process.env.HE_SIZE || 2048), py = (code, ...a) => { const r = spawnSync('python3', ['-c', code, ...a], { encoding: 'utf8' }); if (r.status) throw new Error(r.stderr.slice(-1500)); return r.stdout; };
 try {
   const info = JSON.parse(py(`import sys,json,numpy as np,cv2

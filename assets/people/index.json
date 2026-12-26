@@ -2,7 +2,7 @@
  {
   "id": "samuel",
   "name": "Samuel",
-  "blurb": "64, retired teacher",
+  "blurb": "Age 64",
   "scale": 5.2135152465739843e-05,
   "thumb": "samuel/thumb.jpg",
   "mesh": "samuel/mesh.bin",
@@ -75,7 +75,7 @@
  {
   "id": "ingrid",
   "name": "Ingrid",
-  "blurb": "31, violin maker",
+  "blurb": "Age 31",
   "scale": 5.2092856212035566e-05,
   "thumb": "ingrid/thumb.jpg",
   "mesh": "ingrid/mesh.bin",
@@ -135,7 +135,7 @@
  {
   "id": "mei",
   "name": "Mei",
-  "blurb": "27, architect",
+  "blurb": "Age 27",
   "scale": 5.2130602752234616e-05,
   "thumb": "mei/thumb.jpg",
   "mesh": "mei/mesh.bin",
@@ -195,7 +195,7 @@
  {
   "id": "arjun",
   "name": "Arjun",
-  "blurb": "34, documentary editor",
+  "blurb": "Age 34",
   "scale": 5.219247824871552e-05,
   "thumb": "arjun/thumb.jpg",
   "mesh": "arjun/mesh.bin",
@@ -257,7 +257,7 @@
  {
   "id": "rosa",
   "name": "Rosa",
-  "blurb": "53, chef",
+  "blurb": "Age 53",
   "scale": 5.211903417417149e-05,
   "thumb": "rosa/thumb.jpg",
   "mesh": "rosa/mesh.bin",
@@ -309,64 +309,9 @@
   }
  },
  {
-  "id": "amara",
-  "name": "Amara",
-  "blurb": "28, sprinter",
-  "scale": 5.220701227475884e-05,
-  "thumb": "amara/thumb.jpg",
-  "mesh": "amara/mesh.bin",
-  "albedo": "amara/albedo.jpg",
-  "relief": "amara/relief.jpg",
-  "params": {
-   "hair": {
-    "style": "afro",
-    "melanin": 0.97,
-    "redness": 0.05,
-    "grey": 0,
-    "hairline": 0.28,
-    "temples": 0.5
-   },
-   "beard": {
-    "style": "none"
-   },
-   "brows": {
-    "grey": 0,
-    "thickness": 0.66,
-    "density": 0.22,
-    "arch": 0.58,
-    "length": 0.85,
-    "height": 0.22
-   },
-   "eyes": {
-    "color": "darkbrown"
-   },
-   "skin": {
-    "wrinkles": 0.1
-   },
-   "clothes": {
-    "top": "tee",
-    "topColor": "#b98a4e"
-   },
-   "body": {
-    "height": -0.032,
-    "weight": -0.05,
-    "muscle": 0.56,
-    "figure": -0.95,
-    "bust": 0.1,
-    "shoulders": 0.01,
-    "chest": -0.06,
-    "waist": 0.09,
-    "hips": 0.03,
-    "neckSize": -0.2,
-    "arms": 0.07,
-    "legs": 0.1
-   }
-  }
- },
- {
   "id": "tomas",
   "name": "Tomas",
-  "blurb": "46, mountain guide",
+  "blurb": "Age 46",
   "scale": 5.2182326685047005e-05,
   "thumb": "tomas/thumb.jpg",
   "mesh": "tomas/mesh.bin",
@@ -420,64 +365,6 @@
     "hips": -0.09,
     "arms": 0.19,
     "legs": 0.09
-   }
-  }
- },
- {
-  "id": "kenji",
-  "name": "Kenji",
-  "blurb": "73, potter",
-  "scale": 5.206299115225926e-05,
-  "thumb": "kenji/thumb.jpg",
-  "mesh": "kenji/mesh.bin",
-  "albedo": "kenji/albedo.jpg",
-  "relief": "kenji/relief.jpg",
-  "params": {
-   "hair": {
-    "style": "slick",
-    "melanin": 0.85,
-    "grey": 0.93,
-    "hairline": 0.8,
-    "thinning": 0.12
-   },
-   "beard": {
-    "style": "none"
-   },
-   "brows": {
-    "grey": 0.6,
-    "thickness": 0.15,
-    "density": 0.13,
-    "length": 1.3,
-    "arch": -0.09,
-    "height": 0.61
-   },
-   "lashes": {
-    "length": 0.45,
-    "density": 0.5,
-    "thickness": 0.8
-   },
-   "eyes": {
-    "color": "brown"
-   },
-   "skin": {
-    "wrinkles": 1
-   },
-   "clothes": {
-    "top": "sweatshirt",
-    "topColor": "#3c4045"
-   },
-   "body": {
-    "height": -0.212,
-    "weight": -0.29,
-    "muscle": -0.65,
-    "figure": 0.85,
-    "bust": -0.15,
-    "shoulders": -0.29,
-    "chest": -0.03,
-    "waist": 0.17,
-    "hips": -0.18,
-    "arms": 0.02,
-    "legs": -0.05
    }
   }
  }

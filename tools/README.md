@@ -4,7 +4,7 @@ The app needs none of this: everything these scripts make is already in `assets/
 
 ## What they need
 
-Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
+Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers onnxruntime scikit-image trimesh xatlas fast-simplification omegaconf einops` (rooms), `torch transformers scipy huggingface_hub` (`bake_sounds.py`) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
 
 Downloads go into `models/` in the root of the repository (git ignores it), or into the folder that `HE_MODELS` names. Get only what your tool needs:
 
@@ -15,27 +15,50 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/pred/ck/glr_large/` | `model.tflite`, `metadata.json` | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_large) |
 | `models/pred/ck/gmr/` | `model.tflite`, `metadata.json` | [google/gmr-v4](https://huggingface.co/google/gmr-v4/tree/main/v4_0/tflite/gmr_head) |
 | `models/hdri/` | `<name>.hdr`, 2K | [Poly Haven](https://polyhaven.com), names in `../docs/CREDITS.md` |
-| `models/hdri8k/` | `<name>.hdr`, 8K, for the floors (`bake_floor.py` needs the 2K file as well) | Poly Haven |
+| `models/hdri8k/` | `<name>.hdr`, 8K, for the rooms (`bake_rooms.py` needs the 2K file as well) | Poly Haven |
+| `models/sam2.1-hiera-small/`, `models/lama_fp32.onnx` | cuts out furniture, paints what stood behind it (`bake_rooms.py`) | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) |
+| `models/TripoSR/` | `config.yaml`, `model.ckpt` and the folder `tsr/` of the code: turns a cut-out into a solid model (`solids.py`, for `bake_rooms.py`) | [stabilityai/TripoSR](https://huggingface.co/stabilityai/TripoSR), [VAST-AI-Research/TripoSR](https://github.com/VAST-AI-Research/TripoSR) |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
-| any folder | the voice model and voices for `bake_voice.mjs`, the dictionaries for `bake_voice.py` (paths are arguments) | links in `../docs/CREDITS.md` |
+| any folder | for `bake_voice.mjs`: the packed voice model as `model.bin` | `phonon-31m-en-webgpu`, link in `../docs/CREDITS.md` |
+| the same folder | `tokenizer.json` (there `tokenizer.5.0.0.json`) and the voices as `<Name>.safetensors` | `phonon-31m-en` and `phonon-voices`, links there |
+| any folder | the dictionaries for `bake_voice.py` (paths are arguments) | links there |
 
 ## What makes what
 
 | Tool | Makes |
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
-| `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
-| `bake_garments.py` | `assets/garments/*` and the fabric tiles |
-| `bake_env.py`, `bake_floor.py` | `assets/env/*`: rooms, their lights and floors |
-| `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
+| `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
+| `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
+| `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
+| `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
+| `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
+| `bake_voice.mjs` | `assets/voice/`: the voice model in parts, the voices, the recorded speeches |
+| `bake_voice.py` | `assets/voice/words_*`, `guess_*`: how words are pronounced |
+| `bake_sounds.mjs`, `bake_sounds.py` | `assets/voice/sounds.bin`: how to find each speech sound, for the lips |
+| `phonon.ts` | `vendor/phonon/phonon.js`, from the sources of the voice runtime (steps at its top) |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
+| `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
+| `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
 
 `head_to_body.npy` says which vertex of GNM's body model matches which vertex of its head model.
+
+## The rooms
+
+`rooms.json` describes each place in metres and `bake_rooms.py` turns that into a model with pictures. Distances in the room are x to the right, y up from the floor, z towards the viewer, with the person at 0, 0; they turn with `turn` (degrees). Directions are `[a, e]` in degrees as seen from the panorama: `a` 0 behind the person and 90 to the right, `e` up.
+
+- `spaces`: the first is the room. The others are niches, doorways and further rooms `of` one of its walls (or `in` another space); `door` or `panes` say where the wall is open (only the glass itself: handles and reflections in it are `gone` cards just outside, or they would appear in the view). `walls`: single walls that stand at an angle; with `like` (two points on another wall) a wall nobody could see takes its picture from there, to and fro, and with `thing` it steps aside like furniture when it would come between camera and person.
+- `boxes`: furniture with straight sides. `turn` turns a box, `fixed` means part of the building (with `in` it disappears together with the wall of that space, when the camera is outside), `colour` (linear red, green, blue) is for one the panorama hardly shows, boxes and cards with the same `thing` belong together.
+- `cards`: everything else, cut out of the panorama inside `at` (left, right, bottom, top). `foot` is the direction of the point where it touches the floor, `far` its distance if it hangs. SAM finds the outline in `at` or in each of the `parts` (with points `yes` and `no`); `poly`, `lines` (first number: width) and `cut` are drawn by hand. `solid` (how many triangles) makes a real model of it with TripoSR instead of a flat picture: for everything that stands free on the floor, because a flat or bent picture of a chair falls apart when the camera goes round it. The network must see the whole thing; where something else hides part of it, outline it with `whole` and the rest is painted first. The tool then finds how the model has to stand on the floor to cover the cut-out and prints the overlap: below about 0.8 look for the reason. `gone` paints it away and does not show it. `from`, `to`, `y` stand it on a line of the room instead.
+- `clean`: outlines of what else lies on the floor and has to be painted away, such as cables and the feet of removed chairs.
+- `outline`: open country; where the level ground ends, all the way round. Things in front of it are cards.
+
+To check a description, `bake_rooms.py <id> --look <folder>` draws it over the panorama and shows the cut-outs; `--draft` bakes without painting. A full run takes some minutes per room and a few more for each solid, a repeated one far less, because the answers of the networks are kept in `models/rooms/`. Things to know: a line that is straight in the picture of a wall is straight in the app only if the wall is where it says, so fit walls to window frames and skirting first; a wall must not end in the plane of another one but 2 cm before it, or its edge shines through (`door` spaces keep away by themselves); look at rooms in a wide window, all the way round; whatever the panorama did not see (the far side of a box, the inside of a doorway) shows the opposite side, the side next to it or a painted guess.
 
 ## The built-in people
 
@@ -45,6 +68,8 @@ Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit 
 python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
 ```
 
-Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Four faces were touched up afterwards: `people/retouch.py <in> <out>` (Kenji, Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; `retouch.py` always does all four, so copy back only the face you baked again. `people/thumbs.mjs` makes the little portraits and comes last.
+Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Three faces were touched up afterwards: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; `retouch.py` always does all three, so copy back only the face you baked again. `people/thumbs.mjs` makes the little portraits and comes last.
+
+After a change of a man's chest (`chestMan` in `bodymix.py`): `python3 tools/bodymix.py`, then `python3 tools/bake_garments.py sweatshirt hoodie turtleneck shirt tee --sim --only man --cache DIR`, with the folder of the last full bake: the women's drapes are taken from there. Add `--on` to take the men's drapes there over to the new chest instead of sewing them anew; after a change of a few millimetres that is enough and keeps the folds. The present ones were made in two steps: sewn anew on a first version of the chest (only shirt and tee with `--on` even then, because the shirt sewn anew stood off at the front like a bell), then all five with `--on`; a last change of the table under cloth that stands off there needed only the export. The other tables of `bodymix.py` need no new drape.
 
 After a change of the body itself, run in this order: `bake_geometry.py`, `people/shape.py`, `people/cast.py`, `bake_skin.py masks zones body`, `bake_garments.py --sim`. `people/shape.py` starts from `people/source/` again and so brings back the frown of Samuel and Tomas. Right after it run `python3 tools/people/relax.py assets/people /tmp/relaxed` and copy only `mesh.bin` and `scale.json` of these two back to `assets/people/`; their pictures are already done.

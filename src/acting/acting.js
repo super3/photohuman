@@ -5,7 +5,8 @@ import { FEELINGS, zone } from './feelings.js';
 import { Blink, Gaze, Breath, Micro, Posture, aim, drift, spring, rand } from './idle.js';
 import { CLIPS, Clip } from './clips.js';
 import { MOTIONS } from './motions.js';
-import { Talk, VOICES, VOICE_OF } from './talk.js';
+import { Body, both } from './body.js';
+import { Talk, VOICES, OLD, suits } from './talk.js';
 import { FaceVideo } from './video.js';
 
 /** Sliders under "Muscles": label -> face controls at full strength. Two-way sliders have a second set for negative values. */
@@ -23,21 +24,21 @@ const turn = (y, p) => { const a = y / 2, b = p / 2, w = Math.cos(a) * Math.cos(
 export class Acting {
   constructor(engine) {
     this.engine = engine; const H = this.h = engine.human; this.face = new Face(H); this.X = H.exprIndex; this.set = s => weights(H, s); const Z = this.zones = H.meta.expressions.map(zone);
-    engine.addDefaults({ acting: { alive: true, feeling: 'Neutral', strength: 1, voice: 'af_heart', gaze: 'viewer', muscles: Object.fromEntries(MUSCLES.map(m => [m[0], 0])) } });
+    engine.addDefaults({ acting: { alive: true, feeling: 'Neutral', strength: 1, voice: VOICES[0].id, gaze: 'viewer', muscles: Object.fromEntries(MUSCLES.map(m => [m[0], 0])) } });
     this.feel = Object.fromEntries(Object.entries(FEELINGS).map(([k, f]) => [k, { ...f, e: this.set(f.face) }])); this.muscle = MUSCLES.map(([k, , a, b]) => [k, this.set(a), b && this.set(b)]);
     this.fs = Array.from({ length: 68 }, () => ({ x: 0, v: 0 })); const Wz = { brow: 13, lid: 14, cheek: 10, mouth: 10.5, tongue: 14 }; this.fw = Z.map(z => Wz[z]); // springs that carry the face from one feeling to the next
     this.fh = Array.from({ length: 6 }, () => ({ x: 0, v: 0 })); this.ms = Array.from({ length: 3 }, () => ({ x: 0, v: 0 })); this.hs = Array.from({ length: 3 }, () => ({ x: 0, v: 0 }));
     // how much of a feeling's mouth survives while the person talks
     const keep = { lip_corner_puller: .5, cheek_raiser: .85, lip_corner_depressor: .55, jaw_drop: .1, upper_lip_raiser: .3, lower_lip_depressor: .25, dimpler: .4, nose_wrinkler: .8, lip_stretcher: .5, mouth: .5, lip_pressor: 0, lip_tightener: .1, chin_raiser: .15 }; this.talkKeep = H.meta.expressions.map((n, i) => Z[i] === 'brow' || Z[i] === 'lid' ? 1 : (Object.entries(keep).find(([k]) => n.startsWith(k)) || [0, 0])[1]);
-    this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
+    this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.body = new Body(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
-    this.t = 0; this.life = 1; this.laughT = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
+    this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
     this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
     this.talk = new Talk(this); this.video = new FaceVideo(this);
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
     const C = (group, o) => ({ tab: 'Acting', group, ...o }), opt = a => a.map(([value, label]) => ({ value, label }));
     this.controls = [
-      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })) }),
+      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', cols: 4, options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })), renamed: OLD }),
       C('Performances', { label: '', name: 'Performances', type: 'choice', cols: 2, options: [...this.performances.map(p => ({ value: p.id, label: p.label })), { value: 'stop', label: 'Stop' }], get: () => this.playing, set: v => { v === 'stop' ? this.stop() : this.play(v); } }),
       C('Feeling', { key: 'acting.feeling', label: '', name: 'Feeling', type: 'choice', cols: 2, options: opt(Object.keys(FEELINGS).map(k => [k, k])) }), C('Feeling', { key: 'acting.strength', label: 'Strength', type: 'range', min: 0, max: 1.5, step: .01 }),
       C('Feeling', { key: 'acting.gaze', label: 'Eyes', type: 'choice', cols: 3, options: opt([['viewer', 'At you'], ['around', 'Around'], ['ahead', 'Ahead']]) }), C('Feeling', { key: 'acting.alive', label: 'Alive', type: 'toggle', hint: 'Breathing, blinking and small movements' }),
@@ -53,23 +54,27 @@ export class Acting {
   report(p) { this._status = { ...this._status, busy: false, progress: null, error: null, ...p }; for (const f of this.cbs) try { f(this._status); } catch (e) { console.warn(e); } }
   /** Speaks a text. Resolves when the person has finished (or was stopped). */
   say(text, { voice } = {}) { this._quit(); this.playing = null; return this.talk.say(text, voice || this.engine.params.acting.voice); }
+  /** Gets the voice ready while somebody is still typing. */
+  fetchVoice(voice) { this.warmed ||= this.talk.warm(voice || this.engine.params.acting.voice).then(ok => { if (!ok) this.warmed = null; }); }
   /** 'speech' | 'feelings' | 'range' | 'stop' (labels work too). */
   play(name) {
     const k = String(name).toLowerCase(), id = /range/.test(k) ? 'range' : /feel/.test(k) ? 'feelings' : /speech|talk/.test(k) ? 'speech' : null; this._quit(); if (!id) return this.stop(); this.playing = id;
     if (id === 'speech') return this.talk.monologue(this.engine.params.acting.voice).catch(e => { console.warn(e); this.report({ state: 'error', error: 'speech', text: 'The recorded speech could not be loaded.' }); }).finally(() => { if (this.playing === 'speech') this.playing = null; });
     const c = this.clip = this.clips[id], C = this.clipOut; c.done = -1; this.clipT = 0; this.mix = this.clipW > 0 ? { ...C, e: C.e.slice(), h: C.h.slice(), k: 1 } : null; /* flow on from the pose of the last one */ this.report({ state: 'playing', text: '' }); return new Promise(r => { this.clipEnd = r; });
   }
-  motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : null; if (!id) return; this.flipSide = -this.flipSide; for (const m of this.moves) if (m.t > .25 || m.id === id) m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
+  motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : /twist/.test(k) ? 'twist' : /turn/.test(k) ? 'turn' : /raise|arm|stretch/.test(k) ? 'raise' : null; if (!id || id === 'turn' && this.moves.some(m => m.id === id)) return; /* nobody stops half way round */ this.flipSide = -this.flipSide; for (const m of this.moves) if ((m.t > .25 || m.id === id) && m.id !== 'turn') m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
   useVideo(file) { this._quit(); this.playing = 'video'; return this.video.use(file).finally(() => { if (this.playing === 'video') this.playing = null; }); }
   _quit() { this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
-  /** A new person gets a fitting voice, unless the user has chosen one. */
-  setPerson(p) { const a = this.engine.params.acting; if (!p || p.id === this.person) return; this.person = p.id; this.blinker.wake(); const own = p.params?.acting?.voice || VOICE_OF[p.id] || (p.params?.beard?.style && p.params.beard.style !== 'none' ? 'am_michael' : null); if (own && (a.voice === (this.given || 'af_heart') || p.params?.acting?.voice)) a.voice = this.given = own; }
+  /** A new person gets a fitting voice, unless the visitor has chosen one. */
+  setPerson(p) { if (!p || p.id === this.who?.id) return; this.who = p; this.blinker.wake(); this.fitVoice(); }
+  /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
+  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice === (this.given || VOICES[0].id)) a.voice = v; this.given = v; }
   /** Holds still (sound included) while a photo is rendered. */
   pause(on = true) { if (on && !this.paused && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; } /* never caught in the middle of a blink */ this.paused = on; this.talk.pause(on); this.video.pause(on); }
 
   update(engine, dt) {
-    if (this.off || this.paused) return; dt = clamp(dt, 0, .12); this.t += dt; const P = engine.params.acting, H = this.h, X = this.X, t = this.t, w = this.w, G = this.gazer, d1st = this.begun ? dt : 9; w.fill(0); this.begun = true; // the first picture starts settled
+    if (this.off || this.paused) return; dt = clamp(dt, 0, .12); this.t += dt; this.fitVoice(); const P = engine.params.acting, H = this.h, X = this.X, t = this.t, w = this.w, G = this.gazer, d1st = this.begun ? dt : 9; w.fill(0); this.begun = true; // the first picture starts settled
     this.life += ((P.alive ? 1 : 0) - this.life) * (1 - Math.exp(-dt * 5)); const life = this.life < .002 ? 0 : this.life;
     const talk = this.talk.update(dt), vid = this.video.update(dt); const tw = talk.w, vw = vid.w;
     // --- performance clip
@@ -77,15 +82,16 @@ export class Acting {
     this.clipW = clamp(this.clipW + (this.clip ? dt / .3 : -dt / .45)); if (this.clip) this.still += (this.clip.def.still - this.still) * (1 - Math.exp(-dt * 9)); const cw = smooth(0, 1, this.clipW), still = cw * this.still; if (this.clipW && !this.clip) { C.gaze = null; }
     // --- feeling, carried by springs so any change flows
     const F = this.feel[P.feeling] || this.feel.Neutral, S = clamp(+P.strength || 0, 0, 1.5), alone = (1 - cw) * (1 - vw); const pulse = life * F.e.length ? 1 + life * .07 * drift(t, .33, 5) : 1;
-    for (let s = 0; s < 68; s++) { const f = this.fs[s]; spring(f, F.e[s] * S * pulse, this.fw[s], 1, d1st); w[s] = f.x * alone * (1 - tw * (1 - this.talkKeep[s])); }
+    this.hush = tw > .3 ? 1 : Math.max(0, this.hush - dt / 2.5); const quiet = F.laugh ? Math.max(tw, smooth(0, .5, this.hush)) : tw; // somebody who laughs does not burst out right after the last word
+    for (let s = 0; s < 68; s++) { const f = this.fs[s]; spring(f, F.e[s] * S * pulse, this.fw[s], 1, d1st); w[s] = f.x * alone * (1 - quiet * (1 - this.talkKeep[s])); }
     const fh = this.fh, aim6 = [F.head[0], F.head[1], F.head[2], F.lean || 0, F.sh || 0, (F.laugh || 0) * smooth(.15, .7, S)]; for (let i = 0; i < 6; i++) spring(fh[i], aim6[i] * (i < 5 ? S > 1 ? 1 + (S - 1) * .4 : S : 1), i < 3 ? 6.5 : 6, 1, d1st);
-    let nod = fh[0].x * alone, yaw = fh[1].x * alone, roll = fh[2].x * alone, lean = fh[3].x * alone, sh = fh[4].x * alone, laugh = fh[5].x * alone * (1 - tw) * (life > 0 ? 1 : 0);
+    let nod = fh[0].x * alone, yaw = fh[1].x * alone, roll = fh[2].x * alone, lean = fh[3].x * alone, sh = fh[4].x * alone, laugh = fh[5].x * alone * (1 - quiet) * (life > 0 ? 1 : 0);
     if (cw > 0) { for (let s = 0; s < 68; s++) w[s] += C.e[s] * cw; nod += C.h[0] * cw; yaw += C.h[1] * cw; roll += C.h[2] * cw; lean += C.lean * cw; sh += C.sh * cw; laugh += C.laugh * cw; }
     // --- laughter: bouts of quick chest pulses
     if (laugh > .05) { const L = this; L.laughT += dt; if (!L.bout || L.laughT > L.bout.d + L.bout.gap) { L.laughT = 0; L.bout = { d: rand(1.1, 2), gap: rand(.5, 1.5), f: rand(4.3, 5) }; } const b = L.bout, lt = L.laughT, env = smooth(0, .12, lt) * (1 - smooth(b.d * .5, b.d, lt)) * laugh, p = env * (.5 - .5 * Math.cos(2 * Math.PI * b.f * lt)), rest = laugh * (1 - env); lean += .016 * p; sh += .55 * p; nod += -.035 * env + .02 * p; w[X.jaw_drop] += .1 * p - .16 * rest * w[X.jaw_drop]; for (const n of ['eyes_closed_l', 'eyes_closed_r']) w[X[n]] += .1 * env; w[X.lip_stretcher_l] += .05 * p; w[X.lip_stretcher_r] += .05 * p; }
     // --- speech
-    let seal = 0; if (tw > 0) { for (let s = 0; s < 68; s++) w[s] += talk.e[s] * tw; seal = talk.seal * tw; nod += talk.head[0] * tw; yaw += talk.head[1] * tw; roll += talk.head[2] * tw; lean += talk.lean * tw; if (talk.blink && life > .5) this.blinker.ask();
-      const kind = tw * (P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S)) * (this.playing === 'speech' ? 1 : .6); for (let s = 0; s < 68; s++) w[s] += this.warm[s] * kind; } // people look a little friendlier when they speak to someone
+    let seal = 0; if (tw > 0) { for (let s = 0; s < 68; s++) w[s] += talk.e[s] * tw; seal = talk.seal * tw; nod += talk.head[0] * tw; yaw += talk.head[1] * tw; roll += talk.head[2] * tw; lean += talk.lean * tw; if (talk.blink && life > .5) this.blinker.ask(); }
+    const calmFace = P.feeling === 'Neutral' ? 1 : Math.max(0, 1 - S), kind = tw; this.glow = Math.max(kind, this.glow * Math.exp(-dt / 4)); if (this.glow > .002) { const k = this.glow * calmFace * alone; for (let s = 0; s < 68; s++) w[s] += this.warm[s] * k; } // people look a little friendlier when they speak to someone, and it fades slowly afterwards
     // --- idle life
     const calm = life * (1 - still) * (1 - vw); this.breath.speech = tw > .5 ? talk.breath : null; const br = life * (this.breath.update(dt, (F.breath || 1) * (1 + .5 * laugh)) - .3) * (1 - .5 * vw);
     if (life) { this.micro.update(dt, calm * (1 - tw) * (P.feeling === 'Neutral' || !S ? 1 : .4), w); const m = this.micro.head; nod += m[0]; yaw += m[1]; roll += m[2];
@@ -93,29 +99,29 @@ export class Acting {
       a('inner_brow_raiser_l', .31, 11); a('inner_brow_raiser_r', .29, 12); a('outer_brow_raiser_l', .23, 13); a('outer_brow_raiser_r', .27, 14); a('brow_lowerer_l', .21, 15); a('brow_lowerer_r', .19, 16); a('lid_tightener_l', .37, 17); a('lid_tightener_r', .35, 18); a('lip_corner_puller_l', .16, 19); a('lip_corner_puller_r', .18, 20); a('lip_pressor_l', .22, 21, .7 * (1 - tw)); a('lip_pressor_r', .24, 22, .7 * (1 - tw)); a('dimpler_l', .13, 23, .6); a('cheek_raiser_l', .2, 24, .5); a('cheek_raiser_r', .22, 25, .5); }
     // --- requested head motions
     let mt = [0, 0, 0], mw = 19, mz = .8, ml = 0, mlid = 0; for (const m of this.moves) { m.t += dt; if (m.end) m.k = Math.max(0, m.k - dt / .25); /* another one has taken over */ const v = m.m.at(m.t, m.s), k = smooth(0, 1, m.k); for (let i = 0; i < 3; i++) mt[i] += v[i] * k; mw = m.m.w; mz = m.m.z; ml = Math.max(ml, m.m.lean * k); mlid = Math.max(mlid, (m.m.lids?.(m.t) || 0) * k); const e = k * smooth(0, .25, m.t) * (1 - smooth(m.m.d - .5, m.m.d, m.t)); for (let s = 0; s < 68; s++) w[s] += m.e[s] * e * (1 - tw * (1 - this.talkKeep[s])); } this.moves = this.moves.filter(m => m.t < m.m.d && m.k > 0); this.mLean = (this.mLean || 0) + (ml - (this.mLean || 0)) * (1 - Math.exp(-dt * (ml ? 12 : 3)));
-    for (let i = 0; i < 3; i++) spring(this.ms[i], mt[i], mw, mz, dt); const M = this.ms.map(s => s.x);
+    for (let i = 0; i < 3; i++) spring(this.ms[i], mt[i], mw, mz, dt); const M = this.ms.map(s => s.x), B = this.body.update(dt, this.moves, calm, H.cloth?.stiff);
     // --- copied from a video
     if (vw > 0) { for (let s = 0; s < 68; s++) w[s] = w[s] * (1 - vw) + vid.e[s] * vw; nod = nod * (1 - vw) + vid.head[0] * vw; yaw = yaw * (1 - vw) + vid.head[1] * vw; roll = roll * (1 - vw) + vid.head[2] * vw; }
     // --- muscles are added on top
     for (const [k, a, b] of this.muscle) { const v = this.mus[k] = (this.mus[k] || 0) + ((+P.muscles[k] || 0) - (this.mus[k] || 0)) * (1 - Math.exp(-d1st * 24)); if (Math.abs(v) < 1e-4) continue; const e = v > 0 || !b ? a : b, m = Math.abs(v); for (let s = 0; s < 68; s++) w[s] += e[s] * m; }
     // --- body and head
-    const eyeMid = [0, 1, 2].map(i => (H.eyes[0][i] + H.eyes[1][i]) / 2), cam = engine.eyePos && !engine.photo ? engine.eyePos : engine.camPos(); let mode = P.gaze; const toCam = aim(ident(), xform(this.J[5], eyeMid), cam); // as seen from the body
-    const lim = this.gone ? BACK : OUT; this.gone = Math.abs(toCam[0]) > lim[0] || Math.abs(toCam[1]) > lim[1]; if (this.gone && mode === 'viewer') mode = 'ahead'; const base = mode === 'viewer' ? toCam : [0, 0]; // out of comfortable reach: one glance and they look ahead instead
+    const eyeMid = [0, 1, 2].map(i => (H.eyes[0][i] + H.eyes[1][i]) / 2), cam = engine.eyePos && !engine.photo ? engine.eyePos : engine.camPos(); let mode = P.gaze; const toCam = aim(B.frame, xform(this.J[5], eyeMid), cam); // as seen from the chest
+    if (mode === 'viewer' && !this.gone && B.swing) { G.carry(B.swing); this.follow[0].x -= .75 * B.swing; } /* trunk turns, eyes and head stay on the viewer */ const lim = this.gone ? BACK : OUT; this.gone = Math.abs(toCam[0]) > lim[0] || Math.abs(toCam[1]) > lim[1]; if (this.gone && mode === 'viewer') mode = 'ahead'; const base = mode === 'viewer' ? toCam : [0, 0]; // out of comfortable reach: one glance and they look ahead instead
     const past = (x, d) => Math.sign(x) * Math.max(0, Math.abs(x) - d); // the head does most of the turning, so the eyes stay near their middle
     const fy = spring(this.follow[0], soft(past(base[0], .03) * .75, .55) + (G.away ? .22 * G.off[0] : 0), 5, 1, d1st), fp = spring(this.follow[1], base[1] - EYE * Math.tanh(.55 * base[1] / EYE) + (G.away ? .15 * G.off[1] : 0), 5, 1, d1st); const fol = (1 - still * .8) * (1 - vw);
     nod = soft(nod + fp * fol + M[0], .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
     const hs = this.hs; for (let i = 0; i < 3; i++) hs[i] = [nod, yaw, roll][i]; const lk = this.mLean, p = H.pose, I = H.jointIndex, put = (j, x, y, z) => { const o = I[j] * 3; p[o] = x; p[o + 1] = y; p[o + 2] = z; }, bodySway = calm;
     H.fingers[0] = .15 * calm * drift(t, .13, 71); H.fingers[1] = .15 * calm * drift(t, .11, 72);
-    put('hips', .0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42), .004 * bodySway * drift(t, .09, 43));
-    put('spine_1', lean * .3, 0, -.4 * .004 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 - .008 * br + M[0] * lk * .3, M[1] * lk * .2, 0); put('spine_3', lean * .35 - .012 * br + M[0] * lk * .5, yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
-    put('neck', nod * .42 + .011 * br - lean * .45, yaw * .4, roll * .42); put('head', nod * .58 + .009 * br - lean * .4, yaw * .53, roll * .58);
-    const sr = sh * .055 + .017 * br, d1 = .004 * calm * drift(t, .12, 51), d2 = .004 * calm * drift(t, .1, 52); put('left_shoulder', 0, sh * .02, sr + d1); put('right_shoulder', 0, -sh * .02, -sr + d2); put('left_arm', .004 * bodySway * drift(t, .1, 53), 0, -sr * .8); put('right_arm', .004 * bodySway * drift(t, .09, 54), 0, sr * .8);
-    H.root[0] = .0022 * bodySway * drift(t, .08, 61); H.root[1] = .0006 * br; H.root[2] = .002 * bodySway * drift(t, .07, 62) + lean * .01;
+    const tw3 = B.get('twist') / 3, bow = B.get('bow'), side = B.get('side'), hip = [.0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42) , .004 * bodySway * drift(t, .09, 43) - side]; put('hips', ...(B.turn ? both([0, B.turn, 0], hip) : hip));
+    put('spine_1', lean * .3 + bow * .3, tw3, side * .9 - .4 * .004 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 + bow * .4 - .008 * br + M[0] * lk * .3, tw3 + M[1] * lk * .2, side * .5); put('spine_3', lean * .35 + bow * .3 - .012 * br + M[0] * lk * .5, tw3 + yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
+    put('neck', nod * .42 + .011 * br - lean * .45 - bow * .5, yaw * .4, roll * .42 - side * .3); put('head', nod * .58 + .009 * br - lean * .4 - bow * .4, yaw * .53, roll * .58);
+    const sr = sh * .055 + .017 * br, d1 = .004 * calm * drift(t, .12, 51), d2 = .004 * calm * drift(t, .1, 52); put('left_shoulder', 0, sh * .02, sr + d1 + B.get('liftL')); put('right_shoulder', 0, -sh * .02, -sr + d2 - B.get('liftR')); put('left_arm', ...B.arm(1, [.004 * bodySway * drift(t, .1, 53), 0, -sr * .8])); put('right_arm', ...B.arm(-1, [.004 * bodySway * drift(t, .09, 54), 0, sr * .8])); put('left_elbow', -B.get('bendL'), 0, 0); put('right_elbow', -B.get('bendR'), 0, 0);
+    H.root[0] = .0022 * bodySway * drift(t, .08, 61) + B.get('shift'); H.root[1] = .0006 * br + B.get('rise'); H.root[2] = .002 * bodySway * drift(t, .07, 62) + lean * .01;
     // --- eyes: solve in the head's frame, so they stay on target while the head moves
     const J = this.J, N = H.meta.parents; for (let j = 0; j < 6; j++) { rotAbout(p.subarray(j * 3, j * 3 + 3), H.joints.subarray(j * 3, j * 3 + 3), this.L); if (N[j] < 0) { J[j].set(this.L); J[j][12] += H.root[0]; J[j][13] += H.root[1]; J[j][14] += H.root[2]; } else mul(J[N[j]], this.L, J[j]); }
-    const hm = J[5], fwd = [Math.atan2(hm[8], hm[10]), -Math.asin(clamp(hm[9], -1, 1))]; let gb = base; if (C.gaze && this.clip) gb = [fwd[0] + C.gaze[0], fwd[1] + C.gaze[1]]; else if (mode !== 'viewer') gb = [fwd[0] * .7, fwd[1] * .4]; const lk2 = F.look; if (lk2 && !this.clip) gb = [gb[0] + lk2[0] * S * alone, gb[1] + lk2[1] * S * alone];
+    const hm = J[5], Y = B.frame, fwd = [Math.atan2(hm[8] * Y[0] + hm[10] * Y[2], hm[8] * Y[8] + hm[10] * Y[10]), -Math.asin(clamp(hm[9], -1, 1))]; let gb = base; if (C.gaze && this.clip) gb = [fwd[0] + C.gaze[0], fwd[1] + C.gaze[1]]; else if (mode !== 'viewer') gb = [fwd[0] * .7, fwd[1] * .4]; const lk2 = F.look; if (lk2 && !this.clip) gb = [gb[0] + lk2[0] * S * alone, gb[1] + lk2[1] * S * alone];
     if (talk.look && tw > .5) { G.look(talk.look[0], talk.look[1], talk.look[2]); talk.look = null; } const dir = G.update(dt, gb, mode, life > .5 && vw < .5 && !(this.clip && C.gaze), tw > .5);
-    const mid = xform(hm, eyeMid), dist = this.far += ((mode === 'viewer' && !G.away ? clamp(Math.hypot(cam[0] - mid[0], cam[1] - mid[1], cam[2] - mid[2]), .35, 4) : 2.2) - this.far) * (1 - Math.exp(-d1st * 16)), ch = Math.cos(dir[1]); const tgt = [mid[0] + dist * Math.sin(dir[0]) * ch, mid[1] - dist * Math.sin(dir[1]), mid[2] + dist * Math.cos(dir[0]) * ch];
+    const mid = xform(hm, eyeMid), dist = this.far += ((mode === 'viewer' && !G.away ? clamp(Math.hypot(cam[0] - mid[0], cam[1] - mid[1], cam[2] - mid[2]), .35, 4) : 2.2) - this.far) * (1 - Math.exp(-d1st * 16)), ch = Math.cos(dir[1]); const dy = dir[0] + B.yaw, tgt = [mid[0] + dist * Math.sin(dy) * ch, mid[1] - dist * Math.sin(dir[1]), mid[2] + dist * Math.cos(dy) * ch];
     const bl = this.blinker.update(dt, (F.blink ?? 1) * (tw > .5 ? 1.1 : 1) * (1 - still), life > .5 && vw < .5), shut = this.awake ? [0, 0] : [Math.max(bl[0], mlid), Math.max(bl[1], mlid)]; this.eyeDir = [];
     for (let e = 0; e < 2; e++) {
       let [y, d] = aim(hm, xform(hm, H.eyes[e]), tgt); if (vw > 0) { y = y * (1 - vw) + vid.eye[e][0] * vw; d = d * (1 - vw) + vid.eye[e][1] * vw; } y = soft(y, 36 * DEG); d = soft(d, d < 0 ? UPMAX : 36 * DEG); this.eyeDir.push([y, d]); // [to their left, down]

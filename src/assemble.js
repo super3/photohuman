@@ -1,6 +1,6 @@
 // Creates every module in order; one that fails is reported and skipped. `only` limits the set for tests, e.g. ['skin','eyes'].
 import { createClay } from './materials/clay.js';
-export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', acting: './acting/acting.js', glasses: './glasses.js' };
+export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', acting: './acting/acting.js', glasses: './glasses.js', earrings: './earrings.js' };
 export async function assemble(engine, { only, onProgress, onStage = () => {}, person } = {}) {
   await engine.init(onProgress); engine.failed = {}; engine.moduleOrder = Object.keys(MODULES).filter(k => !only || only.includes(k));
   const src = await Promise.all(engine.moduleOrder.map(k => import(MODULES[k]).catch(e => { engine.failed[k] = e; console.warn(`module ${k}: ${e.message}`); })));

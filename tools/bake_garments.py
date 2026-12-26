@@ -4,7 +4,7 @@
    one that is drawn: the difference is baked into <id>.jpg, man's drape in the upper half, woman's in the lower (red, green: normal, blue: how deep
    in a fold). Output: assets/garments/<id>.bin, <id>.jpg, index.json.
    Shoes come first, then trousers, then tops: each is laid over what is worn under it, which is kept in --cache along with the finished drapes
-   (--sim drapes again instead of using those, some 4 to 8 minutes a garment on two cores; --only man|woman does one body).
+   (--sim drapes again instead of using those, some 4 to 8 minutes a garment on two cores; --only man|woman does one body; --on takes the drapes there are over to a body that has changed a little). --sheet writes only the coarse sheets on which tops move, from finished garments, in seconds.
    Needs numpy, scipy, Pillow and numba (pip install numba).
    python3 tools/bake_garments.py sweatshirt tee ...        (no names = everything; --preview DIR also writes quick shaded PNGs)"""
 import os, sys, json, time, copy, argparse, numpy as np
@@ -12,7 +12,7 @@ from collections import defaultdict
 from scipy.spatial import cKDTree, Delaunay
 import numba as nb
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); A=os.path.join(ROOT,'assets'); OUT=os.path.join(A,'garments')
-rng=np.random.default_rng(7); B_STANCE=json.load(open(f'{A}/human.json')).get('stance',1)
+rng=np.random.default_rng(7); B_META=json.load(open(f'{A}/human.json')); B_STANCE=B_META.get('stance',1); B_MIX=[q['name'] for q in B_META.get('bodyMix',[]) if [*q['of']]==['figure']]      # B_MIX: shapes the ordinary man has beyond the slider
 def cr2(a,b): return a[...,0]*b[...,1]-a[...,1]*b[...,0]
 def norm(v): return v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -30,13 +30,14 @@ class Body:
         s.F=np.concatenate([rG[g('idx_skinHead')].reshape(-1,3),rG[g('idx_skinBody')].reshape(-1,3)]); s.F=s.F[s.region[s.F][:,:,7].min(1)>0] # outer skin only
         s.W=np.zeros((len(s.P),16)); si,sw=g('skinIdx'),g('skinWgt')/255.
         for k in range(4): np.add.at(s.W,(np.arange(len(s.P)),si[:,k]),sw[:,k])
-        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint')
+        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint'); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta'))] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
         F=s.F; s.sb=np.concatenate([np.c_[s.used,s.used,s.used],F,np.c_[F[:,0],F[:,1],F[:,1]],np.c_[F[:,1],F[:,2],F[:,2]],np.c_[F[:,2],F[:,0],F[:,0]]])  # collision samples: corners, centres, edge middles
         s.sb=np.unique(np.sort(s.sb,1),axis=0); s.sb=s.sb[thin(s.P[s.sb].mean(1),.0045)]; s.N=s.normals(s.P)
     def at(s,**k):
         """The same body with sliders moved, e.g. at(figure=-1)."""
         b=copy.copy(s); b.P,b.J=s.P.copy(),s.J.copy()
         for n,w in k.items(): i=s.meta['bodySliders'].index(n); b.P+=w*s.bodyDelta[i]; b.J+=w*s.bodyJoint[i]
+        for of,d in s.mix: b.P[s.mixIdx,2]+=d*np.prod([max(0,q*k.get(n,0)) for n,q in of.items()])       # what several sliders together ask for: a man's chest
         b.N=b.normals(b.P); return b
     def normals(s,P):
         n=np.zeros_like(P); f=np.cross(P[s.F[:,1]]-P[s.F[:,0]],P[s.F[:,2]]-P[s.F[:,0]])
@@ -434,6 +435,10 @@ def sim_top(pt,B,fabs,gap,cut=None,h=(.014,.0090,.0046),layers=(),log='',thick=.
     W,y=refine(pt,M,C.x,h[1],cut); M=W; C=tug(Cloth(W,y,fabs,gap,thick=min(.0055,h[1]*.75)),10); C.run(col0,.1,dt=1/5000,drag=30,mu=.3)
     K=[pose(1-smooth(0,.55,t),smooth(.05,.5,t)*(1-smooth(.55,1,t))) for t in np.linspace(0,1,25)]; C.run(moving(K,lay),1.4,dt=1/5000,drag=9,mu=.08); col=lay(*K[-1]); tug(C,8 if cut else 2).run(col,.5*hang,dt=1/5000,drag=9,mu=.2); say('arms down',C)
     W,y=refine(pt,M,C.x,h[2],cut); M=W; C=tug(Cloth(W,y,fabs,gap,thick=thick),8 if cut else 0); C.run(col,.06,dt=1/8000,drag=40,mu=.4); C.run(col,.45*hang,dt=1/8000,drag=9,mu=.4); C.run(col,.10,dt=1/10000,drag=50,mu=.8); say('hung',C); return C.x
+def sim_on(pt,B,fabs,gap,x,cut=None,h=(0,0,.0046),layers=(),log='',thick=.0040,span=(.78,1.54),cling=0.,**_):
+    """The drape x taken over to a body that has changed by a centimetre or two (--on): the skin pushes the cloth where it has to go, then it hangs out. Three times as fast as sewing anew, and the folds stay the ones that were chosen."""
+    t0=time.time(); M=build(pt,h[2]); W=turned(pt,M,cut) if cut else M; col=Collider(*B.samples(B.pose({})[0],span,1.03 if layers else -9),layers=[tuple(q[thin(l_[0],.0045)] for q in l_) for l_ in (layered(l,bool(cut)) for l in layers)]); C=Cloth(W,x,fabs,gap,thick=thick)
+    z=np.zeros(M.ng); m=np.isin(M.pid,[i for i,p in enumerate(M.names) if p.startswith('front')]); z[M.g[m]]=9.8*cling*(1-smooth(1.05,1.22,M.uv[m,1])); C.cling=z; C.run(col,.15,drag=20,mu=.15); C.run(col,.3,drag=9,mu=.4); C.run(col,.10,dt=1/10000,drag=50,mu=.8); print(log,'taken over',round(time.time()-t0),'s',flush=True); return C.x
 def drape(fn,Bs,cut,old=None,only=None):
     """fn(body, cut) on the man's and on the woman's body, side by side. only: 'man' or 'woman', the other is taken from `old`."""
     import multiprocessing as mp; q=mp.get_context('fork'); r=[]
@@ -702,7 +707,7 @@ def save(g,meta,id):
         while len(blob)%4: blob.append(0)
         e['dtype']=str(a.dtype); e['off']=len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); man[k]=e
     c=np.array([0,.9,0]); put('pos',g['P']-c,1); 'PF' in g and put('posF',g['PF']-c,1); put('ring',g['ring'].astype(np.uint16)); put('skinIdx',g['skinIdx']); put('skinWgt',g['skinWgt']); put('bindIdx',g['bindIdx']); put('bindWgt',np.round(g['bindWgt']*65535).astype(np.uint16)); put('gap',g['gap'],1); put('rGeo',g['rg'].astype(np.uint16)); put('rUV',(g['uv']/g['size']).astype(np.float32)); put('rTan',g['tanIdx'].astype(np.uint16)); put('rAng',np.c_[g['tanAng'],g['hand']*3.],1); put('rSeam',np.clip(np.c_[g['dist'],g['along']],-3,3),1); put('rInfo',np.c_[g['part'],g['style']].astype(np.uint8)); put('idx',g['I'].astype(np.uint16)); 
-    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
+    h=g['hidden']; put('hidden',np.packbits(h>0,bitorder='little')); open(f'{OUT}/{id}.bin','wb').write(blob); ix=f'{OUT}/index.json'; J=json.load(open(ix)) if os.path.exists(ix) else {}; J[id]=dict(meta,stance=B_STANCE,mixed=B_MIX,n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB'); return g
 
 def complete(g,B,openings,neck=.6):
     g['ring']=rings(len(g['P']),g['F']); g['N']=ring_normals(g['P'],g['ring']); tangents(g); bind(B,g,neck); g['hidden']=hidden(B,g,openings); return g
@@ -711,7 +716,7 @@ def both(pt,B,M,x,xF,o,openings,extra=None,neck=.6):
     g,R=finish(pt,B[1],M,x,dict(o),extra); w,_=finish(pt,B[2],M,xF,dict(o,woman=True),extra); assert len(g['P'])==len(w['P']); complete(g,B[1],openings(x),neck); g['PF']=w['P']; h=dict(P=w['P'],F=g['F'],cls=g['cls']); n=norm((B[2].N[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)); q=(B[2].P[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1)
     g['gap']=np.minimum(g['gap'],((w['P']-q)*n).sum(1)).astype(np.float32); g['hidden']=g['hidden']&hidden(B[2],h,openings(xF)); return g
 def top_done(pt,B,M,x,xF,o,op,extra=None,neck=.6):
-    g=both(pt,B,M,x,xF,o,op,extra=extra,neck=neck); id=o['id']; bake_map(pt,g,M,x,xF,1024,f'{OUT}/{id}.jpg'); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
+    g=both(pt,B,M,x,xF,o,op,extra=extra,neck=neck); id=o['id']; bake_map(pt,g,M,x,xF,1024,f'{OUT}/{id}.jpg'); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); sheet(id); return g
 def opened(pt,M,x,lo=.62,hi=.86):
     """Creases sharper than the render mesh can show are opened a little, or their two sides cut through each other."""
     L=lap(M.ng,M.T); fix=np.zeros(M.ng,bool); fix[M.g[~np.isin(M.pid,[i for i,p in enumerate(pt.panels) if p.name in('front','back')])]]=True; y=x.copy()
@@ -748,9 +753,45 @@ def settled(pt,M,x,B,under,keep=.35,slope=.12,gap=.0055,level=.6,top=1.24):
     for _ in range(4): d=np.where(on,.5*d+.5*(L@d),0)
     y[:,[0,2]]+=np.c_[y[:,0],y[:,2]-cz]*(d/np.maximum(r,.03))[:,None]; print('   settled: hem',H.min().round(3),H.max().round(3),'->',H1.min().round(3),H1.max().round(3),' in cm in/out',(D.min()*100).round(1),(D.max()*100).round(1)); return y
 def draped(a,id,B):
-    S=TOPS[id]; pt=S['pattern'](); fabs,gap,kw=S['fabs'](pt),S['gap'](pt),S.get('sim',{}); M,x,xF=sim_cached(a,id,lambda **k:drape(lambda b,c:sim_top(pt,b,fabs,gap,cut=c,layers=under(a),log=id+(' woman' if c else ' man'),**kw),B,S['cut'],**k),pt,kw.get('h',(0,0,.0046))[2]); return pt,M,opened(pt,M,x),settled(pt,M,opened(pt,M,xF),B[2],under(a)[0]['pF'],**S['lie'])
+    S=TOPS[id]; pt=S['pattern'](); was=np.load(f'{a.cache}/{id}.npz') if a.on else None; fabs,gap,kw=S['fabs'](pt),S['gap'](pt),S.get('sim',{}); M,x,xF=sim_cached(a,id,lambda **k:drape(lambda b,c:(sim_on if a.on else sim_top)(*(pt,b,fabs,gap)+((was['xF' if c else 'x'],) if a.on else ()),cut=c,layers=under(a),log=id+(' woman' if c else ' man'),**kw),B,S['cut'],**k),pt,kw.get('h',(0,0,.0046))[2]); return pt,M,opened(pt,M,x),settled(pt,M,opened(pt,M,xF),B[2],under(a)[0]['pF'],**S['lie'])
 def lowest(*op): return float(max(o[-1][0][:,1].min() for o in op))
 def loop(pt,M,x,p,c): return x[M.g[M.curve[(p,c)]]]
+
+# ====================================================================== the sheet that moves
+MOVING=('front','back','hemrib','sleeveL','cuffL','sleeveR','cuffR')
+def sheet(id,h=.018):
+    """The coarse single-ply sheet on which src/cloth/* lets a top move: assets/garments/<id>_sim.bin. Made from the pattern and the finished garment, nothing is draped again.
+    Collar, shirt leaf and hood are left out: they stay with the body, and so does the cloth next to them. Arrays: tri; at, atWgt: where each sheet vertex sits on the garment (three
+    garment vertices, weights); on, onWgt: the sheet triangle that carries each garment vertex (65535 = none) and two of its weights; kind: 0 trunk, 1 left sleeve, 2 right sleeve;
+    hold: 1 = goes with the body, 0 = free; bend: stiffness, 1 = plain cloth."""
+    ix=f'{OUT}/index.json'; J=json.load(open(ix)); m=J[id]; b=open(f'{OUT}/{id}.bin','rb').read(); a={k:np.frombuffer(b,e['dtype'],int(np.prod(e['shape'])),e['off']).reshape(e['shape'])*e.get('scale',1) for k,e in m['arrays'].items()}
+    pt=TOPS[id]['pattern'](); M=build(pt,h); assert abs(atlas(pt,{})-m['size'])<1e-6,'pattern and garment do not belong together'
+    names=np.array([p.name for p in pt.panels]); off=np.array([p.off for p in pt.panels]); keep=np.isin(names,MOVING); t=keep[M.tp]; used=np.unique(M.T[t]); new=np.full(M.ng,-1); new[used]=np.arange(len(used)); T=new[M.T[t]]; n=len(used); q=keep[M.pid]&(new[M.g]>=0)
+    # sheet vertices on the garment: looked up in the pattern, on the outer face
+    P,PF=a['pos'],a['posF']; X=(P+PF)/2; uv,rg,I=a['rUV']*m['size'],a['rGeo'].astype(int),a['idx'].astype(int); I=I[(a['rAng'][:,1]>0)[I].all(1)]; w,i=locate(uv,I,(M.uv+off[M.pid])[q]); e=np.linalg.norm((uv[I[i]]*w[...,None]).sum(1)-(M.uv+off[M.pid])[q],axis=1); o=np.argsort(e,kind='stable'); g=new[M.g[q]][o]; _,f=np.unique(g,return_index=True); f=o[f]; at,atw=rg[I[i[f]]],w[f]; S=(X[at]*atw[...,None]).sum(1)
+    # garment vertices on the sheet: by pattern where they belong to one of its pieces, otherwise (buttons, cords) the nearest point of the front
+    U=(M.uv+off[M.pid]); K=M.tri[t]; w,i=locate(U,K,uv); e=np.linalg.norm((U[K[i]]*w[...,None]).sum(1)-uv,axis=1); o=np.argsort(e,kind='stable'); vg,f=np.unique(rg[o],return_index=True); f=o[f]; assert len(vg)==m['n']; on,onw,miss=i[f],w[f],e[f]; info=np.zeros(m['n'],int); info[rg]=a['rInfo'][:,0]; loose=np.isin(info,{'shirt':[3],'hoodie':[2]}.get(id,[])); rigid=(miss>.004)&~loose
+    front=np.where(M.tp[t]==list(names).index('front'))[0]
+    if loose.any():
+        F=T[front]; x=X[loose][:,None]; k=cKDTree(S[F].mean(1)).query(x[:,0],k=16)[1]; A_,B_,C_=S[F[k,0]],S[F[k,1]],S[F[k,2]]; e0,e1,v=B_-A_,C_-A_,x-A_; d=lambda u,v:(u*v).sum(-1); D=d(e0,e0)*d(e1,e1)-d(e0,e1)**2; w1=(d(e1,e1)*d(v,e0)-d(e0,e1)*d(v,e1))/D; w2=(d(e0,e0)*d(v,e1)-d(e0,e1)*d(v,e0))/D; w=np.clip(np.stack([1-w1-w2,w1,w2],-1),0,None); w/=w.sum(-1,keepdims=True); r=np.arange(len(x)); j=np.linalg.norm(A_*w[...,:1]+B_*w[...,1:2]+C_*w[...,2:]-x,axis=-1).argmin(1); on[loose]=front[k[r,j]]; onw[loose]=w[r,j]
+    on=np.where(rigid,65535,on); y=S[:,1]+m['centre'][1]; hold=smooth(1.35,1.41,y)
+    if rigid.any(): hold=np.maximum(hold,1-smooth(.012,.05,cKDTree(X[rigid]).query(S)[0]))
+    pn=names[M.pid[q]]; kind=np.zeros(n,np.uint8); bend=np.ones(n); gq=new[M.g[q]]
+    for s,k in (('L',1),('R',2)): kind[gq[np.isin(pn,('sleeve'+s,'cuff'+s))]]=k
+    kind[gq[np.isin(pn,('front','back','hemrib'))]]=0; bend[gq[np.isin(pn,('hemrib','cuffL','cuffR'))]]=4
+    for p,k,lo,hi,a0,a1 in (('front',.8,1.1,1.38,.09,.18),('back',.5,1.18,1.4,.08,.17)):   # fades out down the middle of chest and back: with a short edge, what raised arms push up would fold over the collar in one hard step
+        i=np.unique(gq[pn==p]); hold[i]=np.maximum(hold[i],k*smooth(lo,hi,y[i])*(1-smooth(a0,a1,np.abs(S[i,0]))))
+    for k in (1,2):   # the shoulder goes with the skeleton as well: raised arms fold the cloth over the tip of it, and a layer that does not feel itself would stay folded when they come down
+        i=np.intersect1d(gq[np.isin(pn,('front','back'))],gq[np.isin(pn,('sleeve'+'LR'[k-1],))]); hold=np.maximum(hold,.95*(1-smooth(.11,.24,np.linalg.norm(S-S[i[S[i,1].argmax()]],axis=1))))
+    ends=[('front','hem'),('back','hem')]*('hemrib' not in names)+[(c,'wrist') for c in('sleeveL','sleeveR')]*('cuffL' not in names)
+    for c in ends: bend[new[M.g[M.curve[c]]]]=5
+    if id=='shirt': r=(pn=='front')&(np.abs(M.uv[q][:,0])<.02); bend[gq[r]]=np.maximum(bend[gq[r]],3)
+    blob=bytearray(); man={}
+    for k,v,dt,sc in (('tri',T,np.uint16,1),('at',at,np.uint16,1),('atWgt',atw,np.uint16,65535),('on',on,np.uint16,1),('onWgt',onw[:,:2],np.uint16,65535),('kind',kind,np.uint8,1),('hold',hold,np.uint8,255),('bend',bend,np.uint8,16)):
+        while len(blob)%4: blob.append(0)
+        v=np.round(np.asarray(v)*sc).astype(dt); man[k]=dict(shape=list(v.shape),dtype=str(v.dtype),off=len(blob),**({'scale':1/sc} if sc!=1 else {})); blob.extend(np.ascontiguousarray(v).tobytes())
+    open(f'{OUT}/{id}_sim.bin','wb').write(blob); m['sim']=dict(n=n,arrays=man); json.dump(J,open(ix,'w'),indent=0); L=np.linalg.norm(S[T]-S[np.roll(T,-1,1)],axis=-1)*1e3
+    print(id,'sheet',n,'vertices',len(T),'triangles, edges mm',L.mean().round(1),'(',L.min().round(1),'-',L.max().round(1),'), with the body',int(rigid.sum()),'garment vertices, carried apart',int(loose.sum()),len(blob)//1024,'KB'); return S,T,on,onw,X,hold,kind,bend
 
 # ====================================================================== recipes
 def top_cut(o,W,tip,sleeve=.9,cuff=.9,rib=1.,front=.044,seat=.012,dart=.014,sway=.034,long=.96,neck=.95,short=0.):
@@ -818,15 +859,18 @@ def carried(pt,M,x,xF,names,seams,gap=.0045):
     for _ in range(12):
         y[h]=x[h]+q[h]; k=b[t.query(y[h])[1]]; r=((y[h]-xF[k])*n[k]).sum(1); near=np.linalg.norm(y[h]-xF[k],axis=1)<.03; q[h]+=n[k]*(np.clip(gap-r,0,None)*near)[:,None]; z=L@q; q[h]=.5*q[h]+.5*z[h]
     y[h]=x[h]+q[h]; return y
+def hooded(pt,M,x,y):
+    """The hood of drape x on drape y. A hood falls differently every time; when only one body is draped again it keeps the shape that everybody knows."""
+    return carried(pt,M,x,y,('hoodL','hoodR'),[(p,'neck'+s) for p in('front','back') for s in 'LR'])
 def make_hoodie(B,a):
-    pt,M,x,xF=draped(a,'hoodie',B); hoods=('hoodL','hoodR'); x=mirrored(pt,M,x,hoods); xF=carried(pt,M,x,xF,hoods,[(p,'neck'+s) for p in('front','back') for s in 'LR'])
+    pt,M,x,xF=draped(a,'hoodie',B); d=np.load(f'{a.cache}/hoodie.npz'); own,x=(mirrored(pt,M,q,('hoodL','hoodR')) for q in(opened(pt,M,d['hood']) if 'hood' in d.files else x,x)); xF=hooded(pt,M,own,xF)
     yb=HOODIE['hem']; pk=np.array([[-.150,yb],[-.150,yb+.045],[-.092,yb+.165],[.092,yb+.165],[.150,yb+.045],[.150,yb]]); pt.p('front').lines=[(pk,4)]; pt.styles={('hoodL','open'):3,('hoodR','open'):3}
     o=dict(id='hoodie',h=.0122,even={'neckL':(.014,.018),'neckR':(.014,.018)},fine={'open':.0085,'nf':.0085,'nb':.0085,'neckL':.0085,'neckR':.0085,'wrist':.0085},thick={JERSEY:.0022,RIB:.0036},hem_k=1.6,lining=('hood',),lining_t=.0013,hems={('hoodL','open'):.022,('hoodR','open'):.022}); op=lambda x:[(np.r_[loop(pt,M,x,'hoodL','open'),loop(pt,M,x,'hoodR','open')],.05),(loop(pt,M,x,'cuffL','free'),.035),(loop(pt,M,x,'cuffR','free'),.035),(loop(pt,M,x,'hemrib','free'),.05)]; return top_done(pt,B,M,x,xF,o,op,extra=lambda add,at:cords(add,at,pt))
 def cords(add,at,pt):
     """Two drawstrings hanging down the chest from the front of the hood."""
     i=[p.name for p in pt.panels].index('front'); nf=HOODIE['neck_f']
     for sg,L in ((1,.205),(-1,.185)):
-        y=np.linspace(0,1,30); q=np.c_[sg*(.020+.012*y+.004*np.sin(y*5+sg)),nf-.004-L*y]; p,n=at(i,q); h=.0042+.004*np.exp(-y*12); C_=p+n*h[:,None]; t=norm(np.gradient(C_,axis=0)); b=norm(np.cross(n,t)); m=np.cross(t,b)*-1; m=norm(np.cross(b,t)); b=-b; r=np.full(30,.0024); r[-5:]=[.0031,.0034,.0034,.0033,.0008]; r[0]=.0012; k=9; an=np.linspace(0,2*np.pi,k); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C_,axis=0),axis=1))]
+        y=np.linspace(0,1,30); q=np.c_[sg*(.020+.012*y+.004*np.sin(y*5+sg)),nf-.004-L*y]; p,n=at(i,q); h=.0030+.005*np.exp(-y*12); C_=p+n*h[:,None]; t=norm(np.gradient(C_,axis=0)); b=norm(np.cross(n,t)); m=np.cross(t,b)*-1; m=norm(np.cross(b,t)); b=-b; r=np.full(30,.0024); r[-5:]=[.0026,.0028,.0028,.0027,.0008]; r[0]=.0012; k=9; an=np.linspace(0,2*np.pi,k); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C_,axis=0),axis=1))]
         add(C_[:,None]+(np.cos(an)[None,:,None]*b[:,None]+np.sin(an)[None,:,None]*m[:,None])*r[:,None,None],np.stack([np.repeat(l[:,None],k,1),np.repeat(an[None]*.0013,30,0)],-1),2)
 # ---- trousers
 DENIM=dict(rho=.42,stretch=4e-4,squash=9e-4,bend=1.3e-4); TWILL=dict(rho=.27,stretch=5e-4,squash=1e-3,bend=5e-5); BAND=dict(rho=.6,stretch=6e-4,squash=8e-4,bend=6e-4)
@@ -1050,7 +1094,10 @@ def sim_cached(a,id,fn,pt,h2):
     """Keeps the last simulation in --cache so that the export can be tuned without repeating it."""
     f=f'{a.cache}/{id}.npz'
     if os.path.exists(f) and not a.sim: d=np.load(f); return build(pt,float(d['h'])),d['x'],d['xF']
-    x,xF=fn(only=a.only,old=np.load(f) if a.only else None); np.savez(f,x=x,xF=xF,h=h2); return build(pt,h2),x,xF
+    old=np.load(f) if a.only else None; x,xF=fn(only=a.only,old=old); M=build(pt,h2)
+    if id=='hoodie' and a.only=='man': own=dict(hood=old['hood' if 'hood' in old.files else 'x']); x=hooded(pt,M,own['hood'],x)       # the drape that its hood comes from is kept, too: the woman's hood is made from the same one
+    else: own={}
+    np.savez(f,x=x,xF=xF,h=h2,**own); return M,x,xF
 ribs=lambda main,rib:lambda pt:[rib if p.part==RIB else main for p in pt.panels]
 def shirt_pattern():
     pt=top_pattern(SHIRT)
@@ -1126,7 +1173,9 @@ def make_tiles():
     P=np.random.default_rng(6).uniform(0,TS,(900,2)); Q=np.concatenate([P+[a*TS,b*TS] for a in(-1,0,1) for b in(-1,0,1)]); y,x=np.mgrid[:TS,:TS]+.5; d,_=cKDTree(Q).query(np.stack([x.ravel(),y.ravel()],1),k=2); e=(d[:,1]-d[:,0]).reshape(TS,TS); Z=smooth(0,7,e)*.06+n(24,61)*.006+n(70,62)*.004; encode(Z,.5+.03*n(5,63)-.10*(1-smooth(0,6,e)),16.,'leather',1.,1.)
 MAKERS['tiles']=lambda B,a:make_tiles()
 if __name__=='__main__':
-    q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); q.add_argument('--cache',default='/tmp/garments'); q.add_argument('--sim',action='store_true'); q.add_argument('--only',choices=['man','woman'],help='with --sim: drape on this body only'); a=q.parse_args(); os.makedirs(OUT,exist_ok=True); os.makedirs(a.cache,exist_ok=True); B=Body(); B=(B,B.at(figure=1),B.at(figure=-1))
+    q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); q.add_argument('--cache',default='/tmp/garments'); q.add_argument('--sim',action='store_true'); q.add_argument('--only',choices=['man','woman'],help='with --sim: drape on this body only'); q.add_argument('--on',action='store_true',help='with --sim, for tops: go on from the drape in --cache instead of sewing anew, after a small change of the body'); q.add_argument('--sheet',action='store_true',help='only the coarse sheets on which tops move (<id>_sim.bin), from the finished garments'); a=q.parse_args(); os.makedirs(OUT,exist_ok=True); os.makedirs(a.cache,exist_ok=True)
+    if a.sheet: [sheet(k) for k in a.ids or TOPS]; sys.exit()
+    B=Body(); B=(B,B.at(figure=1),B.at(figure=-1))
     for k in a.ids or MAKERS:
         t=time.time(); g=MAKERS[k](B,a); print(k,round(time.time()-t),'s',flush=True)
         if a.preview and g:

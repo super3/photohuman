@@ -58,7 +58,7 @@ claude-share:not(:defined){display:none}
 #bar button:hover{background:#ffffff1f}
 #bar button[aria-pressed=true]{background:var(--on)}
 #bar button.square{padding:0;width:max(34px,var(--row))}
-.narrow #bar .motions{display:none}
+.narrow #bar .motions,.mid #bar .whole{display:none}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
 #photo{right:calc(12px + var(--sar));top:calc(56px + var(--sat));width:min(292px,calc(100% - 24px));max-height:calc(100% - 70px - var(--sat));overflow:auto;padding:14px;display:grid;gap:12px}
 #photo>div{display:grid;gap:12px}
@@ -88,6 +88,7 @@ h3{font-size:13px;font-weight:620;line-height:20px}
 .empty{padding-top:4px}
 .grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:var(--gap)}
 .grid button{padding-inline:4px;line-height:1.25}
+.grid[style*="--cols: 4"]{column-gap:5px;font-size:.96em}
 .field{display:grid;gap:7px}
 .flabel{display:flex;justify-content:space-between;gap:10px;color:var(--dim)}
 .flabel .now{color:var(--ink)}
@@ -120,6 +121,7 @@ button.chip[aria-pressed=true] i{transform:scale(.76)}
 button.switch{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0;border:0;background:none;color:var(--dim);text-align:start}
 button.switch:hover{background:none;color:var(--ink)}
 button.switch[aria-checked=true]{color:var(--ink)}
+.switch small{display:block;color:var(--dim);font-size:13px;line-height:1.35}.switch small:empty{display:none}
 .switch i{width:34px;height:20px;border-radius:10px;background:#3a3a37;position:relative;transition:background-color .15s;flex:none}
 .switch i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#b9b8b1;transition:transform .15s,background-color .15s}
 .switch[aria-checked=true] i{background:var(--on)}
@@ -142,6 +144,8 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-
 button.drawn{display:grid;gap:3px;justify-items:center;align-content:center;padding:7px 4px 6px;font-weight:400}
 button.drawn svg{width:100%;max-width:74px;height:auto;display:block;opacity:.85}
 button.drawn[aria-pressed=true] svg{opacity:1}
+button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){align-content:start}
+button.drawn.small svg{max-width:46px}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}
@@ -195,6 +199,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 .steps .past{color:#bebdb7}.steps .past i{background:#ffffff26;box-shadow:none}.steps .past .icon{opacity:1}
 .steps .now{color:#fff}.steps .now i{border:2.5px solid #ffffff38;border-top-color:#fff;box-shadow:none;animation:turn .9s linear infinite}
 #add .prog{width:min(300px,100%);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}#add .bar{flex:1}.count{display:none;color:#bebdb7}
+#add .field{width:min(300px,100%)}
 #add .btns button{min-height:max(38px,var(--row));padding-inline:18px;border-radius:10px}
 #add .note{max-width:44ch}
 .quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -206,7 +211,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 #dropzone p{font-size:15px;color:#d3d2cc}
 @media (max-width:760px) and (max-aspect-ratio:6/5){
 #add{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:18px;padding:calc(14px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
-#add .side{gap:13px;width:100%;align-self:end}#add .prog{width:100%}.count{display:block}#add h2{font-size:26px}
+#add .side{gap:13px;width:100%;align-self:end}#add :is(.prog,.field){width:100%}.count{display:block}#add h2{font-size:26px}
 .steps{display:none}
 #add .btns{width:100%}#add .btns button{flex:1 1 auto}
 }

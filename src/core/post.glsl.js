@@ -1,4 +1,5 @@
 // Full-screen passes. Each is prefixed with the Frame block and COMMON by the renderer.
+import { DECODE } from './room.js';
 export const AO = `in vec2 vUV; out vec4 o; uniform sampler2D tDepth,tN; uniform vec4 uProj; /* 1/P00, 1/P11, near, far */
 float lin(float z){return uProj.z*uProj.w/(uProj.w-z*(uProj.w-uProj.z));}
 vec3 vpos(vec2 uv){float d=lin(textureLod(tDepth,uv,0.).r);return vec3((uv*2.-1.)*uProj.xy*d,-d);}
@@ -21,22 +22,8 @@ void main(){vec4 c=textureLod(tDiff,vUV,0.);if(c.a<=0.||uScatter.r<=0.){o=c;retu
  for(int i=0;i<S;i++){float u=(float(i)+.5)/float(S);float r=u<.25?-dm*log(1.-u*4.*.985):-3.*dm*log(1.-(u-.25)/.75*.985);float a=n+float(i)*2.39996323;vec2 uv=vUV+vec2(cos(a),sin(a))*r*px*uRes.zw;
   vec4 q=textureLod(tDiff,uv,0.);float qz=textureLod(tAlb,uv,0.).a;float dz=(qz-z);float R=sqrt(r*r+dz*dz*1.5);vec3 k=prof(R,d)/max(prof(r,vec3(dm)).r,1e-5);k*=step(1e-4,q.a);s+=q.rgb*k;w+=k;}
  vec3 res=mix(c.rgb,s/max(w,1e-4),step(1e-3,w));o=vec4(res,c.a);}`;
-/* The room as seen from here. Close to the person it is a picture infinitely far away. From further off (uCap.w > 0) its lower part lies on the floor and the rest stands behind the person like a photographer's backdrop:
-   an upright parabola with the person in its focus, always opposite the camera, so chairs and windows at the sides keep their shape. */
-const GROUND = `uniform vec4 uRay[4]; /* right, up, ahead, eye */ uniform vec4 uCap; /* place the picture was taken from, how far the room has settled around the person */ uniform vec4 uGnd; /* floor height, metres from the person to the backdrop, level direction away from the camera */ uniform vec2 uEnc;
-vec3 ray(vec2 uv){return normalize(uRay[2].xyz+uRay[0].xyz*(uv.x*2.-1.)+uRay[1].xyz*(uv.y*2.-1.));}
-/* how far a ray from the eye goes until it meets the floor (y = 1) or the backdrop (y = 0) */
-vec2 hit(vec3 d){float c=length(uRay[3].xz-uCap.xz)+uGnd.y,a=dot(d.xz,uGnd.zw),x=d.x*uGnd.w-d.z*uGnd.z,t=2.*c/max(a+sqrt(a*a+x*x*c/uGnd.y),1e-4),f=(uGnd.x-uRay[3].y)/min(d.y,-1e-5);return d.y<0.&&f<t?vec2(f,1):vec2(t,0);}
-vec3 dec(vec3 c){return (exp2(c*log2(1.+uEnc.y*uEnc.x))-1.)/uEnc.x;}
-`;
-/** The room behind, blurred like a lens focused on the person would, at a quarter of the size. Costs little, so it is drawn anew for every picture. */
-export const ROOM = `in vec2 vUV; out vec4 o; uniform sampler2D tBg; uniform float uWhite; uniform vec4 uBlur; /* aperture radius, 1 / focus distance, texels per radian, smallest radius */ ${GROUND}
-void main(){vec3 n=ray(vUV),t=normalize(cross(vec3(0,1,0),n)),b=cross(n,t);vec2 h=hit(n);float near=uCap.w*h.y/h.x*(1.-smoothstep(0.,1.,dot(uRay[3].xz+n.xz*h.x,uGnd.zw)/uGnd.y));/* the backdrop counts as far away, or it would hardly blur */
- float rad=max(uBlur.x*abs(uBlur.y-near),uBlur.w);vec3 c=vec3(0);const int S=40;float lod=max(0.,log2(rad*uBlur.z*1.77/sqrt(float(S)))+.3);
- for(int i=0;i<S;i++){float r=sqrt((float(i)+.5)/float(S))*rad,a=float(i)*2.39996323;vec3 d=normalize(n+r*(cos(a)*t+sin(a)*b));if(uCap.w>0.)d=normalize(uRay[3].xyz+d*hit(d).x-uCap.xyz);c+=dec(textureLod(tBg,dirToUV(envRot(d)),lod).rgb);}
- o=vec4(min(c/float(S),vec3(uWhite)),1);}`;
-export const COMPOSITE = `in vec2 vUV; layout(location=0) out vec4 o; layout(location=1) out vec4 oV; uniform sampler2D tDiff,tSpec,tAlb,tVel,tHair,tHairV,tDepth,tRoom,tFloor; uniform vec4 uBg,uFloor; /* turn and scale of the floor picture, -, how much of it */ uniform vec3 uLensF; /* aperture radius, 1 / focus distance, pixels per radian */ uniform float uWhite;/* brighter than this is white anyway, and would only make hard edges against it */
-uniform vec4 uFoot[4]; /* per sole: middle, half axis towards the toes | half width at the heel and at the toes */ uniform vec4 uBody[8]; /* legs, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${GROUND}
+export const COMPOSITE = `in vec2 vUV; layout(location=0) out vec4 o; layout(location=1) out vec4 oV; uniform sampler2D tDiff,tSpec,tAlb,tVel,tHair,tHairV,tDepth,tRoom,tRoomD,tFloor; uniform vec4 uBg,uFloor; /* turn and scale of the floor picture, height of the panorama's camera, how much of the picture is there */ uniform vec4 uRay[4]; /* right, up, ahead, eye */ uniform float uGnd; /* height of the floor */ uniform vec3 uLensF; /* aperture radius, 1 / focus distance, pixels per radian */ uniform float uWhite;/* brighter than this is white anyway, and would only make hard edges against it */
+uniform vec4 uFoot[4]; /* per sole: middle, half axis towards the toes | half width at the heel and at the toes */ uniform vec4 uBody[8]; /* legs, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${DECODE}
 /* user lamps: a wide, soft shadow on the floor from the shadow map: first how far away the blockers are, then a blur to match */
 float fallen(int i,vec3 F,float n){vec3 q=shadowUV(i,F);if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 0.;float z=min(q.z-.004/uLInfo[i].y,.9995),s=0.,b=0.,c=0.,m=uLInfo[i].x,r=max(uLDir[i].w,.09),w=min(r*1.1,.35)/m;
  for(int k=0;k<10;k++){float a=(n+float(k)*.381966)*6.2831853,d=textureLod(tShadow,vec3(q.xy+w*sqrt((float(k)+.5)/10.)*vec2(cos(a),sin(a)),float(i)),0.).r;if(d<z){b+=d;c+=1.;}}
@@ -51,14 +38,13 @@ vec3 floorLight(vec3 F){float open=1.,rho=length(F.xz-.5*(uFoot[0].xy+uFoot[2].x
  for(int i=0;i<3;i++){if(uKeyD[i].w<=0.)break;vec2 w=F.xz-.5*(uFoot[0].xy+uFoot[2].xy),l=-uKeyD[i].xz;float v=1.,h=max(length(l),1e-3),q=dot(w,l)/h;/* only where the shadow can fall */if(q>-.6&&abs(w.x*l.y-w.y*l.x)/h<.6+uKeyD[i].w*(q+.6)/h)for(int k=0;k<4;k++)v*=1.-hides(F,uKeyD[i].xyz,uKeyD[i].w,uBody[k*2].xyz,uBody[k*2+1].xyz,uBody[k*2].w);on+=uKeyC[i].rgb*v*mix(open,1.,.25);}
  float n=ign(gl_FragCoord.xy,uTime.z);for(int i=0;i<lightCount();i++)if(uLCol[i].w>.5&&uLDir[i].y>.01)on+=uLCol[i].rgb*(uLDir[i].y/PI)*(1.-fallen(i,F,n));
  return mix(vec3(1),min(on/uGndE,vec3(1)),smoothstep(2.6,1.3,rho));}
-void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.);vec3 c,d=ray(vUV),e=uRay[3].xyz;float vd;vec2 vel,g=vec2(0),gx,gy;bool stands=uCap.w>0.;vec2 h=vec2(500,0);if(stands){h=hit(d);g=(e+d*h.x).xz;}gx=dFdx(g);gy=dFdy(g);
- if(z>=1.){float v=length((vUV-vec2(.5,.55))*vec2(uRes.x/uRes.y,1.));c=min(textureLod(tRoom,vUV,0.).rgb*uEnvRot.z,vec3(uWhite));vd=1e3;vec3 p=e+d*(h.y>.5?h.x:500.);
-  if(h.y>.5){float far=dot(g,uGnd.zw)/uGnd.y;if(uFloor.w>0.){mat2 M=mat2(uFloor.x,uFloor.y,-uFloor.y,uFloor.x);vec2 u=M*g+.5,q=abs(u-.5);float k=max(1.,uLensF.x*abs(uLensF.y-1./h.x)*uLensF.z*1.6);vec4 f=textureGrad(tFloor,u,M*gx*k,M*gy*k);
-    f.a*=1.-smoothstep(.42,.5,max(q.x,q.y));c=mix(c,min(dec(f.rgb)*uEnvRot.z,vec3(uWhite)),uFloor.w*max(f.a,smoothstep(.1,-.5,far)));}}
-  c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v)),c,uBg.a);if(h.y>.5)c*=mix(vec3(1),floorLight(p),uCap.w);
+void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.);vec2 r=vUV*2.-1.;vec3 c,d=normalize(uRay[2].xyz+uRay[0].xyz*r.x+uRay[1].xyz*r.y),e=uRay[3].xyz;float vd;vec2 vel;bool low=d.y<-1e-4&&e.y>uGnd;float h=low?(uGnd-e.y)/d.y:500.;vec3 F=e+d*h;vec2 g=low?F.xz:vec2(0),gx=dFdx(g),gy=dFdy(g);
+ if(z>=1.){float v=length((vUV-vec2(.5,.55))*vec2(uRes.x/uRes.y,1.));vec4 b=textureLod(tRoom,vUV,0.);/* everything but the level floor, and how much of that there is */vec3 S=low?floorLight(F):vec3(1);c=min(b.rgb*uEnvRot.z,vec3(uWhite));vd=1e3;
+  if(low&&b.a>0.){vec3 f=textureLod(tEnvSpec,envRot(normalize(F-vec3(0,uGnd+uFloor.z,0))),0.).rgb;/* until the picture of the floor is there */if(uFloor.w>0.){mat2 M=mat2(uFloor.x,uFloor.y,-uFloor.y,uFloor.x);float k=max(1.,uLensF.x*abs(uLensF.y-1./h)*uLensF.z*1.6);f=mix(f,dec(textureGrad(tFloor,M*g+.5,M*gx*k,M*gy*k).rgb),uFloor.w);}c+=min(f*uEnvRot.z,vec3(uWhite))*b.a*S;}
+  c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v))*S,c,uBg.a);vec3 p=low&&(b.a>.5||uBg.a<.5)?F:e+d/max(textureLod(tRoomD,vUV,0.).r,2e-3);
   vec4 a=uPrevVP*vec4(p,1),q=uVPnj*vec4(p,1);vel=(q.xy/q.w-a.xy/a.w)*.5;}
  else{c=textureLod(tDiff,vUV,0.).rgb*alb.rgb+textureLod(tSpec,vUV,0.).rgb;vd=alb.a;vel=textureLod(tVel,vUV,0.).xy;
-  if(stands){float y=max(e.y+d.y*vd/dot(d,normalize(uRay[2].xyz))-uGnd.x,0.);c*=1.-uCap.w*(.42*exp(-y/.016)+.16*exp(-y/.09));}} /* little light gets in between sole and floor */
+  float y=max(e.y+d.y*vd/dot(d,normalize(uRay[2].xyz))-uGnd,0.);c*=1.-.42*exp(-y/.016)-.16*exp(-y/.09);} /* little light gets in between sole and floor */
  vec4 hr=textureLod(tHair,vUV,0.),hv=textureLod(tHairV,vUV,0.);c=c*(1.-hv.a)+hr.rgb;if(hv.a>.3){vd=hv.z/hv.a;vel=hv.xy/hv.a;}
  if(any(isnan(c))||any(isinf(c)))c=vec3(0);o=vec4(min(c,vec3(200)),0);oV=vec4(vel,vd,0);}`;
 export const TAA = `in vec2 vUV; out vec4 o; uniform sampler2D tCur,tHist,tVel; uniform float uReset,uAge; /* frames in the history */

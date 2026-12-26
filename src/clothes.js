@@ -2,6 +2,7 @@
 import { unpack, fetchBytes } from './core/human.js';
 import { imageTexture, sampling } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
+import { Cloth } from './cloth/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather grey': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
@@ -36,20 +37,21 @@ const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), ALL = O
 export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(c || '') ? c : ALL[plain(c)] || '#8a8a88';
 
 export async function create(engine) {
-  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], wantKey = '', job = Promise.resolve(), failed = 0;
-  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White } });
-  const tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
+  const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
+  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
+  const motion = human.cloth = new Cloth(engine), tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
     if (!cache.has(id)) cache.set(id, (async () => {
       const m = index[id], [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), m.map ? imageTexture(gl, base + m.map, { aniso: 8 }) : engine.flatFold ||= flat(gl)]), a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
       const wg = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) wg[i] = a.bindWgt[i] / 65535;
       if (carry) { const s = human.meta.bodySliders.indexOf('figure') * human.nBody * 3, d = human.a.bodyDelta; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = wg[i * 4 + c], b = s + a.bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) carry[i * 3 + k] += w * d[b + k]; } }   // how the skin below moves with the figure slider: already part of the two simulations
+      const carryM = carry?.slice(); if (carry) (human.meta.bodyMix || []).forEach((q, s) => { if (!m.mixed?.includes(q.name)) return; const { mixIdx: I, mixDelta: d } = human.a, z = new Float32Array(human.nBody); for (let i = 0; i < I.length; i++) z[I[i]] = d[s * I.length + i]; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) carryM[i * 3 + 2] += wg[i * 4 + c] * z[a.bindIdx[i * 4 + c]]; });   // and on the man's side so is the chest every man has (tools/bodymix.py), if the one it was draped on had it
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, eb, count: a.idx.length, size: m.size, fold, afterShape: fit };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, eb, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
   /** Puts on a set of garments, all at once. */
@@ -57,14 +59,23 @@ export async function create(engine) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (wantKey !== key) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (wantKey !== key) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      human.setHidden(set.length ? hid : null); trim(set); tint(true); engine.reset = true;
+      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
+  }
+  /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
+  function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
+  /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. */
+  function open(hid, top) {
+    const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
+    for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; }
+    const o = hid.slice(); for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (o[j] && r < deep(j)) { o[j] = 0; next.push(j); } } edge = next; }
+    if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];
   }
   /** Leaves out triangles that another garment covers completely: trousers under a top, shoes inside the trouser legs. */
   function trim(set) {
     const top = set.find(g => g.def.kind === 'top'), low = set.find(g => g.def.kind === 'bottom');
     const cut = (g, keep) => { const q = g.idx, o = new Uint32Array(q.length); let n = 0; for (let i = 0; i < q.length; i += 3) if (keep(g.rGeo[q[i]]) || keep(g.rGeo[q[i + 1]]) || keep(g.rGeo[q[i + 2]])) { o[n++] = q[i]; o[n++] = q[i + 1]; o[n++] = q[i + 2]; } gl.bindVertexArray(g.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, o); gl.bindVertexArray(null); g.count = n; g.shown = o; };
-    for (const g of set) if (g.def.kind === 'bottom') { const lim = top ? top.meta.hem + .09 : 9; cut(g, v => g.base[v * 3 + 1] < lim); }
+    for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : !loose ? top.meta.hem + .09 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
       else if (g.def.kind === 'shoes') {
         const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .024; });
       }
@@ -91,32 +102,39 @@ export async function create(engine) {
   function fit(h, g) {
     const { rest } = h, n = g.n, o = g.off * 3, B = g.bindIdx, W = g.bindWgt, b0 = g.now ||= g.base.slice(), A = g.ctl ||= [controls(g, .06), controls(g, .03)], D = g._d ||= new Float32Array(n * 3), E = g._e ||= new Float32Array(n * 3), M = g._m ||= new Float32Array(n * 3), P = g._p ||= new Float32Array(n);
     const fig = g.turn ? Math.min(1, Math.max(-1, h.sliders.body.figure || 0)) : 0; if (g.turn && g.fig !== fig) { g.fig = fig; for (let i = 0; i < n * 3; i++) b0[i] = g.base[i] + fig * g.turn[i]; }
-    let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * g.carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
+    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
     if (g.def.kind === 'shoes') return shoes(h, g, D, E);
-    average(A[0], D, E); average(A[0], E, D); average(A[1], D, E); average(A[1], E, D); if (g.def.kind === 'top') { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += M[i]; }
+    const on = smooth(0, .012, moved);   // on the body it was draped on a garment is drawn as it is; what follows sets in with the first centimetre of difference, or the first touch of a slider would make the cloth jump
+    const top = g.def.kind === 'top', chest = top && fig > 0; if (chest) average(A[1], D, M);
+    average(A[0], D, E); average(A[0], E, D); average(A[1], D, E); average(A[1], E, D);
+    if (chest) {   // what lies on a man's chest follows it closely: evened out over 6 cm it would stand off again at the fullest part
+      average(A[1], M, E); for (let i = 0; i < n; i++) { const q = i * 3, y = g.base[q + 1], w = fig * smooth(1.14, 1.22, y) * (1 - smooth(1.34, 1.4, y)) * smooth(0, .06, g.base[q + 2]) * (1 - smooth(.006, .014, g.gap[i])); for (let k = q; w && k < q + 3; k++) D[k] += w * (E[k] - D[k]); }
+    }
+    if (top) { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += on * M[i]; }
     const N = bodyNormals(h);
     for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x += w * N[v]; y += w * N[v + 1]; z += w * N[v + 2]; } const l = Math.hypot(x, y, z) || 1, q = i * 3; E[q] = x / l; E[q + 1] = y / l; E[q + 2] = z / l; }
     average(A[0], E, M); for (let i = 0; i < n * 3; i += 3) { const l = Math.max(.6, Math.hypot(M[i], M[i + 1], M[i + 2])); M[i] /= l; M[i + 1] /= l; M[i + 2] /= l; }   // short where opposite sides meet, e.g. between the legs
-    const cap = g.def.kind === 'top' ? .015 : .006;
+    const cap = top ? .015 : .006;
     for (const c of [A[0], A[1], A[1]]) {   // how far each point has to move out, spread as the largest need nearby
       let any = false; for (let i = 0; i < n; i++) {
         const q = i * 3; let x = b0[q] + D[q], y = b0[q + 1] + D[q + 1], z = b0[q + 2] + D[q + 2]; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x -= w * rest[v]; y -= w * rest[v + 1]; z -= w * rest[v + 2]; }
-        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = Math.min(g.gap[i], lim) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) : 0;   /* in the armpit and between the legs there is no outwards */ if (need > 2e-4) any = true;
+        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = Math.min(g.gap[i], lim) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) * on * (fig > 0 ? 1 - fig * (1 - smooth(.3, .6, al)) : 1) : 0;   /* in the armpit and between the legs there is no outwards; on men this fades in, so that nothing jumps when a slider passes it */ if (need > 2e-4) any = true;
       }
       if (!any) break; spread(c, P); spread(A[1], P, true); for (let i = 0; i < n; i++) { const p = P[i], q = i * 3; D[q] += M[q] * p; D[q + 1] += M[q + 1] * p; D[q + 2] += M[q + 2] * p; }
     }
     for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i] + D[i];
   }
   /** Cloth hangs: below a fuller bust or belly it falls instead of following the skin back in, and on a slimmer body it does not stand out below. Works on the distance from the middle of the body, by angle and height. */
-  function hang({ rest, template: P, nHead, nBody, a: A }, g, b0, D, E) {
+  function hang(h, g, b0, D, E) {
+    const { rest, template: P, nHead, nBody, a: A } = h, man = g.turn ? Math.min(1, Math.max(0, h.sliders.body.figure || 0)) : 0, SN = man && bodyNormals(h);
     const n = g.n, NA = 48, dy = .02, B = g.bindIdx, W = g.bindWgt, k = (g.def.cling ? .5 : .22) * dy;
     const H = g.hang ||= (() => {
       let lo = 9, cz = 0, L = [], far = []; for (let i = 0; i < n; i++) { let a = 0; for (let k = 0; k < 4; k++) if (g.skinIdx[i * 4 + k] > 8) a += g.skinWgt[i * 4 + k]; if (a < 110 && g.base[i * 3 + 1] < 1.33) { L.push(i); far.push(1 - smooth(0, 100, a)); lo = Math.min(lo, g.base[i * 3 + 1]); cz += g.base[i * 3 + 2]; } }
       cz /= L.length; const NY = Math.ceil((1.33 - lo) / dy) + 1, c = new Uint16Array(L.length * 4), w = new Float32Array(L.length * 4), G = () => new Float32Array(NA * NY);
       L.forEach((i, m) => { const a = (Math.atan2(g.base[i * 3], g.base[i * 3 + 2] - cz) / (2 * Math.PI) + 1) % 1 * NA, y = (g.base[i * 3 + 1] - lo) / dy, a0 = Math.floor(a), y0 = Math.min(NY - 2, Math.floor(y)), u = a - a0, v = y - y0; for (let q = 0; q < 4; q++) { c[m * 4 + q] = (y0 + (q >> 1)) * NA + (a0 + (q & 1)) % NA; w[m * 4 + q] = (q & 1 ? u : 1 - u) * (q >> 1 ? v : 1 - v); } });
       const skin = []; for (let i = nHead; i < nBody; i++) { const y = P[i * 3 + 1]; let a = 0; for (let k = 0; k < 4; k++) if (A.skinIdx[i * 4 + k] > 8 && A.skinIdx[i * 4 + k] < 17) a += A.skinWgt[i * 4 + k]; if (a < 25 && y > lo - .02 && y < 1.36) skin.push(i); }
-      return { L, far, cz, NY, c, w, skin, R0: G(), R: G(), F: G(), T: G(), S: G(), Y: G(), V: G(), r: new Float32Array(L.length) };
-    })(), { L, far, NY, c, w, skin, R0, R: R1, F, T, S, Y, V, r } = H;
+      return { L, far, lo, cz, NY, c, w, skin, R0: G(), R: G(), F: G(), T: G(), S: G(), Y: G(), V: G(), r: new Float32Array(L.length) };
+    })(), { L, far, lo, NY, c, w, skin, R0, R: R1, F, T, S, Y, V, r } = H;
     let mz = 0; for (const i of L) mz += D[i * 3 + 2]; mz = H.cz + mz / L.length;
     const grid = (G, f) => {   // mean over what falls in a cell; empty cells take the mean of their neighbours
       G.fill(0); S.fill(0); L.forEach((i, m) => { const v = f(i, m); for (let q = 0; q < 4; q++) { G[c[m * 4 + q]] += w[m * 4 + q] * v; S[c[m * 4 + q]] += w[m * 4 + q]; } }); for (let j = 0; j < G.length; j++) if (S[j] > 1e-3) G[j] /= S[j]; else S[j] = 0;
@@ -125,20 +143,32 @@ export async function create(engine) {
     grid(R0, i => Math.hypot(b0[i * 3], b0[i * 3 + 2] - H.cz)); grid(R1, (i, m) => r[m] = Math.hypot(b0[i * 3] + D[i * 3], b0[i * 3 + 2] + D[i * 3 + 2] - mz));
     const soft = T => { for (let y = 0; y < NY; y++) for (let a = 0; a < NA; a++) { const o = Math.max(0, y - 1) * NA, q = Math.min(NY - 1, y + 1) * NA, l = (a + NA - 1) % NA, e = (a + 1) % NA, m = y * NA; S[m + a] = (4 * T[m + a] + 2 * (T[m + l] + T[m + e] + T[o + a] + T[q + a]) + T[o + l] + T[o + e] + T[q + l] + T[q + e]) / 16; } T.set(S); }; for (let i = 0; i < 4; i++) { soft(R0); soft(R1); }   // folds are none of its business
     grid(F, i => { let x = 0, z = 0; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, u = W[i * 4 + k]; x += u * rest[v]; z += u * rest[v + 2]; } return Math.hypot(x, z - mz) + Math.min(.012, g.gap[i]); });
-    grid(Y, i => b0[i * 3 + 1] + D[i * 3 + 1]); const low = worn.find(e => e.def.kind === 'bottom'), under = (i, off) => {
+    grid(Y, i => b0[i * 3 + 1] + D[i * 3 + 1]); const low = worn.find(e => e.def.kind === 'bottom'), under = (i, off, up = 0, side = 0) => {
       const x = rest[i * 3], y = rest[i * 3 + 1], z = rest[i * 3 + 2] - mz, a = (Math.atan2(x, z) / (2 * Math.PI) + 1) % 1 * NA, l = Math.hypot(x, z) + off, a0 = Math.floor(a);
-      for (const q of [a0, (a0 + 1) % NA]) { let j = 0; while (j < NY - 2 && Y[(j + 1) * NA + q] < y) j++; if (y < Y[q] - .02 || y > Y[(NY - 1) * NA + q]) continue; for (const o of [j * NA + q, (j + 1) * NA + q]) F[o] = Math.max(F[o], l); }
+      for (const p of [a0, a0 + 1]) { const q = p % NA; let j = 0; while (j < NY - 2 && Y[(j + 1) * NA + q] < y) j++; if (y < Y[q] - .02 || y > Y[(NY - 1) * NA + q]) continue; for (const o of [j * NA + q, (j + 1) * NA + q]) F[o] = Math.max(F[o], l + up * Math.min(.03, Math.max(-.03, Y[o] - y)) + side * (p - a)); }
     };
-    for (const i of skin) under(i, .010); if (low?.off) for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .8) under(low.off + i, .004);   // the skin and the trousers themselves, where they are now
+    for (const i of skin) {   // a man's cloth lies on the slope of his chest: its height is carried from the point of the skin to the point of the grid along that slope. Without that every slope stands off by a centimetre or two and ends in a point where a bust would have one
+      if (!man) { under(i, .010); continue; } const k = i * 3, x = rest[k], z = rest[k + 2] - mz, l = Math.hypot(x, z) || 1, c = Math.max(.35, (SN[k] * x + SN[k + 2] * z) / l); under(i, .010 - .006 * man * smooth(1.08, 1.2, P[k + 1]), -man * SN[k + 1] / c, -man * (SN[k] * z - SN[k + 2] * x) / c * 2 * Math.PI / NA);
+    }
+    if (low?.off) for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .8) under(low.off + i, .004 + .003 * man);   // the skin and the trousers themselves, where they are now
     for (let a = 0; a < NA; a++) {
-      const at = y => y * NA + a; T[at(NY - 1)] = R1[at(NY - 1)];
-      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -k), R1[j]))); }
+      const at = y => y * NA + a, front = man * smooth(.1, .6, Math.cos(2 * Math.PI * a / NA)), lie = y => R1[at(y)] + front * smooth(1.14, 1.2, lo + y * dy) * Math.min(0, F[at(y)] - R1[at(y)]);   // a man's chest carries it: there it does not stand off
+      const fall = y => k * (1 - .8 * man * smooth(1.02, 1.12, lo + y * dy)); T[at(NY - 1)] = lie(NY - 1);   // and from there it hangs straight down
+      for (let y = NY - 2; y >= 0; y--) { const j = at(y), s = R0[j] - R0[j + NA], up = T[j + NA]; T[j] = Math.max(F[j], Math.min(up + Math.max(0, .5 * s) + .05 * dy, Math.max(up + Math.min(s, -fall(y)), lie(y)))); }
       for (let y = 0, u = 0; y < NY; y++) { const j = at(y); u = y ? Math.max(T[j], u - .35 * dy) : T[j]; if (T[j] < R1[j]) T[j] = Math.min(R1[j], u); }   // from the chest down to a belly it is one straight line
+      if (front) {   // over a man's belly the front is taut: one line from the chest to where the belly stands out, without a ledge under the chest and without a corner at it
+        const y0 = Math.max(1, Math.round((1 - lo) / dy)), up = [], rise = (i, j) => (T[at(j)] - T[at(i)]) / (j - i); for (let y = y0; lo + y * dy < 1.28; y++) { while (up.length > 1 && rise(up.at(-1), y) >= rise(up.at(-2), up.at(-1))) up.pop(); up.push(y); }
+        for (let i = 1; i < up.length; i++) for (let p = up[i - 1], y = p + 1, m = rise(p, up[i]), t = T[at(p)]; y < up[i]; y++) T[at(y)] += front * (t + m * (y - p) - T[at(y)]);
+        for (let n = 0; n < 3; n++) for (let y = y0, o = T[at(y - 1)]; y < NY - 1; y++) { const t = T[at(y)]; T[at(y)] += front * (o - 2 * t + T[at(y + 1)]) / 4; o = t; }
+      }
     }
     for (let a = 0; a < NA; a++) for (let y = NY - 2, v = V[(NY - 1) * NA + a] = 0; y >= 0; y--) { const j = y * NA + a, l = Math.max(.01, Y[j + NA] - Y[j]); v += l * Math.hypot(1, (R0[j] - R0[j + NA]) / dy) - Math.hypot(l, T[j] - T[j + NA]); V[j] = .45 * Math.min(.03, Math.max(-.025, v)); }   // cloth does not stretch: what no longer runs over a belly hangs lower
     for (let j = 0; j < T.length; j++) T[j] -= R1[j];
     soft(T); for (let i = 0; i < 10; i++) soft(V);
-    L.forEach((i, m) => { let d = 0, v = 0; for (let q = 0; q < 4; q++) { const j = c[m * 4 + q]; d += w[m * 4 + q] * T[j]; v += w[m * 4 + q] * V[j]; } const q = i * 3, s = (1 - smooth(1.27, 1.33, g.base[q + 1])) * far[m], e = d * s / Math.max(.02, r[m]); E[q + 1] = -v * (1 - smooth(.92, 1.1, g.base[q + 1])); E[q] = (b0[q] + D[q]) * e; E[q + 2] = (b0[q + 2] + D[q + 2] - mz) * e; });
+    L.forEach((i, m) => {
+      let d = 0, v = 0, f = 0; for (let q = 0; q < 4; q++) { const j = c[m * 4 + q]; d += w[m * 4 + q] * T[j]; v += w[m * 4 + q] * V[j]; f += w[m * 4 + q] * F[j]; }
+      const q = i * 3; if (man) d += man * (1 - smooth(1.06, 1.14, g.base[q + 1])) * Math.max(0, f - r[m] - d);   /* a fold that dips in keeps clear of the waistband behind it, too */ const s = (1 - smooth(1.27, 1.33, g.base[q + 1])) * far[m], e = d * s / Math.max(.02, r[m]); E[q + 1] = -v * (1 - smooth(.92, 1.1, g.base[q + 1])); E[q] = (b0[q] + D[q]) * e; E[q + 2] = (b0[q + 2] + D[q + 2] - mz) * e;
+    });
   }
   /** A shoe grows and moves as one piece with its foot; the sock follows the leg. */
   function shoes({ rest, template: T, nHead, nBody }, g, D, E) {
@@ -192,10 +222,10 @@ export async function create(engine) {
     /** Colours from people files may be preset names; the menu compares hex values. */
     normalise() { const c = engine.params.clothes; for (const k of ['topColor', 'bottomColor', 'shoeColor']) { const h = toHex(c[k]); if (h !== c[k]) c[k] = h; } },
     async setPerson(p) { local = p?.local === true; self.normalise(); await wear(wanted()); },
-    update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); },   // after a failed download: another try now and then
+    update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };
   const opt = kind => Object.keys(GARMENTS).filter(k => offered(k) && GARMENTS[k].kind === kind).map(k => ({ value: k, label: GARMENTS[k].label })), sw = o => Object.entries(o).map(([label, value]) => ({ value, label, swatch: value })), C = (group, key, label, type, options) => ({ tab: 'Clothes', group, key: 'clothes.' + key, label, type, options });
-  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))])];
+  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
   if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Colour', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom colour', 'color'));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Colour', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom colour', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
