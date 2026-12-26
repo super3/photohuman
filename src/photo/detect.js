@@ -26,6 +26,8 @@ export async function run(op, photo, args, { base, signal, onProgress = () => {}
 export const findFaces = (photo, opts = {}) => run('find', photo, null, opts);
 /** Downloads and starts the networks ahead of time. */
 export const warm = opts => run('warm', null, null, opts);
+/** Lets go of the networks at once, for work that needs the memory more. The next photo starts them again. */
+export const release = () => { if (!jobs.size && W) { clearTimeout(idle); W.then(w => { if (!jobs.size) w ? stop() : import('./fit.worker.js').then(m => m.drop()); }); } };
 
 // ---- the work itself ----
 /** Head pose from points under weak perspective: rows of the rotation (x right, y down, z away). */

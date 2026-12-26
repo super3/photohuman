@@ -79,7 +79,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   }
   const pick = () => { if (!can()) return toast('Making a person from a photo is not available here.'); input.click(); warm(); };
   /** Fetches the face reader while the visitor is still choosing a photo. */
-  let warmed = false; const warm = () => { if (warmed || app.photo?.busy) return; warmed = true; import('../photo/detect.js').then(m => m.warm?.({ base: E.base })).catch(() => { warmed = false; }); };
+  let warmed = 0; const warm = () => { if (run || app.photo?.busy || performance.now() < warmed) return; warmed = performance.now() + 6e4 /* they are let go again after a while */; import('../photo/detect.js').then(m => m.warm?.({ base: E.base })).catch(() => { warmed = 0; }); };
 
   el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.classList.contains('error') ? close() : cancel(); } else if (e.key === 'Tab') { const b = [...el.querySelectorAll('button')].filter(x => x.offsetWidth), i = b.indexOf(document.activeElement); if (b.length && (e.shiftKey ? i <= 0 : i === b.length - 1)) { e.preventDefault(); b[e.shiftKey ? b.length - 1 : 0].focus(); } } });
   // a picture dropped anywhere on the page; without this the browser would open the file and leave the page
