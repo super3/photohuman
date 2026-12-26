@@ -17,7 +17,7 @@ const SAY = {
 const isImage = f => f && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|heic|heif)$/i.test(f.name || ''));
 
 export function createAdd({ engine: E, store: S, rig, build, app }) {
-  const root = document.getElementById('app'), el = h('div', { id: 'add', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'addtitle', hidden: true }), zone = h('div', { id: 'dropzone', hidden: true }, h('div', null, icon('face'), h('h2', null, 'Drop the photo here'), h('p', null, CONSENT)));
+  const root = document.getElementById('app'), el = h('div', { id: 'add', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'addtitle', hidden: true }), zone = h('div', { id: 'dropzone', hidden: true }, h('div', null, icon('face'), h('h2', null, 'Drop a photo or a person file here'), h('p', null, CONSENT)));
   const cv = h('canvas', { 'aria-hidden': 'true' }), faces = h('div.faces'), title = h('h2', { id: 'addtitle', tabIndex: -1 }), text = h('p.text'), list = h('ol.steps'), count = h('span.count', { 'aria-hidden': 'true' }), bar = h('div.bar', { role: 'progressbar', 'aria-label': 'Progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), prog = h('div.prog', null, bar, count), say = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), btns = h('div.btns'), fine = h('p.note', null, 'The photo stays on this device. Only the finished person is kept, and you can delete it.');
   el.append(h('div.pic', null, cv, faces), h('div.side', null, title, text, list, prog, btns, fine, say)); root.append(el, zone);
   const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, id: 'photofile', 'aria-label': 'Photo', onchange: () => { const f = input.files[0]; input.value = ''; if (f) start(f); } }); root.append(input);
@@ -26,7 +26,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   const figure = choice(S, { label: 'Body', options: [{ value: -1, label: 'Woman' }, { value: 0, label: 'Neutral' }, { value: 1, label: 'Man' }], get: () => run?.figure || 0, set: v => { if (run) run.figure = v; } }); btns.before(figure.el);
 
   // somebody from a photo is first seen in the light the likeness shows best in; the cast keeps the light it was made for, and light the visitor has chosen is left alone
-  let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
+  let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local && p.origin !== 'cast' ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
 
   const buttons = (...b) => btns.replaceChildren(...b.filter(Boolean).map(([l, f, main]) => h(main ? 'button.main' : 'button', { onclick: f }, l)));
   function open(file) {
@@ -85,7 +85,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   // a picture dropped anywhere on the page; without this the browser would open the file and leave the page
   let hide = 0; const files = e => [...(e.dataTransfer?.types || [])].includes('Files'), off = () => { clearTimeout(hide); zone.hidden = true; };
   for (const t of ['dragenter', 'dragover']) addEventListener(t, e => { if (!files(e)) return; e.preventDefault(); const ok = can() && free(); e.dataTransfer.dropEffect = ok ? 'copy' : 'none'; if (ok) { warm(); zone.hidden = false; clearTimeout(hide); hide = setTimeout(off, 700); } });
-  addEventListener('dragleave', e => { if (!e.relatedTarget) off(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); off(); const all = [...e.dataTransfer.files], f = all.find(isImage); if (f) return start(f); if (all.length) toast(/^video\//.test(all[0].type) ? 'That is a video. To copy its movements, use it in the Acting tab.' : 'That is not a picture. Drop a photo with a face in it.'); });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) off(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); off(); const all = [...e.dataTransfer.files], f = all.find(isImage); if (f) return start(f); if (all.length) (app.files?.drop(all) || Promise.resolve(false)).then(ok => ok || toast(/^video\//.test(all[0].type) ? 'That is a video. To copy its movements, use it in the Acting tab.' : 'That is neither a picture nor a person file. Drop a photo with a face in it.')); });
   // a pasted picture may be there by accident, so it asks first
   addEventListener('paste', e => {
     const f = [...(e.clipboardData?.files || [])].find(isImage); if (!f || !can() || (typing(e.target) && e.clipboardData.types.includes('text/plain')) || !free()) return; e.preventDefault(); const url = URL.createObjectURL(f), im = h('img.pasted', { src: url, alt: 'The pasted picture', onerror: () => im.remove() });

@@ -40,10 +40,10 @@ export async function readPhoto(src) {
 }
 const draw = (g, im, w, h) => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); };
 /** Some privacy settings answer with one flat colour. */
-const blank = d => { for (let i = 4; i < d.length; i += 4 * 997) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) return false; return true; };
+export const blank = d => { for (let i = 4; i < d.length; i += 4 * 997) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) return false; return true; };
 
 /** RGBA or single-channel picture -> JPEG. */
-async function jpeg(px, size, quality) {
+export async function jpeg(px, size, quality) {
   let d = px; if (px.length === size * size) { d = new Uint8ClampedArray(size * size * 4); for (let i = 0; i < px.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = px[i]; d[i * 4 + 3] = 255; } } else if (!(d instanceof Uint8ClampedArray)) d = new Uint8ClampedArray(d.buffer, d.byteOffset, d.length);
   const c = canvas(size, size); c.getContext('2d').putImageData(new ImageData(d, size, size), 0, 0); const b = c.convertToBlob ? await c.convertToBlob({ type: 'image/jpeg', quality }) : await new Promise(r => c.toBlob(r, 'image/jpeg', quality)); c.width = c.height = 0; if (!b) throw new PhotoError('model'); return b;
 }

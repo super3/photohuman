@@ -15,11 +15,11 @@ export async function create(engine) {
     const n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
     return { ...e, base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))], tex: { albedo, relief } };
   };
-  const NOW = H.meta.stance ?? 0, MOVES = [2]; // stances of earlier versions that assets/from<stance>.bin can carry over
+  const NOW = H.meta.stance ?? 0, MOVES = [2], fits = s => [NOW, ...MOVES].includes(s ?? 0); // stances of earlier versions that assets/from<stance>.bin can carry over
   /** Somebody kept by an earlier version, on the body as it is today (the arms hang closer now). Done once, then stored like that; the shape itself stays the same. */
   const renew = async (e, d) => {
-    const n = H.nBody * 3, m = await fetchBytes(`${engine.base}from${e.stance}.bin`), v = new Int16Array(m, 0, n), j = new Float32Array(m, Math.ceil(n / 2) * 4, 48), o = { ...d, base: Float32Array.from(d.base, (x, i) => x + v[i] * 1e-6), joints: Float32Array.from(d.joints, (x, i) => x + j[i]) };
-    const B = { ...e.params?.body }; for (const k in H.meta.bodyGain || {}) if (B[k] > 0) B[k] /= H.meta.bodyGain[k]; e.params = { ...e.params, body: B }; e.stance = NOW; e.data = o; if (e.saved) shelf.put(e, o).catch(() => { e.saved = false; }); /* not stored: the old form stays as it is, and is carried over again next time */ return o;
+    const n = H.nBody * 3, m = await fetchBytes(`${engine.base}from${e.stance}.bin`), v = new Int16Array(m, 0, n), j = new Float32Array(m, Math.ceil(n / 2) * 4, 48), o = { ...d, base: Float32Array.from(d.base, (x, i) => x + v[i] * 1e-6), joints: Float32Array.from(d.joints, (x, i) => x + j[i]) }; if (e.stance === NOW) return e.data; // done meanwhile for somebody else who asked
+    const B = { ...e.params?.body }; if ((e.stance ?? 0) < 3) for (const k in H.meta.bodyGain || {}) if (B[k] > 0) B[k] /= H.meta.bodyGain[k]; /* new with stance 3 */ e.params = { ...e.params, body: B }; e.stance = NOW; e.data = o; if (e.saved) shelf.put(e, o).catch(() => { e.saved = false; }); /* not stored: the old form stays as it is, and is carried over again next time */ return o;
   };
   const local = async e => {
     let d = e.data || await shelf.body(e.id); if (d.base.length === H.nBody * 3 && (e.stance ?? 0) !== NOW) d = await renew(e, d); if (d.base.length !== H.nBody * 3) throw new Error('made with another version of the body'); const t = await Promise.allSettled([blobTexture(gl, d.albedo, true), blobTexture(gl, d.relief, false)]), bad = t.find(x => x.reason);
@@ -47,8 +47,10 @@ export async function create(engine) {
     const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
     if (!bare || H.range.skinBody.count !== bare) { if (!mask) { mask = new Uint8Array(H.nBody); for (let i = 0; i < mask.length; i++) mask[i] = H.template[i * 3 + 1] < 1.445 ? 1 : 0; } H.setHidden(mask); bare = H.range.skinBody.count || -1; }
   }
+  /** The settings of whoever is on screen, as they are now. */
+  const look = e => ({ ...e.params, ...Object.fromEntries(looks().map(k => [k, structuredClone(engine.params[k])])), face: { ...H.sliders.face }, body: { ...H.sliders.body } });
   /** What the visitor changed on a local person stays with that person. */
-  const remember = () => { const c = self.current, e = c?.local && list.find(x => x.id === c.id); if (!e) return; const p = { ...e.params, ...Object.fromEntries(looks().map(k => [k, structuredClone(engine.params[k])])) }; p.face = { ...H.sliders.face }; p.body = { ...H.sliders.body }; if (JSON.stringify(p) === JSON.stringify(e.params)) return; e.params = p; if (e.saved) shelf.card(e).catch(() => {}); };
+  const remember = () => { const c = self.current, e = c?.local && list.find(x => x.id === c.id); if (!e) return; const p = look(e); if (JSON.stringify(p) === JSON.stringify(e.params)) return; e.params = p; if (e.saved) shelf.card(e).catch(() => {}); };
   /** Small picture for somebody who has none yet (their making was cut short). */
   const face = async e => { if (self.current?.id !== e.id || e.thumb || self.making || engine.photo) return; try { const b = await (await import('./photo/person.js')).portrait(engine); if (b && self.current?.id === e.id) await self.setThumb(e.id, b); } catch (x) { console.info('people: ' + x.message); } };
   const self = {
@@ -91,6 +93,14 @@ export async function create(engine) {
       const used = new Set(list.map(x => x.name)); let k = 1; while (used.has(`Person ${k}`)) k++; const { base: b, joints, eyes, albedo, relief, thumb, ...rest } = d, e = { id: 'my-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: `Person ${k}`, blurb: 'Made from a photo', local: true, made: new Date().toISOString(), stance: H.meta.stance, ...rest, thumb, data: { base: b, joints, eyes, albedo, relief }, saved: false };
       if (thumb) e.thumbURL = URL.createObjectURL(thumb); list.push(e); say(); await self.keep(e.id); return e;
     },
+    fits,
+    /** Somebody from a file, on the body as it is today. */
+    async today(d) { if ((d.stance ?? 0) !== NOW) { Object.assign(d, await renew(d, { base: d.base, joints: d.joints })); delete d.data; } return d; },
+    /** Everything a file needs to hold a person (src/personfile.js): shape, joints and eyes at rest, the skin pictures as stored, and the settings with what the visitor has just changed. */
+    async parts(id) {
+      const e = list.find(x => x.id === id), now = e && self.current?.id === id && look(e); if (!e) throw new Error('nobody with this id'); let d;
+      if (e.local) { d = e.data || await shelf.body(id); d = (e.stance ?? 0) !== NOW ? await renew(e, d) : e.data || d; } else { const p = await get(e), pic = async f => new Blob([await fetchBytes(base + f)], { type: 'image/jpeg' }), [albedo, relief] = await Promise.all([pic(e.albedo), pic(e.relief)]); d = { base: p.base, joints: p.joints, eyes: p.eyes, albedo, relief }; } return { ...d, params: now || structuredClone(e.params) };
+    },
     /** Stores a local person, or tries again after storage was full. Resolves to true when it is safe on the device. */
     async keep(id) { const e = list.find(x => x.id === id && x.local); if (!e) return false; if (!e.saved && e.data) { try { await shelf.put(e, e.data); if (list.includes(e)) e.saved = true; else await shelf.drop(id); } catch (x) { console.info('people: kept for this visit only, ' + (x?.name || x)); } say(); } return e.saved; },
     /** New small portrait (Blob) for a local person. */
@@ -105,7 +115,7 @@ export async function create(engine) {
     update() { dress(); },
     controls: [],
   };
-  const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && [NOW, ...MOVES].includes(c.stance ?? 0)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
+  const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && fits(c.stance)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
   if (first) shelve(first); else late = mine.then(c => { shelve(c); late = null; say(); }); // a slow disk never holds up the start
   engine.addModule(self); globalThis.addEventListener?.('pagehide', remember); return self;
 }

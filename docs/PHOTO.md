@@ -1,6 +1,6 @@
 # A person from a photo
 
-Everything runs in the visitor's browser. The photo is never uploaded or stored: only the finished person (shape, skin pictures, settings, small thumbnail) is kept, in IndexedDB, and can be deleted.
+Everything runs in the visitor's browser. The photo is never uploaded or stored: only the finished person (shape, skin pictures, settings, small thumbnail) is kept, in IndexedDB, and can be deleted, or saved to a file by the visitor (see “A person as a file”).
 
 ## Ground rules (they hold for every part)
 - One plain line beside the button: "Use a photo of yourself, or of an adult who said yes. It stays on this device."
@@ -82,6 +82,32 @@ The code must run on the page when workers are not allowed. Paths come from `eng
 `engine.human.stature()` -> standing height in metres with the current sliders; `engine.human.setStature(metres)` moves the height slider; `engine.human.statureRange()` -> [min, max]. The interface shows feet and inches (5′ 10″).
 Body sliders (`meta.bodySliders`, -1..1): height, weight, muscle, figure (-1 feminine … 1 masculine; 0 suits either and is where a new person starts), bust, shoulders, chest, waist, hips, neckSize, arms, legs.
 
+## A person as a file (`src/personfile.js`, `src/ui/files.js`)
+"Save and share" in the People tab saves whoever is shown, built-in people with the visitor's changes too, or all local people at once, and opens such files (button or drop). A blend of two people is saved as the one person it looks like; when all are saved, as an extra person beside the two (“Zoë and Rosa”). Not in the file: when the person was made, the photo, the notes about it, light and place, voice and acting.
+```js
+save(engine, [{ id, blend }], { portrait(entry), onProgress(i, n) }) -> { blob, names, lost }   // blend: { id, amount } or nothing; opens everybody again before it hands out the file
+open(engine, blob) -> { names, part, read(i) -> person }                        // person: checked, in the form engine.people.add() takes, plus `left` = settings this version does not have
+bring(engine, person) -> { entry, known }                                        // known: somebody with this shape, these pictures and these settings was there already, under whatever name
+engine.people.parts(id) -> { base, joints, eyes, albedo, relief, params }        engine.people.fits(stance)   engine.people.today(person)   // carried over to the present body
+```
+Errors are `FileError` with `code` 'foreign', 'newer', 'damaged', 'wrong', 'old', 'browser', 'privacy' or 'many' and a ready sentence in `message`.
+
+**Format** (`.photohuman`, numbers big-endian):
+| Bytes | What |
+|---|---|
+| 0-7 | `89 50 48 55 4D 41 4E 0A` |
+| 8-9 | version, 1 now. A higher one is refused with "made with a newer version", so raise it only when old readers would get it wrong; new settings and new keys do not need that |
+| 10-11 | 0 |
+| 12-15, 16-19 | length and CRC-32 of the JSON that follows, UTF-8 |
+| then | `{ app, people: [{ name, origin, stance, quality, params, shape, albedo, relief, thumb }] }`; the last four are `{ at, size, crc }`, `at` counted from the end of the JSON |
+| then | the parts: `albedo`, `relief`, `thumb` are JPEG files; `shape` is 37,105 × 3 + 48 + 8 Float32 (base, joints, eyes), each as the difference of its bits to the number three places before (zigzag), one plane per byte, deflated if `packed` |
+
+A person is 0.4 to 0.9 MB (measured: somebody from a photo 0.44, a built-in one 0.82). `params` holds every setting, untouched ones too, so that a later version with other defaults shows the same person.
+
+**Nothing in a file is trusted**: lengths and checksums; at most 500 people, 24 MB a picture; the shape unpacks to exactly its size or not at all, and every vertex has to lie within 15 cm (head) or 50 cm (body) of the ordinary body, because hair, glasses and clothes are fitted to it; pictures have to be plain JPEGs of 256 to 4096 pixels, square, and are written anew without comments, camera data, colour profiles and anything behind their end (when saving too, and always in one piece: Firefox does not decode a picture from a Blob put together from several); of the settings only those this version has are taken, as the right kind, one of the choices, or inside the slider's range plus half; names lose control and invisible characters. No address, code or free text other than the name comes out of a file. Everybody from a file counts as local and so always wears a top and trousers, whatever the file says. `node tools/test_personfile.mjs` tries damaged and hostile files; run it after every change here, and then save and open somebody in Firefox and Safari as well.
+
+A new part of a person (another picture, a new number in the shape) goes into `save()` and `person()`, with a check, and must be allowed to be missing. A setting that belongs to the visitor's device and not to the person goes into `VISITOR`.
+
 ## People made here (`src/people.js`)
 ```js
 engine.people.list                    // cast first, then local people: { id: 'my-…', name, blurb, local: true, made, params, notes: [text], quality, saved }
@@ -96,7 +122,7 @@ The little picture (`portrait()`) is taken when this person's own hair has grown
 
 Somebody from a photo is first seen in `LIGHT` (person.js): the usual room with the window more in front and a little more exposure, near to how most photos are lit. add.js switches between `LIGHT` and `PLAIN` when people change, only while the place and its light are untouched.
 
-`choose` is only called when several faces are large enough. PhotoError has a ready sentence in `message`. What a visitor changes on a local person is stored with that person when another one is chosen.
+`choose` is only called when several faces are large enough. PhotoError has a ready sentence in `message`. What a visitor changes on a local person is stored with that person when another one is chosen. `origin` is absent for somebody made here, `'photo'` for a person from a file and `'cast'` for a changed built-in person from a file (these keep the light of the cast).
 
 How hair, beard, brows and eyes are read (`src/photo/look.js`, all of it in `look.worker.js`, or in slices on the page where workers are blocked): `readLook(photo, fit, masks, skin, rig, { signal, onProgress, budget })` = `guessLook()` for colours, beard, brows, eyes and parting, then `hairmatch.js`, which grows each likely style on the fitted head and keeps the one whose outline covers the photo's hair best. The slider values come from renders of people with known hair (tables `DARK`, `WHITEHAIR`, `WHITEBEARD`, `CHINPATCH`, `BROWDARK` in look.js): **when hair.glsl.js or the slider curves in hair.js change, these must be measured again.** A new entry in `SCALP` takes part by itself.
 - The search counts tries, not time, so a photo gives the same hair on every computer. Tight curls shade themselves, so white ones have their own table (`greyCoils`). Short white curls are often taken for a hat by the network: when it cannot decide (hair and "other" mixed over the scalp) and the colour is pale and neutral, it is hair. Hair that falls to one side says where the parting is, whatever the outline says. Tied hair (`measured.tied`) only tries styles with `tail`, tight long strands (`kinds[3]`) only those with `plait`; nobody else gets these. Where both ears are in full view (`measured.ears` < .4) styles that hide them (`ears` in styles.js) are out, and a clear parting (`partD`) speaks against tousled and slicked-back hair. Silver between darker strands counts by its bright strands (`hairHi`), as long as the dark ones are not black: shine on black hair is not grey.

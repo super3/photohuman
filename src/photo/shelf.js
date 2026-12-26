@@ -19,7 +19,7 @@ export class Shelf {
   /** Cards of everybody stored, oldest first; an empty list when storage is not available. */
   async cards() { try { const c = await this._tx(['cards'], 'readonly', s => wait(s('cards').getAll())); return c.sort((a, b) => a.made < b.made ? -1 : 1).map(x => ({ ...x, thumb: blob(x.thumb) })); } catch { return []; } }
   async body(id) { const b = await this._tx(['bodies'], 'readonly', s => wait(s('bodies').get(id))); if (!b) throw new Error('not on this device any more'); return { base: b.base, joints: b.joints, eyes: b.eyes, albedo: blob(b.albedo), relief: blob(b.relief) }; }
-  static _card = async e => ({ id: e.id, name: e.name, blurb: e.blurb, made: e.made, stance: e.stance, quality: e.quality, params: structuredClone(e.params), notes: e.notes || [], thumb: await pack(e.thumb) });
+  static _card = async e => ({ id: e.id, name: e.name, blurb: e.blurb, made: e.made, stance: e.stance, quality: e.quality, origin: e.origin, params: structuredClone(e.params), notes: e.notes || [], thumb: await pack(e.thumb) });
   async put(e, d) { const c = await Shelf._card(e), b = { id: e.id, base: d.base, joints: d.joints, eyes: d.eyes, albedo: await pack(d.albedo), relief: await pack(d.relief) }; await this._tx(['cards', 'bodies'], 'readwrite', s => { s('bodies').put(b); s('cards').put(c); }); this.state = 'ok'; }
   async card(e) { const c = await Shelf._card(e); await this._tx(['cards'], 'readwrite', s => { s('cards').put(c); }); }
   async drop(id) { await this._tx(['cards', 'bodies'], 'readwrite', s => { s('cards').delete(id); s('bodies').delete(id); }); }
