@@ -46,7 +46,7 @@ void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.)
  else{c=textureLod(tDiff,vUV,0.).rgb*alb.rgb+textureLod(tSpec,vUV,0.).rgb;vd=alb.a;vel=textureLod(tVel,vUV,0.).xy;
   float y=max(e.y+d.y*vd/dot(d,normalize(uRay[2].xyz))-uGnd,0.);c*=1.-.42*exp(-y/.016)-.16*exp(-y/.09);} /* little light gets in between sole and floor */
  vec4 hr=textureLod(tHair,vUV,0.),hv=textureLod(tHairV,vUV,0.);c=c*(1.-hv.a)+hr.rgb;if(hv.a>.3){vd=hv.z/hv.a;vel=hv.xy/hv.a;}
- if(any(isnan(c))||any(isinf(c)))c=vec3(0);o=vec4(min(c,vec3(200)),0);oV=vec4(vel,vd,0);}`;
+ if(any(isnan(c))||any(isinf(c)))c=vec3(0);o=vec4(clamp(c,vec3(0),vec3(200)),0);oV=vec4(vel,vd,0);}`;
 export const TAA = `in vec2 vUV; out vec4 o; uniform sampler2D tCur,tHist,tVel; uniform float uReset,uAge; /* frames in the history */
 vec3 T(vec3 c){return c/(1.+luma(c));}vec3 iT(vec3 c){return c/max(1.-luma(c),1e-3);}
 vec3 yc(vec3 c){return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0,-.5)),dot(c,vec3(-.25,.5,-.25)));}vec3 iy(vec3 c){return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);}

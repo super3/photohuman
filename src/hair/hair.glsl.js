@@ -96,7 +96,7 @@ void main(){
 export const RIBBON_FS = `
 in vec4 vC,vN,vQ;in vec3 vE;flat in float vR;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float a=vC.a,n=fract(ign(gl_FragCoord.xy,uTime.z)+vR+uTime.w*.618034);if(a<n&&a<.995)discard; /* all or nothing per strand and pixel: overlapping thin strands then add up correctly; frames average it out */
- float x=saturate(abs(vE.x)),r=mix(1.,1.22*sqrt(max(0.,1.-x*x*.85)),saturate(vE.y-1.));o0=vec4(min(vC.rgb*r,vec3(60.)),1.);o1=vec4((vN.xy/vN.w-vQ.xy/vQ.w)*.5,vE.z,1.);}`;
+ float x=saturate(abs(vE.x)),r=mix(1.,1.22*sqrt(max(0.,1.-x*x*.85)),saturate(vE.y-1.));o0=vec4(clamp(vC.rgb*r,vec3(0.),vec3(60.)),1.); /* a hair thinner than a pixel is often read beside its own edge, where the colour runs on below zero: a black ring in the picture */ o1=vec4((vN.xy/vN.w-vQ.xy/vQ.w)*.5,vE.z,1.);}`;
 /** Where hair meets the outline of a face, some samples of a pixel belong to skin while the pixel's own colour is the backdrop, which would shine through as a dotted bright line.
  *  Drawn after the hair at the far plane with a reversed depth test, this fills just those samples with the skin (or cloth) of the neighbouring pixel. */
 export const EDGE_VS = `void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,.99998,1.);}`;
