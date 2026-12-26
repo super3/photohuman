@@ -48,7 +48,7 @@ def _bytes(w, n):
 def _twist(j): return _SHARE[j] if j >= len(NAMES) else 1. if NAMES[j].endswith(('_leg', '_arm')) else 0.
 
 # ---------- clothes ----------
-ROUNDS = dict(top=20, bottom=24, shoes=6); WAIST = .985; TOP = .6; SOCK = .095, .16      # metres up: where hips and spine take over; share of the thighs' way that a hem goes; where a sock changes from foot to shin
+ROUNDS = dict(top=20, bottom=24, shoes=6); SLEEVES = 300; WAIST = .985; TOP = .6; SOCK = .095, .16      # metres up: where hips and spine take over; share of the thighs' way that a hem goes; where a sock changes from foot to shin. SLEEVES: the skin at the armpit turns from trunk to arm within a finger's breadth; cloth that did the same would fold sharply there when a raised arm turns
 def soften(kind, kept, skin, ring, P):
     """Weights of a garment. kept: what it takes from the first 16 joints (bind() in bake_garments.py, or read from the finished garment); skin: the 70 weights of the skin each vertex is bound to; ring, P: its neighbours and places.
     Folded back to 16 joints the result is `kept` again, so whoever stands or lifts an arm looks the same. What is new is how the share of hips and arms is divided among legs, helpers and joint, evened out along the cloth.
@@ -64,6 +64,10 @@ def soften(kind, kept, skin, ring, P):
         if kind == 'top': S[:, 0] += S[:, LEG[s]].sum(1) * (1 - TOP); S[:, LEG[s]] *= TOP
     limb = np.stack([skin[:, g].sum(1) for g in (*ARM.values(), *LEG.values())], 1); q = np.array(sorted(cKDTree(P).query_pairs(.0042)), int).reshape(-1, 2); q = q[np.abs(limb[q[:, 0]] - limb[q[:, 1]]).max(1) < .6]; K = sp.csr_matrix((np.ones(2 * len(q) + n), (np.r_[q[:, 0], q[:, 1], np.arange(n)], np.r_[q[:, 1], q[:, 0], np.arange(n)])), (n, n)); K = sp.diags(1 / np.asarray(K.sum(1)).ravel()) @ K
     for _ in range(ROUNDS[kind]): S = K @ (.5 * S + .5 * (L @ S))        # layers that lie on each other share their weights
+    if kind == 'top':
+        A = S[:, ARMS]
+        for _ in range(SLEEVES - ROUNDS[kind]): A = K @ (.5 * A + .5 * (L @ A))
+        S[:, ARMS] = A
     out = np.zeros((n, len(ALL)))
     for p in range(16):
         g = np.where(OLD == p)[0]; t = S[:, g].sum(1); part_ = S[:, g] / np.maximum(t, 1e-9)[:, None]; part_[t < 1e-6] = g == p; out[:, g] = part_ * kept[:, p:p + 1]
