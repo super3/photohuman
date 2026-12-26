@@ -22,7 +22,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 
 ## Data
 ```js
-Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */ }
+Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */, scale /* its pixels per pixel of the file */, focal /* the lens in pixels, if the camera wrote it down */, of /* only for a part, see "Small faces": [w, h, x, y] */ }
 Face    = { box: [x, y, w, h], score, yaw }                                   // pixels, largest first
 Fit     = {                                                                   // plain typed arrays, can cross worker borders
   identity: Float32Array(253), expression: Float32Array, rotations: Float32Array(12), translation: Float32Array(3),
@@ -49,6 +49,7 @@ The code must run on the page when workers are not allowed. Paths come from `eng
 
 ## Memory, small faces, poor photos
 - **Memory**: making the skin is the largest step, about 1.2 GB for a moment, because it works on 2048 x 2048 maps of 16 MB each. `bake()` is one long function and a browser keeps what such a function made until it ends, so big maps are handed back with `spent()` after their last use, and `F32()` gives them out again; without that it was 2.3 GB. Whoever adds a step hands back its maps too, and never reads one after `spent()`. The networks that find and fit the face are let go before it starts (`release()` in detect.js). A skin worker that breaks down is not repeated on the page but once more in a new worker at 1024 x 1024, a quarter of the memory; the page itself does the work only where no worker starts.
+- **Small faces**: everything works on a copy of at most 2048 pixels. When the face is small in it and the file has more, the head with its hair is read again from the file (`closer()` in person.js) and fitted there. `Photo.of` then says where that part lies in the whole picture, because the lens looks through the middle of the whole. `info.fit` is always given as it lies in the whole photo. Whether a face is too small is decided by the pixels of the file.
 - The hair search stops after 120 seconds whatever it has found. That is only for emergencies: on an ordinary computer it needs 6 to 10.
 
 ## Shape: from points to a resting face (`src/photo/fit.js`)
