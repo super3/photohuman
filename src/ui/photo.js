@@ -29,7 +29,7 @@ export function createPhoto({ engine: E, store: S, rig, app }) {
     const [w, h_] = dims(), P = E.params, keep = { hairSamples: P.hairSamples, shadowSize: P.shadowSize }; ctl = new AbortController(); form.hidden = true; work.hidden = false; st.textContent = 'Starting…'; bar.firstChild.style.transform = 'scaleX(0)'; app.lock(true, w / h_); halt.focus(); const api = E.acting; api?.pause?.(true);
     let im = null, err = null; try {
       P.hairSamples = 2; P.shadowSize = Math.max(P.shadowSize, 2048); // hundreds of passes smooth hair by themselves, so memory goes to resolution instead
-      const V = rig.rect; rig.frame({ x: 0, y: 0, w: V.w, h: V.w * h_ / w }, { w: V.w, h: V.w * h_ / w }, rig.now); let t0 = 0, f0 = 0, owed = 0, each = 30, tp = performance.now(); const px = new Float32Array(4), gl = E.gl;
+      rig.arrive(); /* Render may come right after a click on somebody taller, or on another view */ const V = rig.rect; rig.frame({ x: 0, y: 0, w: V.w, h: V.w * h_ / w }, { w: V.w, h: V.w * h_ / w }, rig.now); let t0 = 0, f0 = 0, owed = 0, each = 30, tp = performance.now(); const px = new Float32Array(4), gl = E.gl;
       // Drawing calls return before the graphics chip is done. Reading one pixel waits for it, so at most a few dozen milliseconds of work queue up and Cancel, the bar and the time left stay honest.
       const settle = () => { const R = E.rt?.hist?.[E.hi]; if (++owed * each < 45 || !R?.fb) return; gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); const n = performance.now(); each = (each + (n - tp) / owed) / 2; tp = n; owed = 0; };
       await new Promise(r => setTimeout(r, 30));
