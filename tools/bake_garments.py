@@ -769,11 +769,13 @@ def sheet(id,h=.018):
     front=np.where(M.tp[t]==list(names).index('front'))[0]
     if loose.any():
         F=T[front]; x=X[loose][:,None]; k=cKDTree(S[F].mean(1)).query(x[:,0],k=16)[1]; A_,B_,C_=S[F[k,0]],S[F[k,1]],S[F[k,2]]; e0,e1,v=B_-A_,C_-A_,x-A_; d=lambda u,v:(u*v).sum(-1); D=d(e0,e0)*d(e1,e1)-d(e0,e1)**2; w1=(d(e1,e1)*d(v,e0)-d(e0,e1)*d(v,e1))/D; w2=(d(e0,e0)*d(v,e1)-d(e0,e1)*d(v,e0))/D; w=np.clip(np.stack([1-w1-w2,w1,w2],-1),0,None); w/=w.sum(-1,keepdims=True); r=np.arange(len(x)); j=np.linalg.norm(A_*w[...,:1]+B_*w[...,1:2]+C_*w[...,2:]-x,axis=-1).argmin(1); on[loose]=front[k[r,j]]; onw[loose]=w[r,j]
-    on=np.where(rigid,65535,on); hold=smooth(1.35,1.41,S[:,1]+m['centre'][1])
+    on=np.where(rigid,65535,on); y=S[:,1]+m['centre'][1]; hold=smooth(1.35,1.41,y)
     if rigid.any(): hold=np.maximum(hold,1-smooth(.012,.05,cKDTree(X[rigid]).query(S)[0]))
     pn=names[M.pid[q]]; kind=np.zeros(n,np.uint8); bend=np.ones(n); gq=new[M.g[q]]
     for s,k in (('L',1),('R',2)): kind[gq[np.isin(pn,('sleeve'+s,'cuff'+s))]]=k
     kind[gq[np.isin(pn,('front','back','hemrib'))]]=0; bend[gq[np.isin(pn,('hemrib','cuffL','cuffR'))]]=4
+    for p,k,lo,hi,a0,a1 in (('front',.8,1.1,1.38,.09,.18),('back',.5,1.18,1.4,.08,.17)):   # fades out down the middle of chest and back: with a short edge, what raised arms push up would fold over the collar in one hard step
+        i=np.unique(gq[pn==p]); hold[i]=np.maximum(hold[i],k*smooth(lo,hi,y[i])*(1-smooth(a0,a1,np.abs(S[i,0]))))
     ends=[('front','hem'),('back','hem')]*('hemrib' not in names)+[(c,'wrist') for c in('sleeveL','sleeveR')]*('cuffL' not in names)
     for c in ends: bend[new[M.g[M.curve[c]]]]=5
     if id=='shirt': r=(pn=='front')&(np.abs(M.uv[q][:,0])<.02); bend[gq[r]]=np.maximum(bend[gq[r]],3)
