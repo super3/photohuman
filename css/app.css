@@ -300,6 +300,13 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 #stage{--sar:0px}:is(.solo,.sheet,.demo) #stage{--sar:env(safe-area-inset-right,0px)}
 @media (max-height:480px){:root{--panel:calc(288px + var(--sar))}#photo{width:min(460px,calc(100% - 24px - var(--sal) - var(--sar)))}}
 @media (max-height:480px) and (max-width:760px){#photo .field:nth-child(2) .grid{--cols:2!important}#photo>div:first-child .field:first-child{grid-row:span 1}#photo .field:nth-child(3){grid-column:1/-1}}
+@media (max-height:480px) and (min-width:761px){#photo .field:nth-child(2) .grid{grid-template-columns:1.35fr repeat(3,minmax(0,1fr))}}
+/* the bar, its menu and the box "Render photo" keep clear of the home bar and the notch; "Render" stays in sight where the box has to scroll */
+#stage{--low:max(var(--sheet),var(--sab));--mid:calc(50% + (var(--sal) - var(--sar))/2);--sides:calc(20px + var(--sal) + var(--sar))}
+#bar{left:var(--mid);bottom:calc(var(--low) + 14px);max-width:calc(100% - var(--sides))}
+#menu{left:var(--mid);bottom:calc(var(--low) + 64px);max-height:calc(100% - var(--low) - 80px)}#photo{max-height:calc(100% - 64px - var(--sat) - var(--sab))}
+@media (pointer:coarse){#menu{bottom:calc(var(--low) + 76px);max-height:calc(100% - var(--low) - 88px)}#photo{max-height:calc(100% - 74px - var(--sat) - var(--sab))}}
+@media (max-height:480px){#bar{bottom:calc(var(--low) + 8px)}#menu{width:min(480px,calc(100% - var(--sides)))}#photo{padding-bottom:0}#photo>div:last-child{padding-bottom:10px}#photo .go{position:sticky;bottom:0;padding-block:8px 10px;background:#131312}}
 /* the smallest phones: short labels stay inside their buttons */
 @media (max-width:340px),(max-height:480px) and (max-width:600px){#bar button{padding-inline:7px}#bar>div+div{margin-inline-start:2px;padding-inline-start:3px}}
 @media (max-height:480px) and (max-width:600px){#fps{display:none}#bar button{padding-inline:4px}#photo>div:first-child{grid-template-columns:1fr}}
