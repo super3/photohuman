@@ -132,8 +132,6 @@ button.switch[aria-checked=true]{color:var(--ink)}
 .colorrow label{color:var(--dim)}
 input[type=color]{width:44px;height:28px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
 input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
-.selrow{display:grid;grid-template-columns:96px 1fr;align-items:center}
-.selrow label{color:var(--dim)}
 .sub{display:grid;gap:var(--gap);padding:2px 0 8px}
 .lampdir{display:grid;grid-template-columns:108px 1fr;gap:14px;align-items:center;padding-block:4px 6px}
 .lampdir>div:last-child{display:grid;gap:7px;justify-items:start}
@@ -174,6 +172,10 @@ button.addphoto{grid-column:1/-1;display:grid;grid-template-columns:82px minmax(
 .addphoto .pic{aspect-ratio:1;display:grid;place-items:center;background:var(--raise);box-shadow:none;border:1.5px dashed #5a5953}
 .addphoto .icon{width:30px;height:30px;stroke-width:1.3}
 .addphoto:hover .pic{box-shadow:none;border-color:#a9a8a1;background:var(--raise2)}
+button.chance{display:block}
+.chance .pic{display:grid;place-items:center;background:var(--raise);color:#b9b8b1}
+.chance .icon{width:34px;height:34px;stroke-width:1.25}
+.chance:hover .pic{color:var(--ink);background:var(--raise2)}.chance.loading .icon{opacity:.25}
 .words{display:grid;gap:3px;color:var(--dim);line-height:1.4}
 .words strong{font-size:14px;font-weight:600;color:var(--ink)}
 .about{display:grid;gap:9px;grid-column:1/-1}.about:empty{display:none}.people .about{padding-block:2px 10px}.people .about.beside{grid-column:2/-1;padding-block:0;align-content:start}

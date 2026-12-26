@@ -27,6 +27,6 @@ export function actingTab({ engine: E, store: S, app, auto, used, controls }) {
 /** Alive toggle and the motions for the bar over the picture. */
 export function barActions(E, S) {
   const api = actingApi(E); if (!api) return { alive: null, motions: [] };
-  const motions = [['Shake head', 'shake'], ['Nod', 'nod'], ['Hair flip', 'flip'], ['Twist', 'twist', true], ['Turn around', 'turn', true], ['Raise arms', 'raise', true]].map(([label, id, body = false]) => ({ label, body, run: () => api.motion(id) }));
+  const motions = [['Shake head', 'shake'], ['Nod', 'nod'], ['Hair flip', 'flip'], ['Twist', 'twist', true], ['Raise arms', 'raise', true]].map(([label, id, body = false]) => ({ label, body, run: () => api.motion(id) }));
   return { alive: { get: () => !!S.get('acting.alive'), set: v => S.edit('acting.alive', v) }, motions };
 }

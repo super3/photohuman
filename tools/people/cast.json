@@ -179,63 +179,6 @@
   }
  },
  {
-  "id": "arjun",
-  "name": "Arjun",
-  "age": 34,
-  "params": {
-   "hair": {
-    "style": "sidepart",
-    "melanin": 0.93,
-    "redness": 0.1,
-    "grey": 0,
-    "part": 0.1,
-    "length": 0.85,
-    "volume": 0.65,
-    "shine": 0.68,
-    "roughness": 0.4
-   },
-   "beard": {
-    "style": "stubble",
-    "grey": 0
-   },
-   "brows": {
-    "grey": 0,
-    "thickness": 0.9,
-    "density": 0.3,
-    "arch": 0.14,
-    "height": -0.11
-   },
-   "lashes": {
-    "length": 0.6,
-    "density": 0.65,
-    "thickness": 0.85
-   },
-   "eyes": {
-    "color": "darkbrown"
-   },
-   "skin": {
-    "wrinkles": 0.3
-   },
-   "clothes": {
-    "top": "sweatshirt",
-    "topColor": "#6e3a35"
-   },
-   "body": {
-    "height": 0.149,
-    "weight": -0.38,
-    "muscle": 0.05,
-    "figure": 0.95,
-    "bust": -0.06,
-    "shoulders": -0.23,
-    "chest": -0.09,
-    "waist": -0.05,
-    "hips": 0.02,
-    "arms": -0.02,
-    "legs": 0.09
-   }
-  }
- },
- {
   "id": "rosa",
   "name": "Rosa",
   "age": 53,
@@ -322,7 +265,7 @@
    },
    "clothes": {
     "top": "sweatshirt",
-    "topColor": "#686c55"
+    "topColor": "#6e3a35"
    },
    "body": {
     "height": 0.526,

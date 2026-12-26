@@ -1,19 +1,32 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
-// Loads a person's shape, skin textures and settings, hands them to every module, and blends two people. Local people always wear a top and trousers.
+// The Random button's people come from src/random.js and are on no list: find(id) makes them again from their id.
+// Loads a person's shape, skin textures and settings and hands them to every module. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
-import { F, download, imageTexture, picture, plainPixels, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
+import { F, download, imageTexture, picture, plainPixels, freeTex, sampling } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
+import { invent, isRandom, newId } from './random.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
-  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
+  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = () => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson).sort((a, b) => (b === 'acting') - (a === 'acting')); /* acting first: nobody shows up with the last one's voice while the clothes are still on their way */
   const mine = shelf.cards(), [list, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
+  const cast = () => list.filter(x => !x.local), seen = new Map();
+  const find = id => list.find(x => x.id === id) || (isRandom(id) && cast().length ? seen.get(id) || (seen.set(id, invent(id, cast(), { face: H.meta.faceSliders, body: H.meta.bodySliders })), seen.get(id)) : undefined);
+  /** A random person: the skin of one of the cast (its textures are shared, so they are kept and dropped under that name), the shape between theirs and somebody else's. */
+  const made = async e => {
+    const [a, b] = await Promise.all([get(find(e.from)), form(find(e.with))]), mix = (p, q) => p.map((x, i) => x + (q[i] - x) * e.share); return { ...e, tex: a.tex, base: mix(a.base, b.base), joints: mix(a.joints, b.joints), eyes: a.eyes.map((x, i) => mix(x, b.eyes[i])) };
+  };
   const get = e => {
-    let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
+    if (e.random) return made(e); let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };
   const shipped = async e => {
-    const [buf, albedo, relief] = await Promise.all([fetchBytes(base + e.mesh), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, { aniso: 8 })]);
-    const n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
-    return { ...e, base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))], tex: { albedo, relief } };
+    const [body, albedo, relief] = await Promise.all([form(e), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, { aniso: 8 })]);
+    return { ...e, ...body, tex: { albedo, relief } };
+  };
+  /** The shape of one of the cast; kept, as random people need two each time. */
+  const form = e => { let p = forms.get(e.id); if (!p) forms.set(e.id, p = shape(e).catch(x => { forms.delete(e.id); throw x; })); return p; }, forms = new Map();
+  const shape = async e => {
+    const buf = await fetchBytes(base + e.mesh), n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
+    return { base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))] };
   };
   const NOW = H.meta.stance ?? 0, MOVES = [2]; // stances of earlier versions that assets/from<stance>.bin can carry over
   /** Somebody kept by an earlier version, on the body as it is today (the arms hang closer now). Done once, then stored like that; the shape itself stays the same. */
@@ -26,20 +39,12 @@ export async function create(engine) {
     if (bad) { for (const x of t) freeTex(gl, x.value); throw bad.reason; } const p = { ...e, base: d.base, joints: d.joints, eyes: d.eyes, tex: { albedo: t[0].value, relief: t[1].value } }; delete p.data; return p;
   };
   const free = id => { const pr = cache.get(id); cache.delete(id); pr?.then(p => { freeTex(gl, p.tex.albedo); freeTex(gl, p.tex.relief); }, () => {}); };
-  let pMix = null, mixed = null, queued = null;
-  const lerp = (a, b, t) => { const o = new Float32Array(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
-  const mixTex = (a, b, t) => {                      // two render targets are reused; the sRGB one encodes and decodes by itself
-    pMix ||= new Program(gl, 'blend people', FULL_VS, `precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D tA,tB; uniform float uT; void main(){o=mix(textureLod(tA,vUV,0.),textureLod(tB,vUV,0.),uT);}`);
-    const w = a.albedo.w, h = a.albedo.h; if (!mixed || mixed.w !== w) { mixed && [mixed.al, mixed.re].forEach(x => freeTarget(gl, x)); mixed = { w, al: target(gl, w, h, ['SRGB8']), re: target(gl, w, h, ['RGBA8']) }; }
-    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); for (const [rt, k] of [[mixed.al, 'albedo'], [mixed.re, 'relief']]) { fullscreen(gl, pMix, rt, { tA: a[k], tB: b[k], uT: t }); sampling(gl, rt.tex[0], { filter: 'mip', aniso: 8 }); }
-    return { albedo: mixed.al.tex[0], relief: mixed.re.tex[0] };
-  };
   /** Hands a person to every module in turn; stops as soon as somebody else is wanted. */
   const tell = async (p, wanted) => { for (const k of others()) { if (!wanted()) return false; try { await engine[k].setPerson(p); } catch (e) { console.warn(`${k}: ${e.stack || e}`); } } return wanted(); };
   const looks = () => Object.keys(engine.defaults || {}).filter(k => k !== 'acting'), say = () => { self.version++; for (const f of ears) try { f(self); } catch (e) { console.warn(e); } };
   // ---- people from photos wear clothes, whatever the settings say ----
-  const isLocal = id => !!id && !!list.find(x => x.id === id)?.local, wore = {}; let bare = false, mask = null;
-  const clothed = () => !!self.current && (!!self.current.local || !!self.blended && isLocal(self.blended.id)), kindOf = id => engine.clothes?.garments?.[id]?.kind;
+  const wore = {}; let bare = false, mask = null;
+  const clothed = () => !!self.current?.local, kindOf = id => engine.clothes?.garments?.[id]?.kind;
   function dress() {
     if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; H.setHidden(w.length ? engine.clothes.mask : null); } return; }
     const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (engine.clothes || c[k] === 'none') c[k] = wore[k] || d[k]; }
@@ -55,7 +60,7 @@ export async function create(engine) {
   /** Small picture for somebody who has none yet (their making was cut short). */
   const face = async e => { if (self.current?.id !== e.id || e.thumb || self.making || engine.photo) return; try { const b = await (await import('./photo/person.js')).portrait(engine); if (b && self.current?.id === e.id) await self.setThumb(e.id, b); } catch (x) { console.info('people: ' + x.message); } };
   const self = {
-    list, current: null, loading: null, blended: null, blending: false, version: 0, making: null,
+    list, current: null, loading: null, version: 0, making: null,
     /** 'ok', or why people are only kept for this visit: 'blocked' (private window, storage off) or 'full'. */
     get storage() { return shelf.state; },
     /** The people stored here could not be read: there may be more than the list shows. */
@@ -64,24 +69,16 @@ export async function create(engine) {
     on(f) { ears.push(f); return () => { const i = ears.indexOf(f); if (i >= 0) ears.splice(i, 1); }; },
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
-      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = list.find(x => x.id === id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
+      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
       if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
-      self.blended = null; H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+      H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
-    /** Moves the current person's face and skin towards another person. amount 0..1; id null undoes it. Fast repeated calls collapse into the last one. */
-    async blend(id, amount = .5) {
-      queued = { id, amount: Math.min(1, Math.max(0, +amount || 0)) }; if (self.blending) return self.running; self.blending = true;
-      return self.running = (async () => { try { while (queued) { const q = queued; queued = null; await self._blend(q); } } finally { self.blending = false; } })();
-    },
-    async _blend({ id, amount }) {
-      const A = self.current; if (!A) return; const wanted = () => self.current === A && !queued, e = id && id !== A.id && list.find(x => x.id === id); if (!e) { if (self.blended) { self.blended = null; H.setPerson(A); await tell(A, wanted); self.trim(); } return; }
-      const B = await get(e); if (self.current !== A) return; self.blended = { id, amount }; dress();
-      const p = { ...A, base: lerp(A.base, B.base, amount), joints: lerp(A.joints, B.joints, amount), eyes: A.eyes.map((x, i) => x.map((v, k) => v + (B.eyes[i][k] - v) * amount)), tex: mixTex(A.tex, B.tex, amount), folds: A.local || B.local, blend: { id, amount } };
-      H.setPerson(p); await tell(p, wanted); if (!queued) self.trim(); await new Promise(r => setTimeout(r));
-    },
-    thumb: e => e.local ? e.thumbURL || '' : base + e.thumb,
+    find,
+    /** The id of a new random person, clearly different from the one on screen; load it like any other. */
+    random: () => newId(cast(), self.current?.from || self.current?.id),
+    thumb: e => e.random ? '' : e.local ? e.thumbURL || '' : base + e.thumb,
     /** Drops the textures of people not used lately. */
-    trim() { for (const id of [...cache.keys()]) { if (cache.size <= KEEP) break; if (id !== self.current?.id && id !== self.blended?.id) free(id); } },
+    trim() { for (const id of [...cache.keys()]) { if (cache.size <= KEEP) break; if (id !== (self.current?.from || self.current?.id)) free(id); } },
 
     // ---- people made from photos; see docs/PHOTO.md ----
     /** Makes a person from a photo, shows them and keeps them on this device. A second call replaces one that is still running. */
@@ -109,7 +106,7 @@ export async function create(engine) {
     async rename(id, name) { const e = list.find(x => x.id === id && x.local), n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!e || !n) return null; e.name = n; if (self.current?.id === id) self.current.name = n; if (e.saved) await shelf.card(e).catch(() => {}); say(); return e; },
     /** Deletes a local person from this device. restore(id) brings them back until the page is closed. Resolves to null, with the person still on the list, if the device did not delete them. there: another tab has done it already. */
     async remove(id, { there = false } = {}) {
-      const i = list.findIndex(x => x.id === id && x.local); if (i < 0) return null; const e = list[i], was = self.current?.id === id, kept = e.saved; if (was && !there) remember(); if (self.blended?.id === id) await self.blend(null); if (!e.data && !there) try { e.data = await shelf.body(id); } catch { /* damaged: nothing to bring back */ }
+      const i = list.findIndex(x => x.id === id && x.local); if (i < 0) return null; const e = list[i], was = self.current?.id === id, kept = e.saved; if (was && !there) remember(); if (!e.data && !there) try { e.data = await shelf.body(id); } catch { /* damaged: nothing to bring back */ }
       const at = list.indexOf(e); if (at < 0) return null; list.splice(at, 1); e.saved = false; if (e.data && !there) gone.set(id, { e, at }); // from here on nothing writes them any more
       try { if (!there) await shelf.drop(id); } catch (x) { console.warn(x); if (kept && !list.includes(e)) { gone.delete(id); e.saved = true; list.splice(Math.min(at, list.length), 0, e); say(); return null; } } // somebody who was never stored is gone all the same
       if (was && self.current?.id === id) await self.load(list[Math.min(at, list.length - 1)].id); free(id); say(); if (shelf.state === 'full') for (const x of list.filter(x => x.local && !x.saved)) self.keep(x.id); /* there may be room for them now */ return e;

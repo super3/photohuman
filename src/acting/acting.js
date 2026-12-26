@@ -5,7 +5,7 @@ import { FEELINGS, zone } from './feelings.js';
 import { Blink, Gaze, Breath, Micro, Posture, aim, drift, spring, rand } from './idle.js';
 import { CLIPS, Clip } from './clips.js';
 import { MOTIONS } from './motions.js';
-import { Body, both } from './body.js';
+import { Body } from './body.js';
 import { Talk, VOICES, OLD, suits } from './talk.js';
 import { FaceVideo } from './video.js';
 
@@ -62,7 +62,7 @@ export class Acting {
     if (id === 'speech') return this.talk.monologue(this.engine.params.acting.voice).catch(e => { console.warn(e); this.report({ state: 'error', error: 'speech', text: 'The recorded speech could not be loaded.' }); }).finally(() => { if (this.run === run) this.playing = null; });
     const c = this.clip = this.clips[id], C = this.clipOut; c.done = -1; this.clipT = 0; this.mix = this.clipW > 0 ? { ...C, e: C.e.slice(), h: C.h.slice(), k: 1 } : null; /* flow on from the pose of the last one */ this.report({ state: 'playing', text: '' }); return new Promise(r => { this.clipEnd = r; });
   }
-  motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : /twist/.test(k) ? 'twist' : /turn/.test(k) ? 'turn' : /raise|arm|stretch/.test(k) ? 'raise' : null; if (!id || id === 'turn' && this.moves.some(m => m.id === id)) return; /* nobody stops half way round */ this.flipSide = -this.flipSide; for (const m of this.moves) if ((m.t > .25 || m.id === id) && m.id !== 'turn') m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
+  motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : /twist/.test(k) ? 'twist' : /raise|arm|stretch/.test(k) ? 'raise' : null; if (!id) return; this.flipSide = -this.flipSide; for (const m of this.moves) if (m.t > .25 || m.id === id) m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
   useVideo(file) { this._quit(); this.playing = 'video'; const run = this.run; return this.video.use(file).finally(() => { if (this.run === run) this.playing = null; }); }
   /** Ends whatever is played. run: which one is on; an earlier one that ends late must not clear what the next has set. */
   _quit() { this.run++; this.playing = null; this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
@@ -70,7 +70,7 @@ export class Acting {
   /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
   setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
-  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice === (this.given || VOICES[0].id)) a.voice = v; this.given = v; }
+  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice !== (this.given || VOICES[0].id)) this.chosen = a.voice; /* by the visitor: it stays, even if it is the usual one of somebody in between */ if (a.voice !== this.chosen) { a.voice = v; this.chosen = null; } this.given = v; }
   /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
   pause(on = true, why = 'photo') {
     this.holds[on ? 'add' : 'delete'](why); on = this.holds.size > 0; if (on === this.paused) return;
@@ -116,7 +116,7 @@ export class Acting {
     nod = soft(nod + fp * fol + M[0], .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
     const hs = this.hs; for (let i = 0; i < 3; i++) hs[i] = [nod, yaw, roll][i]; const lk = this.mLean, p = H.pose, I = H.jointIndex, put = (j, x, y, z) => { const o = I[j] * 3; p[o] = x; p[o + 1] = y; p[o + 2] = z; }, bodySway = calm;
     H.fingers[0] = .15 * calm * drift(t, .13, 71); H.fingers[1] = .15 * calm * drift(t, .11, 72);
-    const tw3 = B.get('twist') / 3, bow = B.get('bow'), side = B.get('side'), hip = [.0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42) , .004 * bodySway * drift(t, .09, 43) - side]; put('hips', ...(B.turn ? both([0, B.turn, 0], hip) : hip)); H.turned = B.turn || 0;
+    const tw3 = B.get('twist') / 3, bow = B.get('bow'), side = B.get('side'), hip = [.0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42) , .004 * bodySway * drift(t, .09, 43) - side]; put('hips', ...hip);
     put('spine_1', lean * .3 + bow * .3, tw3, side * .9 - .4 * .004 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 + bow * .4 - .008 * br + M[0] * lk * .3, tw3 + M[1] * lk * .2, side * .5); put('spine_3', lean * .35 + bow * .3 - .012 * br + M[0] * lk * .5, tw3 + yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
     put('neck', nod * .42 + .011 * br - lean * .45 - bow * .5, yaw * .4, roll * .42 - side * .3); put('head', nod * .58 + .009 * br - lean * .4 - bow * .4, yaw * .53, roll * .58);
     const sr = sh * .055 + .017 * br, d1 = .004 * calm * drift(t, .12, 51), d2 = .004 * calm * drift(t, .1, 52); put('left_shoulder', 0, sh * .02, sr + d1 + B.get('liftL')); put('right_shoulder', 0, -sh * .02, -sr + d2 - B.get('liftR')); put('left_arm', ...B.arm(1, [.004 * bodySway * drift(t, .1, 53), 0, -sr * .8])); put('right_arm', ...B.arm(-1, [.004 * bodySway * drift(t, .09, 54), 0, sr * .8])); put('left_elbow', -B.get('bendL'), 0, 0); put('right_elbow', -B.get('bendR'), 0, 0);

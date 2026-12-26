@@ -26,9 +26,10 @@ jobs:
           find assets -name '*.json' -print0 | xargs -0 -n 1 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))'
       - name: Collect the site
         run: |
-          mkdir -p _site/docs
+          mkdir -p _site/docs/media
           cp -r index.html LICENSE assets css src vendor _site/
           cp -r docs/CREDITS.md docs/licenses _site/docs/
+          cp docs/media/*.mp4 _site/docs/media/ # GitHub does not play videos of this size, the site does
           du -sh _site
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'

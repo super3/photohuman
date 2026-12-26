@@ -72,7 +72,7 @@ NECK = {'tomas': [(1105, 1580, 60, 36), (1025, 1640, 70, 34), (920, 1588, 44, 26
         'samuel': [(765, 1500, 40, 40), (955, 1510, 40, 24), (890, 1590, 64, 26), (1110, 1520, 70, 50), (1030, 1632, 70, 30), (1250, 1610, 50, 50), (850, 1640, 30, 24), (1210, 1510, 30, 20)]}
 def mend(who, a):
     both = lambda p: (p, flip(p))
-    if who in ('tomas', 'samuel', 'arjun'):
+    if who in ('tomas', 'samuel'):
         for p in both(UNDER): cap(a, p, more=.02 if who == 'tomas' else .05, light=.5 if who == 'tomas' else .4)              # orange-red stripe
         tone(a, BEARD, 12, .5, .1, s=6, but=LIPS)                                                                             # green tint of the shaved beard
     for p in NECK.get(who, []): calm(a, p)
@@ -91,12 +91,6 @@ def mend(who, a):
         for p in both(LASH): heal(a, p, (0, 24), 1.8)                                                                         # violet crumbs of the lower lashes, which the app draws itself
         for p in LID: heal(a, p, (0, 130), 1.2)                                                                               # strokes of the upper lashes, seen when she blinks; the folds of the lids stay
         calm(a, (905, 1148, 46, 36), most=2.4); tone(a, (905, 1148, 44, 34), 12, .5, .5, s=5)                                 # two small spots on the chin had become a rash
-    if who == 'arjun':
-        for p in both([(838, 600), (850, 562), (890, 542), (950, 548), (1002, 590), (1000, 616), (950, 608), (900, 594), (860, 608)]): tone(a, p, 8, .7, .6, s=6)                # orange arcs under the shine of the forehead
-        heal(a, (1022, 737, 28, 24), (0, -60)); [heal(a, (x, 677, 3, 3), (6, 5), .7, 99) for x in (913.5, 1133.5)]            # smudge between the eyes, white specks in the brows
-        heal(a, [(1238, 640), (1248, 626), (1275, 628), (1294, 648), (1300, 676), (1291, 692), (1281, 677), (1268, 661), (1256, 652)], (20, -70))                              # grey round the ends of the brows
-        heal(a, [(758, 630), (790, 610), (822, 614), (822, 632), (804, 645), (786, 659), (770, 671), (757, 684), (744, 684), (750, 660)], (-20, -70))
-        heal(a, [(996, 1117), (1050, 1117), (1050, 1131), (996, 1131)], (0, 22), 1.6, 99); heal(a, (966, 983, 7, 6), (-14, 12), 1.6, 99)                                       # pale bar under the lip, white speck at a nostril
     if who == 'rosa':
         tone(a, [(1240, 640), (1284, 640), (1284, 690), (1240, 676)], 6, .8, .2, s=5); heal(a, [(1266, 656), (1282, 643), (1303, 649), (1315, 673), (1310, 691), (1294, 690), (1274, 680)], (10, -80), 5)
         tone(a, [(766, 652), (800, 640), (810, 664), (776, 690)], 6, .8, .2, s=5); heal(a, [(746, 690), (754, 664), (770, 645), (786, 616), (802, 618), (802, 634), (790, 646), (780, 660), (776, 674), (764, 690)], (-10, -84), 5)
@@ -124,6 +118,6 @@ def level(who, r):
 def save(im, a, f): os.makedirs(os.path.dirname(f), exist_ok=True); Image.fromarray(np.clip(a + .5, 0, 255).astype(np.uint8).squeeze()).save(f, qtables=im.quantization, subsampling=JpegImagePlugin.get_sampling(im) if a.shape[2] == 3 else -1)
 if __name__ == '__main__':
     old = '--mend' in sys.argv; args = [x for x in sys.argv[1:] if x != '--mend']; src, dst = args[:2]
-    for who in args[2:] or (('arjun', 'ingrid', 'mei', 'rosa', 'samuel', 'tomas') if old else ('samuel', 'tomas', 'ingrid')):
+    for who in args[2:] or (('ingrid', 'mei', 'rosa', 'samuel', 'tomas') if old else ('samuel', 'tomas', 'ingrid')):
         for kind, job in (('albedo', mend if old else fresh), *([('relief', level)] if old and (who in NECK or who == 'ingrid') else [])):
             im = Image.open(f'{src}/{who}/{kind}.jpg'); im.load(); a = np.atleast_3d(np.asarray(im).astype(np.float32)); job(who, a); save(im, a, f'{dst}/{who}/{kind}.jpg'); print(who, kind, os.path.getsize(f'{src}/{who}/{kind}.jpg'), os.path.getsize(f'{dst}/{who}/{kind}.jpg'))

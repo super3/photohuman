@@ -1,5 +1,5 @@
 // The settings panel: tabs, their contents (built the first time a tab is opened) and the footer with undo, redo and reset.
-import { h, icon, toast, lerp } from './dom.js';
+import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
 import { feet, spoken, parseHeight, heights, BUILDS, WORDS as BODY } from './body.js';
@@ -16,7 +16,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const empty = t => h('p.note.empty', null, t);
 
   const BUILD = {
-    People: () => [app.people.build(), ...auto('People'), mix(), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
+    People: () => [app.people.build(), ...auto('People'), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
     Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders, 'body', BODY), ...auto('Body')],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Light: light, Clothes: () => { const g = [glasses(), earrings()], L = auto('Clothes'); L.splice(1, 0, ...g); return L.filter(Boolean); /* right after the top: these show in a portrait */ },
   };
@@ -30,12 +30,6 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   function builds() {
     const has = E.human.meta.bodySliders, set = n => Object.entries(BUILDS[n]).filter(([k]) => has.includes(k)), is = n => set(n).every(([k, v]) => Math.abs(S.get('body:' + k) - v) < .006); return group('Start from', [choice(S, { name: 'Start from', options: Object.keys(BUILDS).map(n => ({ value: n, label: n })), get: () => Object.keys(BUILDS).find(is) ?? null, set: n => S.batch(Object.fromEntries(set(n).map(([k, v]) => ['body:' + k, v]))), cols: 3 })]);
   }
-  function mix() {
-    const items = [action('Surprise me', surprise, { icon: 'shuffle', className: 'wide', title: 'A random but believable face and build' })], P = E.people; if (P?.blend && P.list.length > 1) {
-      let names; const sel = h('select', { id: 'blendwith', onchange: () => go() }), fill = () => { const L = app.people.list().filter(p => p.id !== P.current?.id), k = L.map(p => p.id + p.name).join(); if (k === names) return; names = k; const v = sel.value; sel.replaceChildren(h('option', { value: '' }, 'Nobody'), ...L.map(p => h('option', { value: p.id }, p.name))); sel.value = v; if (sel.selectedIndex < 0) sel.value = ''; }; fill(); let amt = .5, seq = 0; const go = async () => { const k = ++seq; S.mark('blend'); try { await S.applyBlend({ id: sel.value || null, amount: amt }); if (k === seq) { S.emit(); S.save(); } } catch (e) { console.warn(e); toast('Those two could not be blended.'); } };
-      const r = range(S, { label: 'Amount', min: 0, max: 1, step: .01, get: () => P.blended?.amount ?? amt, set: v => { amt = v; if (sel.value) go(); }, def: () => .5 }); items.push(h('div.selrow', null, h('label', { htmlFor: 'blendwith' }, 'Blend with'), sel), { el: r.el, sync() { fill(); const b = P.blended?.id || ''; if (sel.value !== b && document.activeElement !== sel) sel.value = b; r.el.hidden = !b; r.sync(); } }, h('p.note', null, 'Blending mixes face and skin. Hair, beard and clothes stay.'));
-    } return group('Mix', items);
-  }
   /** Drawn outlines to pick from; colour, size and tint show up once somebody wears a pair. */
   function glasses() {
     const cs = ctl('Clothes', 'Glasses'), [first, ...more] = cs; if (!first) return null; cs.forEach(c => used.add(c)); E.glasses?.warm(); const col = v => first.options.find(o => o.value === v)?.natural, pick = v => S.batch({ [first.key]: v, ...(S.get('glasses.color') === col(S.get(first.key)) ? { 'glasses.color': col(v) } : {}) }); /* a colour nobody has touched follows the style: aviators start in gold */ const style = fromControl(S, E, { ...first, label: '', name: 'Glasses', cols: 3, set: pick }), rest = more.map(c => fromControl(S, E, c)), inner = h('div.sub', null, rest.map(w => w.el)), tint = rest.find(w => w.key === 'glasses.tintColor');
@@ -45,11 +39,6 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   function earrings() {
     const cs = ctl('Clothes', 'Earrings'), [first, ...more] = cs; if (!first) return null; cs.forEach(c => used.add(c)); E.earrings?.warm(); const style = fromControl(S, E, { ...first, label: '', name: 'Earrings', cols: 4 }), rest = more.map(c => fromControl(S, E, c)), inner = h('div.sub', null, rest.map(w => w.el));
     style.buttons.forEach((b, i) => { b.classList.add('drawn', 'small'); if (first.options[i].draw) b.insertAdjacentHTML('afterbegin', first.options[i].draw); }); const sync = () => { style.sync(); inner.hidden = S.get(first.key) === 'none'; if (!inner.hidden) for (const w of rest) w.sync(); }; sync(); return group('Earrings', [{ el: style.el, sync }, { el: inner, sync() { } }]);
-  }
-  function surprise() {
-    const g = s => { let x = 0; for (let i = 0; i < 6; i++) x += Math.random(); return (x - 3) / .707 * s; }, c = {}, q = v => Math.round(Math.max(-.85, Math.min(.85, v)) * 100) / 100, build = g(.5), sex = g(.4); // neighbouring sliders lean the same way, so results stay believable
-    for (const n of E.human.meta.faceSliders) c[`face:${n}`] = q(g(.4) + (n === 'masculine' ? sex : /^(browRidge|jawWidth|chinWidth)$/.test(n) ? sex * .4 : /^(cheeks|faceWidth)$/.test(n) ? build * .5 : 0)); for (const n of E.human.meta.bodySliders) c[`body:${n}`] = q((/^(figure|bust|height)$/.test(n) ? S.def(`body:${n}`) || 0 : 0) + g(n === 'height' ? .3 : .16) + (n === 'weight' ? build : /^(waist|hips|neckSize|arms|legs|chest|bust)$/.test(n) ? build * .35 : n === 'shoulders' ? sex * .4 : n === 'figure' ? sex * .5 : 0)); const one = k => { const o = [...S.options[k]].filter(v => v !== 'none'); return o[Math.random() * o.length | 0]; }; if (E.glasses) Object.assign(c, { 'glasses.style': Math.random() < .2 ? one('glasses.style') : 'none', 'glasses.color': Math.random() < .5 ? ['black', 'tortoise', 'silver', 'gold'][Math.random() * 4 | 0] : one('glasses.color'), 'glasses.size': 1, 'glasses.height': 0, 'glasses.tint': 0 }); if (E.earrings) Object.assign(c, { 'earrings.style': Math.random() < .25 ? one('earrings.style') : 'none', 'earrings.metal': one('earrings.metal'), 'earrings.size': 1 });
-    S.batch(c); toast('New face. Undo brings the last one back.');
   }
   function light() {
     const envs = E.env.list.map(x => ({ value: x.id, label: x.label, thumb: `${E.base}env/thumbs/${x.id}.jpg` })), place = choice(S, { key: 'env', name: 'Place', options: envs, cols: 2 }), ps = place.sync; let bz; place.sync = () => { ps(); const b = !!S.envBusy; if (b !== bz) { bz = b; place.buttons.forEach((x, i) => x.classList.toggle('loading', b && envs[i].value === S.get('env'))); } };

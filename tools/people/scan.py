@@ -8,7 +8,6 @@ CAST = {
  'samuel': ('a 64 year old Black man with deep brown skin, broad nose, full cheeks, kind heavy-lidded eyes, forehead lines and crow\'s feet, clear even complexion', 11),
  'ingrid': ('a 31 year old Scandinavian woman with very fair skin, natural freckles across nose and cheeks, high cheekbones, straight nose and pale pink lips', 21),
  'mei': ('a 27 year old East Asian woman with light even skin, soft oval face, small nose and natural full lips', 31),
- 'arjun': ('a 34 year old Indian man with medium brown skin, strong jaw, straight prominent nose and slightly dark under-eyes', 41),
  'rosa': ('a 53 year old Latina woman with olive tan skin, warm round face, smile lines, fine wrinkles around the eyes and soft jawline', 51),
  'tomas': ('a 46 year old Central European man with ruddy weathered fair skin, long face, crooked nose, visible pores, frown lines and a cleft chin', 71),
 }

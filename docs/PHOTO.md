@@ -42,7 +42,7 @@ findFaces(photo, { base }) -> Promise<Face[]>                fitFace(photo, face
 segment(photo, face, { base, views }) -> Promise<Masks>      bakeSkin(photo, fit, masks | null, { base, size, onProgress, signal }) -> Promise<Skin>
 guessLook(photo, fit, masks, skin) -> Look                   // pure function
 engine.people.fromPhoto(file | Blob | ImageBitmap, { onStep(step, info), choose(faces, photo) -> Promise<index>, signal }) -> Promise<Entry>   // also shows the person
-engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/blend/thumb work for them too
+engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/thumb work for them too
 ```
 `onStep` names: 'read', 'find', 'shape', 'skin', 'hair', 'done'; `info` = { fraction, photo, face, fit } as known so far.
 Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off' (a good part of the face lies outside the picture), 'model' (something could not be loaded), 'memory', 'failed' (anything else), 'cancelled'. Dark or mirrored glasses in front of both eyes count as covered (`hidden()` in look.js), also when the network does not know them: then both places are nearly black.
