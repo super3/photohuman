@@ -8,8 +8,17 @@ export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform mat4 uJ[16]; uniform vec3 uHand; out vec4 o;
-void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */ uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
- o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.); }`;
+#ifdef CLOTH
+uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
+vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tCarry,ivec2(t.x,t.y-int(uCarry.x)+k*int(uCarry.y)),0); for(int j=0;j<4;j++) d+=float(c[j]>>12)/1048575.*texelFetch(tOff,ivec2(int(c[j]&63u),int((c[j]&4095u)>>6)),0).xyz; } return d*uCarry.z; }
+#endif
+void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
+ uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
+ o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.);
+#ifdef CLOTH
+ o.xyz+=moved(t);
+#endif
+}`;
 const FS_NRM = `uniform sampler2D tPos; uniform usampler2D tRing; out vec4 o;
 vec3 g(uint i){ return texelFetch(tPos,ivec2(int(i&511u),int(i>>9)),0).xyz; }
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec3 p=texelFetch(tPos,t,0).xyz; uvec4 r=texelFetch(tRing,t,0); vec3 q[8];
@@ -34,16 +43,17 @@ export class Human {
     const mk = (fmt, C, n) => texture(gl, W, 256, fmt, new C(this.capacity * n));
     this.tRest = mk('RGBA32F', Float32Array, 4); this.tIdx = mk('RGBA8UI', Uint8Array, 4); this.tWgt = mk('RGBA8', Uint8Array, 4); this.tRing = mk('RGBA32UI', Uint32Array, 4);
     this.rtPos = [target(gl, W, 256, ['RGBA32F']), target(gl, W, 256, ['RGBA32F'])]; this.rtNrm = target(gl, W, 256, ['RGBA16F']); this.flip = 0;
-    this.pSkin = new Program(gl, 'skinning', FULL_VS, FS_SKIN); this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
+    this.pSkin = new Program(gl, 'skinning', FULL_VS, FS_SKIN); this.pCloth = new Program(gl, 'skinning of moving cloth', FULL_VS, FS_SKIN, { CLOTH: 1 }); this.cloth = null;   // see src/cloth/cloth.js
+    this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
     this._static(0, this.nGeo, a.skinIdx, a.skinWgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
-    this.J = Array.from({ length: 16 }, ident); this.Jflat = new Float32Array(256); this.head = ident(); this.prevHead = ident();
+    this.J = Array.from({ length: 16 }, ident); this.Jflat = new Float32Array(256); this.Jlast = new Float32Array(256); this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
   }
-  /** Uploads skinning and ring data for vertices [off, off+n). */
+  /** Uploads skinning and, if given, ring data for vertices [off, off+n). */
   _static(off, n, idx, wgt, ring) {
     const gl = this.gl; const up = (t, fmt, type, src, C) => { const y0 = off >> 9, y1 = (off + n - 1) >> 9; const key = '_s' + fmt + type; const full = this[key] ||= new C(this.capacity * 4); full.set(src, off * 4); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y0, W, y1 - y0 + 1, gl[fmt], gl[type], full.subarray(y0 * W * 4, (y1 + 1) * W * 4)); };
-    gl.activeTexture(gl.TEXTURE0); up(this.tIdx, 'RGBA_INTEGER', 'UNSIGNED_BYTE', idx, Uint8Array); up(this.tWgt, 'RGBA', 'UNSIGNED_BYTE', wgt, Uint8Array);
+    gl.activeTexture(gl.TEXTURE0); up(this.tIdx, 'RGBA_INTEGER', 'UNSIGNED_BYTE', idx, Uint8Array); up(this.tWgt, 'RGBA', 'UNSIGNED_BYTE', wgt, Uint8Array); if (!ring) return;
     const r = new Uint32Array(n * 4); for (let i = 0; i < n * 4; i++) r[i] = ((ring[2 * i] + (this._ringBase | 0)) | ((ring[2 * i + 1] + (this._ringBase | 0)) << 16)) >>> 0;
     up(this.tRing, 'RGBA_INTEGER', 'UNSIGNED_INT', r, Uint32Array);
   }
@@ -130,13 +140,16 @@ export class Human {
     for (let j = 0; j < 16; j++) { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); if (P[j] < 0) { this.J[j].set(L); this.J[j][12] += this.root[0]; this.J[j][13] += this.root[1]; this.J[j][14] += this.root[2]; } else mul(this.J[P[j]], L, this.J[j]); this.Jflat.set(this.J[j], j * 16); }
     this.head.set(this.J[5]);
   }
-  /** Call once per frame after changing expr / pose / sliders. */
-  update() {
-    if (this.dirtyShape) this.shape(); this._express(); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], hand = [this.fingers[0], this.fingers[1], this.curlScale || 0];
-    fullscreen(gl, this.pSkin, this.rtPos[this.flip], { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: hand }, vp);
-    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: hand }, vp); this.prevHead.set(this.head); this.first = false; }
-    fullscreen(gl, this.pNrm, this.rtNrm, { tPos: this.posTex, tRing: this.tRing }, vp);
+  /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
+  update(dt = 0) {
+    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
+    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.first = false; }
+    const c = this.cloth; if (c) { c.update(dt); if (c.on) fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...c.uniforms() }, [0, c.tCarry.y0, W, c.tCarry.rows]); }
+    this.normals(0, h);
   }
+  /** Normals of the posed vertices in these rows of the textures. */
+  normals(y, rows) { fullscreen(this.gl, this.pNrm, this.rtNrm, { tPos: this.posTex, tRing: this.tRing }, [0, y, W, rows]); }
   get posTex() { return this.rtPos[this.flip].tex[0]; } get prevPosTex() { return this.rtPos[this.flip ^ 1].tex[0]; } get nrmTex() { return this.rtNrm.tex[0]; }
   /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
   restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }

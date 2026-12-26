@@ -25,6 +25,8 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Eye and mouth maps | Procedural, placed with the mesh of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (mesh) | `assets/tex/eye_*`, `assets/tex/mouth_*`, made by `tools/bake_eyes.py` |
 | Two noise functions for the shaders | [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins | MIT, text below | `hash2` and `hash33` in `src/shaders/common.glsl.js`, renamed and shortened |
 | Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
+| Moving cloth: solver | [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Öztürk, after [NeDO](https://github.com/zhojyu/nedo), the Neural Deformable Optimizer by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen ([paper](https://zhoujingyu.com/nedo/)) | Apache 2.0, notice below | `src/cloth/nedo.js`: energies, network and step control rewritten as WebGL2 fragment passes. Changed: folds rest at the angle they were draped with and get harder the sharper they are, vertices can be held partly, contact planes move within a step, the first guess can go along with the body, a sheet torn far apart is taken back, no contact of cloth with itself. `tools/cloth_ref.py` is the same in Python, for tests |
+| Moving cloth: network | `public/nedo-48.bin` of three-drape, a network half as wide as NeDO's, trained by its author with NeDO's code and data (clothes of HOOD and ContourCraft, movements of VTO-Dataset, bodies of SMPL) | Apache 2.0, notice below | `assets/cloth/nedo.bin`, made by `tools/convert_nedo.py`: 16-bit instead of 32-bit numbers in another order, layer norms multiplied into the matrices behind them, otherwise unchanged |
 | Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
 
 ## Tongue of the GNM head
@@ -54,6 +56,25 @@ SOFTWARE.
 ## TripoSR
 
 Copyright (c) 2024 Tripo AI & Stability AI. The MIT License, with the same permission text as above.
+
+## NeDO and three-drape
+
+The notice that comes with three-drape:
+
+three-drape, Copyright 2026 Serdar Öztürk
+
+This product includes software derived from NeDO, the reference implementation of the
+Neural Deformable Optimizer (https://github.com/zhojyu/nedo), licensed under the Apache
+License, Version 2.0. Copyright Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and
+Anka He Chen.
+
+Changes from NeDO: the inference path (energies, network, contact) was ported from
+PyTorch / Warp / Triton to TypeScript and WGSL compute shaders for Three.js on WebGPU.
+Added on top of it: triangle-mesh and skinned-mesh colliders with a bounding-volume
+hierarchy, a divergence guard, collision margins, contact rules for cloth between two
+parts of a collider, and the demos.
+
+(What Photohuman changed is in the table above. The collider, the self-contact and the demos of three-drape are not used.)
 
 ## Hash without Sine
 
