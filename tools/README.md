@@ -55,7 +55,7 @@ The app adds up the shapes of the single controls. For some pairs that gives a f
 
 - `--check` measures how far our faces are from the likely ones, without and with the mixes. A new mix should at least halve that where it acts, but numbers are not enough: look at it from the front and from the side on several people, thin and full lips, also at half strength and while the face moves. Keep it only if it is clearly better.
 - What is not held in place gets lost. Holding only chin and corners flattened the frown, opened the lips of puffed cheeks and smoothed the wrinkled nose; hence `gap`, `upper` and `spare`.
-- Tried and left out: puffed cheeks with pursed lips (no clear gain, the cheeks look less full), smile with a wrinkled nose (already good enough).
+- Tried and left out, although the numbers liked them: puffed cheeks with pursed lips (the cheeks look less full) and a smile with a wrinkled nose (hardly any difference to see).
 - Run it again when `bake_geometry.py` has changed the expressions or the order of the vertices. The app ignores files that do not match `human.json` and shows the plain sum.
 
 ## The rooms

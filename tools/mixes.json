@@ -13,7 +13,7 @@
  "of": [["mouth_left", 0, 0.7, 9], ["lip_corner_puller", 0, 0.8, 9]], "twin": ["smile_right", "mouth_left", "mouth_right"]},
 {"name": "pucker_jaw15", "set": {"lip_pucker": 1, "jaw_drop": 0.15}, "from": ["PUCKER", "FUNNELER"], "hold": {"corner": [1.5, 3, 0], "chin": [0, 1, 0], "upper": [0, 1, 0], "lower": [0, 1, 0], "top": [0, 0, 1.5], "bottom": [0, 0, 1.5]},
  "of": [["lip_pucker", 0, 1, 9], ["jaw_drop", 0, 0.15, 0.4]]},
-{"name": "pucker_jaw40", "set": {"lip_pucker": 1, "jaw_drop": 0.4}, "from": ["PUCKER", "FUNNELER"], "hold": {"corner": [1.5, 3, 0], "chin": [0, 1, 0], "upper": [0, 1, 0], "lower": [0, 1, 0], "top": [0, 0, 1.5], "bottom": [0, 0, 1.5]},
+{"name": "pucker_jaw40", "set": {"lip_pucker": 1, "jaw_drop": 0.4}, "from": ["PUCKER", "FUNNELER"], "hold": {"corner": [1.5, 3, 0], "chin": [0, 1, 0], "upper": [0, 1, 0], "lower": [0, 1, 0], "top": [0, 0, 1.5], "bottom": [0, 0, 1.5]}, "strength": 0.72,
  "of": [["lip_pucker", 0, 1, 9], ["jaw_drop", 0.15, 0.4, 9]]},
 {"name": "funnel_jaw30", "set": {"lip_funneler": 1, "jaw_drop": 0.3}, "from": ["PUCKER", "FUNNELER"], "hold": {"corner": [1.5, 1.5, 0], "chin": [0, 1, 0]}, "strength": 0.6,
  "of": [["lip_funneler", 0, 1, 9], ["jaw_drop", 0, 0.3, 9]]},
