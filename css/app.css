@@ -196,6 +196,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 .steps .past{color:#bebdb7}.steps .past i{background:#ffffff26;box-shadow:none}.steps .past .icon{opacity:1}
 .steps .now{color:#fff}.steps .now i{border:2.5px solid #ffffff38;border-top-color:#fff;box-shadow:none;animation:turn .9s linear infinite}
 #add .prog{width:min(300px,100%);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}#add .bar{flex:1}.count{display:none;color:#bebdb7}
+#add .field{width:min(300px,100%)}
 #add .btns button{min-height:max(38px,var(--row));padding-inline:18px;border-radius:10px}
 #add .note{max-width:44ch}
 .quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -207,7 +208,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 #dropzone p{font-size:15px;color:#d3d2cc}
 @media (max-width:760px) and (max-aspect-ratio:6/5){
 #add{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:18px;padding:calc(14px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
-#add .side{gap:13px;width:100%;align-self:end}#add .prog{width:100%}.count{display:block}#add h2{font-size:26px}
+#add .side{gap:13px;width:100%;align-self:end}#add :is(.prog,.field){width:100%}.count{display:block}#add h2{font-size:26px}
 .steps{display:none}
 #add .btns{width:100%}#add .btns button{flex:1 1 auto}
 }

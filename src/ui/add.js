@@ -1,5 +1,6 @@
 // "Add a photo": from a file, a drop or a paste to a finished person, with the steps, the choice between several faces, and what to do when a photo does not work.
 import { h, icon, toast, modal, calm, typing } from './dom.js';
+import { choice } from './widgets.js';
 import { Scan } from './scan.js';
 import { LIGHT, PLAIN, litBy } from '../photo/person.js';
 export const CONSENT = 'Use a photo of yourself, or of an adult who said yes. It stays on this device.';
@@ -21,6 +22,8 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   el.append(h('div.pic', null, cv, faces), h('div.side', null, title, text, list, prog, btns, fine, say)); root.append(el, zone);
   const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, id: 'photofile', 'aria-label': 'Photo', onchange: () => { const f = input.files[0]; input.value = ''; if (f) start(f); } }); root.append(input);
   let run = null, scan = null; const can = () => typeof E.people?.fromPhoto === 'function', free = () => !run && !build.active && !app.photo?.busy && !document.querySelector('dialog[open]');
+  // nobody guesses from a face what body belongs to it: the visitor can say so while the photo is being read, or later in the Body tab
+  const figure = choice(S, { label: 'Body', options: [{ value: -1, label: 'Woman' }, { value: 0, label: 'Neutral' }, { value: 1, label: 'Man' }], get: () => run?.figure || 0, set: v => { if (run) run.figure = v; } }); btns.before(figure.el);
 
   // somebody from a photo is first seen in the light the likeness shows best in; the cast keeps the light it was made for, and light the visitor has chosen is left alone
   let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
@@ -34,7 +37,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   function close(focus = true) {
     const r = run; if (!r) return; run = null; app.paused = false; for (const i of ['stage', 'panel']) document.getElementById(i).inert = false; el.classList.add('gone'); setTimeout(() => { if (!run) { el.hidden = true; scan?.clear(); faces.replaceChildren(); } }, calm.matches ? 0 : 420); if (focus) (r.back?.isConnected && r.back !== document.body ? r.back : document.getElementById('view')).focus({ preventScroll: true });
   }
-  function working() { el.classList.remove('error', 'pick'); text.textContent = ''; list.hidden = prog.hidden = fine.hidden = false; list.replaceChildren(...STEPS.map(([, l]) => h('li', null, h('i', null, icon('check')), h('span', null, l)))); buttons(['Cancel', cancel]); step('read', 0); title.focus({ preventScroll: true }); }
+  function working() { el.classList.remove('error', 'pick'); text.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = false; figure.sync(); list.replaceChildren(...STEPS.map(([, l]) => h('li', null, h('i', null, icon('check')), h('span', null, l)))); buttons(['Cancel', cancel]); step('read', 0); title.focus({ preventScroll: true }); }
   /** f: how far this step is, 0..1, as reported by the engine. */
   function step(name, f) {
     let i = STEPS.findIndex(s => s[0] === name); if (name === 'done') i = STEPS.length; if (i < 0 || !run) return; if (i !== run.step) { run.step = i; title.textContent = STEPS[i]?.[1] || 'Bringing the person in'; say.textContent = title.textContent; count.textContent = `${Math.min(i + 1, STEPS.length)} of ${STEPS.length}`; [...list.children].forEach((li, k) => { li.className = k < i ? 'past' : k === i ? 'now' : ''; k === i ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'); }); }
@@ -48,13 +51,13 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   function choose(found, photo) {
     run.count = found.length; if (found.length < 2) return Promise.resolve(0); onStep('find', { photo }); scan.whole = true; const r = run, order = found.map((f, i) => i).sort((a, b) => found[a].box[0] - found[b].box[0]);
     return new Promise((ok, no) => {
-      el.classList.add('pick'); title.textContent = 'Who should it be?'; text.textContent = `There are ${found.length} faces in this photo. Pick one.`; say.textContent = `${title.textContent} ${text.textContent}`; list.hidden = prog.hidden = true;
+      el.classList.add('pick'); title.textContent = 'Who should it be?'; text.textContent = `There are ${found.length} faces in this photo. Pick one.`; say.textContent = `${title.textContent} ${text.textContent}`; list.hidden = prog.hidden = figure.el.hidden = true;
       const bs = order.map((i, k) => h('button', { 'aria-label': `Face ${k + 1} of ${found.length}, counted from the left`, onclick: () => { r.tick = null; faces.replaceChildren(); scan.whole = false; scan.face(found[i].box); r.step = -1; working(); step('find', 1); ok(i); } })); faces.replaceChildren(...bs);
       r.tick = () => order.forEach((i, k) => { const [x, y, w, hh] = found[i].box, a = scan.toCss(x, y), b = scan.toCss(x + w, y + hh), W = Math.max(44, b[0] - a[0]), H = Math.max(44, b[1] - a[1]); Object.assign(bs[k].style, { left: `${(a[0] + b[0] - W) / 2}px`, top: `${(a[1] + b[1] - H) / 2}px`, width: `${W}px`, height: `${H}px` }); }); r.tick(); bs[0].focus({ preventScroll: true }); r.ctl.signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })));
     });
   }
   function trouble(e) {
-    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || e.code === 'model'; if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = fine.hidden = true;
+    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || e.code === 'model'; if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
     buttons(again && ['Try again', () => restart(r.file), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file)], ['Choose another photo', () => { close(); pick(); }, !again], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
   }
   const restart = f => { const back = run.back; close(false); start(f); if (run) run.back = back; };
@@ -64,13 +67,14 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     if (!free()) return toast(run ? 'One photo at a time. Cancel this one first.' : 'Close what is open first, then add the photo.'); if (!can()) return toast('Making a person from a photo is not available here.');
     open(file); el.setAttribute('role', 'dialog'); const r = run, signal = r.ctl.signal, stop = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })))), before = S.state(); stop.catch(() => {}); let job, person;
     try {
-      person = await S.adopt(() => Promise.race([job = E.people.fromPhoto(file, { signal, onStep: (n, i) => { if (run === r) onStep(n, i); }, choose: (f, p) => run === r ? choose(f, p) : Promise.reject(new Error('cancelled')) }), stop]));
+      person = await S.adopt(() => Promise.race([job = E.people.fromPhoto(file, { signal, figure: () => r.figure, onStep: (n, i) => { if (run === r) onStep(n, i); }, choose: (f, p) => run === r ? choose(f, p) : Promise.reject(new Error('cancelled')) }), stop]));
       if (run === r) { step('done', 0); await Promise.race([scan.settled(), stop]); }
     } catch (e) {
       // a job stopped at the very end may already have put its person on screen: whoever was there before comes back
       const tidy = Promise.resolve(job).catch(() => null).then(async p => { if (p?.id) { await E.people.remove?.(p.id); S.forget(p.id); } if (E.people.current?.id !== before.person) await S.apply(before); app.people?.refresh(); }).catch(console.warn);
       if (signal.aborted || e?.code === 'cancelled') { if (run === r) close(); return; } await tidy; if (run === r) trouble(e); return;
     }
+    if (S.get('body:figure') !== (r.figure || 0)) { S.raw('body:figure', r.figure || 0); S.save(); }   // chosen only after the person was put together
     app.paused = false; app.people?.refresh(); app.panel.show('People'); rig.setView('face', { instant: true, front: true }); await new Promise(f => setTimeout(f, 30)); app.afterDemo = () => { app.sheet?.nudge?.(); app.people?.welcome?.(person); }; await build.play(0, { short: true, picture: scan.portrait() }); close(false); if (!build.active) app.demoDone();
   }
   const pick = () => { if (!can()) return toast('Making a person from a photo is not available here.'); input.click(); warm(); };
