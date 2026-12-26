@@ -8,7 +8,7 @@ const RICH = 1.5, SPARE = 10;                    // twice the strands take at mo
 const AGAIN = 240000;                            // ms until a level that was too much is tried once more, twice as long after every try in vain
 export class Quality {
   constructor(engine, fixedScale) {
-    this.e = engine; this.fixed = fixedScale; this.mode = 'auto'; this.level = 3; this.area = 0; this.d = []; this.g = []; this.wait = 0; this.fps = 0; this.last = 0; const gl = engine.gl; this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = []; this.c = []; this.calm = 0; this.full = Infinity; this.forget();
+    this.e = engine; this.fixed = fixedScale; this.mode = 'auto'; this.level = 3; this.area = 0; this.d = []; this.g = []; this.wait = 0; this.fps = 0; this.last = 0; const gl = engine.gl; this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = []; this.c = []; this.calm = 0; this.full = Infinity; this.known = 0; this.forget();
   }
   dpr() { return clamp(globalThis.devicePixelRatio || 1, 1, 3); }
   /** Backing-store pixels per CSS pixel: the most any level needs. */
@@ -19,8 +19,8 @@ export class Quality {
   get top() { const l = LEVELS.findIndex(L => L.px > this.density() - .01); return l < 0 ? LEVELS.length - 1 : l; }
   /** The highest level that draws no more than about `n` pixels. */
   near(n) { let l = this.pixels(1) > Math.min(n * 1.8, this.full) ? 0 : 1; while (l < this.top && this.pixels(l + 1) < Math.min(n * 1.03, this.full)) l++; return l; }
-  /** First guess for auto, whatever the window; measuring corrects it within seconds. Phones and tablets have the weaker chips, and starting low is seen less than starting slow. */
-  guess() { return this.near(globalThis.matchMedia?.('(pointer: coarse)').matches ? .5e6 : .9e6); }
+  /** First guess for auto, whatever the window; measuring corrects it within seconds. `known` is how many pixels this device managed on the last visit. Without that: phones and tablets have the weaker chips, and starting low is seen less than starting slow. */
+  guess() { return this.near(this.known >= 1e5 && this.known <= 2e7 ? this.known : globalThis.matchMedia?.('(pointer: coarse)').matches ? .5e6 : .9e6); }
   set(mode) { this.mode = ['low', 'medium', 'high'].includes(mode) ? mode : 'auto'; this.forget(); this.rich = this.mode === 'high'; this.apply(this.mode === 'auto' ? this.guess() : FIXED[this.mode]); }
   /** The layout says how large the picture is, in CSS pixels, and gets the backing pixels per CSS pixel. Only now can auto guess. After a move to another screen, or a zoom, it goes on with about as many pixels as before. */
   fit(w, h) {
@@ -71,6 +71,6 @@ export class Quality {
     // Up as far as the timer promises, and one level more as long as every frame is in time: graphics chips slow down when there is little to do, so the timer alone would keep the picture less sharp than it could be.
     this.climb = this.test = null; let to = l; const late = f > SLOW, most = Math.min(this.over * .97, this.full, this.held > SLOW ? 1.8e6 : Infinity);
     while (to < top + (g ? 1 : 0) && this.pixels(to + 1) < most && (g && g * this.pixels(to + 1) / px < (late || to === top ? SPARE : FULL) || to === l && to < top && f < Math.max(FRAME, this.held) * 1.056)) to++; if (to > l) { this.rose = true; go(to, { climb: { level: l, f, miss } }); }
-    else { if (!this.e.human.cloth?.awake) this.calm = f; this.d.splice(0, this.d.length >> 1); } // look again soon, the older half forgotten
+    else { this.known = Math.round(this.pixels(Math.min(l, top))); if (!this.e.human.cloth?.awake) this.calm = f; this.d.splice(0, this.d.length >> 1); } // look again soon, the older half forgotten
   }
 }
