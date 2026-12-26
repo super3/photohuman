@@ -52,8 +52,8 @@ export class Nets {
 }
 /** Square of a photo, resampled to n x n (averaged when shrinking, black outside), RGB bytes. */
 export function crop({ width: W, height: H, data }, [x0, y0, side], n, ch = 3, mirror) {
-  const k = side / n, out = new Uint8Array(n * n * ch), r = Math.max(1, k * .75), tap = (o, L) => { const T = []; for (let i = 0; i < n; i++) { const c = o + i * k + (k > 1 ? (k - 1) / 2 : 0), a = Math.ceil(c - r), b = Math.floor(c + r), w = []; let s = 0; for (let j = a; j <= b; j++) { const v = Math.max(0, 1 - Math.abs(j - c) / r); s += v; w.push(v); } T.push([a, w.map(v => v / s)]); } return T; };
-  const X = tap(x0, W), Y = tap(y0, H), ya = Math.max(0, Y[0][0]), yb = Math.min(H, Y[n - 1][0] + Y[n - 1][1].length), T = new Float32Array(Math.max(0, yb - ya) * n * ch);
+  const k = side / n, out = new Uint8Array(n * n * ch), r = Math.max(1, k * .75), tap = o => { const T = []; for (let i = 0; i < n; i++) { const c = o + i * k + (k > 1 ? (k - 1) / 2 : 0), a = Math.ceil(c - r), b = Math.floor(c + r), w = []; let s = 0; for (let j = a; j <= b; j++) { const v = Math.max(0, 1 - Math.abs(j - c) / r); s += v; w.push(v); } T.push([a, w.map(v => v / s)]); } return T; };
+  const X = tap(x0), Y = tap(y0), ya = Math.max(0, Y[0][0]), yb = Math.min(H, Y[n - 1][0] + Y[n - 1][1].length), T = new Float32Array(Math.max(0, yb - ya) * n * ch);
   for (let y = ya; y < yb; y++) for (let i = 0; i < n; i++) { const [a, w] = X[i], o = ((y - ya) * n + (mirror ? n - 1 - i : i)) * ch; for (let j = 0; j < w.length; j++) { const x = a + j; if (x < 0 || x >= W) continue; const p = (y * W + x) * 4; for (let c = 0; c < ch; c++) T[o + c] += w[j] * data[p + c]; } }
   for (let i = 0; i < n; i++) { const [a, w] = Y[i], o = i * n * ch; for (let q = 0; q < n * ch; q++) { let v = 0; for (let j = 0; j < w.length; j++) { const y = a + j; if (y >= ya && y < yb) v += w[j] * T[(y - ya) * n * ch + q]; } out[o + q] = v + .5; } }
   return out;

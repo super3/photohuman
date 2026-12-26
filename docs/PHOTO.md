@@ -16,13 +16,14 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/folds.js` | folds, pouches and hollows that the fitted head does not have, as heights read from their shading |
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
+| `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |
 | `src/readglasses.js`, `src/frames.js` | which of our frames comes closest to the glasses in the photo |
 | `src/readearrings.js`, `src/jewels.js` | whether earrings are worn and which of ours come closest |
 | `src/ui/*`, `css/*`, `index.html` | tile, drop, paste, face choice, progress, errors, delete |
 
 ## Data
 ```js
-Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */ }
+Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */, scale /* its pixels per pixel of the file */, focal /* the lens in pixels, if the camera wrote it down */, of /* only for a part, see "Small faces": [w, h, x, y] */ }
 Face    = { box: [x, y, w, h], score, yaw }                                   // pixels, largest first
 Fit     = {                                                                   // plain typed arrays, can cross worker borders
   identity: Float32Array(253), expression: Float32Array, rotations: Float32Array(12), translation: Float32Array(3),
@@ -44,8 +45,16 @@ engine.people.fromPhoto(file | Blob | ImageBitmap, { onStep(step, info), choose(
 engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/blend/thumb work for them too
 ```
 `onStep` names: 'read', 'find', 'shape', 'skin', 'hair', 'done'; `info` = { fraction, photo, face, fit } as known so far.
-Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'.
+Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off' (a good part of the face lies outside the picture), 'model' (something could not be loaded), 'memory', 'failed' (anything else), 'cancelled'. Dark or mirrored glasses in front of both eyes count as covered (`hidden()` in look.js), also when the network does not know them: then both places are nearly black.
 The code must run on the page when workers are not allowed. Paths come from `engine.base`; nothing is fetched from another host. In a frame without an origin of its own (`sandbox="allow-scripts"`) the browser refuses a worker from a file, but allows one made from a blob that then loads the file: `startWorker()` does that, so the heavy steps stay off the page there too. A classic worker started this way has no address of its own; it finds its neighbours from `self.src`. The host has to send `Access-Control-Allow-Origin`.
+
+## Memory, small faces, poor photos
+- **Memory**: making the skin is the largest step, about 1.2 GB for a moment, because it works on 2048 x 2048 maps of 16 MB each. `bake()` is one long function and a browser keeps what such a function made until it ends, so big maps are handed back with `spent()` after their last use, and `F32()` gives them out again; without that it was 2.3 GB. Whoever adds a step hands back its maps too, and never reads one after `spent()`. The networks that find and fit the face are let go before it starts (`release()` in detect.js). A skin worker that breaks down is not repeated on the page but once more in a new worker at 1024 x 1024, a quarter of the memory; the page itself does the work only where no worker starts.
+- **Small faces**: everything works on a copy of at most 2048 pixels. When the face is small in it and the file has more, the head with its hair is read again from the file (`closer()` in person.js) and fitted there. `Photo.of` then says where that part lies in the whole picture, because the lens looks through the middle of the whole. `info.fit` is always given as it lies in the whole photo. Whether a face is too small is decided by the pixels of the file. The skin step then sees an ordinary portrait, so its allowance for tiny faces (see "Brightness") only acts when the file itself is small.
+- **No color** (`mend.js`): a photo is black-and-white, or brown all over, when places of equal brightness have equal colors (`colors()` < .075; the plainest color photo we tried has .14). Then skin and lips get the ordinary color for the brightness of that face, hair and dark eyes too, light hair stays grey, and the visitor is told that the colors are a guess.
+- **Far too dark**: when nothing in the whole picture is bright (the whole photo counts, not only the part round the head), all of it is lifted first. A dark face in a bright picture is not lifted, that may be the person; and a dim picture is lifted only a little, because it may be somebody with dark skin in front of a dark wall. Very dark and burnt-out photos lower `quality` and get a sentence for the visitor.
+- **Light hat or white curls** (`hairOf()` in look.js): something pale on the head that the network calls worn is taken for hair when no other hair is seen, or no more than a few pale locks. Dark or blond locks below it mean a hat. A bald head in a white cap still gets white hair.
+- The hair search stops after 120 seconds whatever it has found. That is only for emergencies: on an ordinary computer it needs 6 to 10.
 
 ## Shape: from points to a resting face (`src/photo/fit.js`)
 - Points: the network looks until its square settles, then once mirrored and once from 15 % further away; the three answers are averaged and their disagreement widens each point's tolerance. `TUNE` holds the solver's weights (measured on renders with known shape).

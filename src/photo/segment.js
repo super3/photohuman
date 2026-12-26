@@ -79,6 +79,6 @@ function inWorker(job, o, signal, onProgress) {
   return new Promise((ok, no) => {
     let w, t; const end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }, stop = () => end(no, Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' })); signal?.addEventListener('abort', stop);
     try { w = startWorker(new URL('./segment.worker.js', import.meta.url).href, true); } catch (e) { return end(no, e); } t = setTimeout(() => end(no, new Error('no answer')), 8000);
-    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); w.postMessage({ job, o }); } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.masks); };
+    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); try { w.postMessage({ job, o }); } catch (e) { end(no, e); } } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.masks); };
   });
 }

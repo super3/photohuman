@@ -1,12 +1,14 @@
 // From a photo to a person: read the file, find the faces, fit the head, separate hair and skin, make the skin pictures, choose hair and colours, show the person.
 // Everything stays on this device; the photo itself is dropped as soon as the person exists. Can be cancelled at any moment.
-export const MAX = 2048, SMALL = 80; const { min, max, round, hypot } = Math, CODES = ['unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'];
+export const MAX = 2048, SMALL = 80; const { min, max, round, floor, ceil, hypot } = Math, CODES = ['unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off', 'model', 'memory', 'failed', 'cancelled'];
 const TEXT = {
   unreadable: 'This file could not be opened as a picture. Try a JPEG or PNG.', 'no-face': 'No face was found in this photo. Try one where the face is lit and in full view.', 'too-small': 'The face is too small in this photo. Choose one taken from closer up.',
-  'too-turned': 'The head is turned too far to the side. Choose a photo that shows both eyes.', covered: 'Too much of the face is covered. Choose a photo without a mask, hand or dark glasses in front of it.', model: 'Something needed for this could not be loaded or did not work. Check the connection and try again.', cancelled: 'Cancelled.',
+  'too-turned': 'The head is turned too far to the side. Choose a photo that shows both eyes.', covered: 'Too much of the face is covered. Choose a photo without a mask, hand or dark glasses in front of it.', 'cut-off': 'Part of the face is outside the picture. Choose a photo that shows the whole face.', memory: 'This device ran out of memory. Close other tabs and apps, then try again.', failed: 'Something unexpected went wrong. Try again, or choose another photo.', model: 'Something needed for this could not be loaded or did not work. Check the connection and try again.', cancelled: 'Cancelled.',
 };
 export class PhotoError extends Error { constructor(code, message, cause) { super(message || TEXT[code] || code, cause ? { cause } : undefined); this.name = 'PhotoError'; this.code = code; } }
-const asError = e => e instanceof PhotoError ? e : e?.name === 'AbortError' ? new PhotoError('cancelled') : CODES.includes(e?.code) ? new PhotoError(e.code, e.code === 'model' ? '' : e.message, e) : new PhotoError('model', '', e);
+const asError = e => e instanceof PhotoError ? e : e?.name === 'AbortError' ? new PhotoError('cancelled') : CODES.includes(e?.code) && !/^(model|failed)$/.test(e.code) ? new PhotoError(e.code, e.message, e) : new PhotoError(short(e?.cause || e) ? 'memory' : e?.code === 'model' || lost.test(String(e).split('\n', 1)) ? 'model' : 'failed', '', e);
+/** What browsers say when there is no room for another array or worker, and when a file or a part of the program did not arrive. */
+const short = e => /out of memory|allocat|bad_alloc|\bOOM\b/i.test(e?.message || e), lost = /fetch|import|load|network|https?:|^Error: [45]\d\d /i;
 
 // ---- reading ----
 /** First bytes tell HEIC (iPhone) files apart, which way a JPEG has to be turned, and with which lens it was taken (35 mm equivalent, only if the picture was not cropped since). */
@@ -21,8 +23,9 @@ async function peek(blob) {
   } return r;
 }
 const canvas = (w, h) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-/** File | Blob | ImageBitmap -> Photo: upright, sRGB, longest side at most 2048. */
-export async function readPhoto(src) {
+/** File | Blob | ImageBitmap -> Photo: upright, sRGB, longest side at most 2048; `scale` = its pixels per pixel of the file.
+ *  part: [x, y, width, height] in pixels of the file: only this part, as sharp as the file has it. `of` = [width, height, x, y]: the whole picture at this scale, and where the part lies in it. */
+export async function readPhoto(src, part) {
   let bmp = src, turn = 1, lens = 0; const own = src instanceof Blob; if (!src) throw new PhotoError('unreadable');
   if (own) {
     if (!src.size || src.size > 1.2e8) throw new PhotoError('unreadable', src.size ? 'This file is too large. Choose a picture under 100 MB.' : ''); const p = await peek(src); try { bmp = await createImageBitmap(src, { imageOrientation: 'from-image' }).catch(e => { if (e instanceof TypeError) return createImageBitmap(src); throw e; }); }
@@ -32,13 +35,14 @@ export async function readPhoto(src) {
   }
   try {
     const bw = bmp.width || bmp.naturalWidth, bh = bmp.height || bmp.naturalHeight; if (!bw || !bh) throw new PhotoError('unreadable'); if (min(bw, bh) < 96) throw new PhotoError('too-small', 'This picture is too small. Choose one with more pixels.');
-    const s = min(1, MAX / max(bw, bh)), w = max(1, round(bw * s)), h = max(1, round(bh * s)), sw = turn > 4 ? h : w, sh = turn > 4 ? w : h; let c, from = bmp, fw = bw, fh = bh;
-    while (fw > w * 2) { const nw = max(w, fw >> 1), nh = max(h, fh >> 1), t = canvas(nw, nh); draw(t.getContext('2d'), from, nw, nh); if (from !== bmp) from.width = 0; from = t; fw = nw; fh = nh; } // halving keeps fine detail clean in every browser
-    c = canvas(sw, sh); const g = c.getContext('2d', { willReadFrequently: true }); if (!g) throw new PhotoError('unreadable', 'This picture is too large for this device. Choose a smaller one.'); g.fillStyle = '#888'; g.fillRect(0, 0, sw, sh); if (turn > 4) g.setTransform(...{ 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, sw, 0], 7: [0, -1, -1, 0, sw, sh], 8: [0, -1, 1, 0, 0, sh] }[turn]); draw(g, from, w, h); if (from !== bmp) from.width = 0;
-    const d = g.getImageData(0, 0, sw, sh).data; c.width = c.height = 0; if (blank(d)) throw new PhotoError('unreadable', 'This browser hides picture contents from pages (a privacy setting). Allow canvas access for this page, then try again.'); return { width: sw, height: sh, data: d, ...(lens && { focal: lens * hypot(sw, sh) }) };
+    const x0 = part ? max(0, floor(part[0])) : 0, y0 = part ? max(0, floor(part[1])) : 0, cw = part ? min(bw, ceil(part[0] + part[2])) - x0 : bw, ch = part ? min(bh, ceil(part[1] + part[3])) - y0 : bh; if (part && turn > 4) throw new PhotoError('unreadable');
+    const s = min(1, MAX / max(cw, ch)), w = max(1, round(cw * s)), h = max(1, round(ch * s)), sw = turn > 4 ? h : w, sh = turn > 4 ? w : h; let c, from = bmp, fw = cw, fh = ch, cut = part && [x0, y0, cw, ch];
+    while (fw > w * 2) { const nw = max(w, fw >> 1), nh = max(h, fh >> 1), t = canvas(nw, nh); draw(t.getContext('2d'), from, nw, nh, cut); cut = null; if (from !== bmp) from.width = 0; from = t; fw = nw; fh = nh; } // halving keeps fine detail clean in every browser
+    c = canvas(sw, sh); const g = c.getContext('2d', { willReadFrequently: true }); if (!g) throw new PhotoError('unreadable', 'This picture is too large for this device. Choose a smaller one.'); g.fillStyle = '#888'; g.fillRect(0, 0, sw, sh); if (turn > 4) g.setTransform(...{ 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, sw, 0], 7: [0, -1, -1, 0, sw, sh], 8: [0, -1, 1, 0, 0, sh] }[turn]); draw(g, from, w, h, cut); if (from !== bmp) from.width = 0;
+    const d = g.getImageData(0, 0, sw, sh).data; c.width = c.height = 0; if (blank(d)) throw new PhotoError('unreadable', 'This browser hides picture contents from pages (a privacy setting). Allow canvas access for this page, then try again.'); return { width: sw, height: sh, data: d, scale: turn > 4 ? 1 : s, ...(part && { of: [bw * s, bh * s, x0 * s, y0 * s] }), ...(lens && { focal: lens * hypot(bw * s, bh * s) }) };
   } finally { if (own) bmp.close?.(); }
 }
-const draw = (g, im, w, h) => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); };
+const draw = (g, im, w, h, cut) => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, ...(cut || []), 0, 0, w, h); };
 /** Some privacy settings answer with one flat colour. */
 const blank = d => { for (let i = 4; i < d.length; i += 4 * 997) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) return false; return true; };
 
@@ -47,6 +51,13 @@ async function jpeg(px, size, quality) {
   let d = px; if (px.length === size * size) { d = new Uint8ClampedArray(size * size * 4); for (let i = 0; i < px.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = px[i]; d[i * 4 + 3] = 255; } } else if (!(d instanceof Uint8ClampedArray)) d = new Uint8ClampedArray(d.buffer, d.byteOffset, d.length);
   const c = canvas(size, size); c.getContext('2d').putImageData(new ImageData(d, size, size), 0, 0); const b = c.convertToBlob ? await c.convertToBlob({ type: 'image/jpeg', quality }) : await new Promise(r => c.toBlob(r, 'image/jpeg', quality)); c.width = c.height = 0; if (!b) throw new PhotoError('model'); return b;
 }
+/** A face that fills little of a large picture: the head and its hair again from the file, where it has more pixels. -> [Photo, face], or null if that would bring little. */
+async function closer(source, photo, face) {
+  const [x, y, w, h] = face.box, s = hypot(w, h) / 1.45; if (min(1 / photo.scale, MAX / (s * 4)) < 1.25) return null;
+  try { const p = await readPhoto(source, [x + w / 2 - s * 1.9, y + h / 2 - s * 1.7, s * 3.8, s * 4].map(v => v / photo.scale)), k = p.of[0] / photo.width, q = face.points; return [p, { ...face, points: q && { ...q, p: q.p.map((v, i) => v * k - p.of[2 + i % 2]) }, box: [x * k - p.of[2], y * k - p.of[3], w * k, h * k] }]; } catch (e) { console.info('photo: not read again, ' + (e.cause?.message || e.message)); return null; }
+}
+/** A fit found in such a part, as it lies in the whole photo. */
+const whole = (fit, { of }, photo) => { const k = of[0] / photo.width; return { ...fit, size: [photo.width, photo.height], K: fit.K.map((v, i) => (i > 1 ? v + of[i] : v) / k), lm2d: fit.lm2d.map((v, i) => (v + of[2 + i % 2]) / k) }; };
 /** The whole chain; see docs/PHOTO.md. engine.people.fromPhoto calls this. opts.show(entry) replaces the built-in way of showing the person. */
 export async function fromPhoto(engine, source, opts = {}) {
   const { onStep = () => {}, choose, signal, show } = opts;
@@ -56,17 +67,17 @@ export async function fromPhoto(engine, source, opts = {}) {
   /** The same for a part that cannot say how far it is: the bar creeps towards `to`, so nobody thinks it has stopped. */
   const creep = (name, to, p, secs = 9) => { const t = setInterval(() => { if (!signal?.aborted) step(name, info.fraction + (to - info.fraction) * min(1, .25 / secs)); }, 250); return until(p).finally(() => clearInterval(t)); };
   let entry = null, shown = false; try {
-    step('read', 0); let photo = await until(readPhoto(source)); step('read', 1, { photo }); step('find', 0); const [D, F, S, T, L] = await until(Promise.all([import('./detect.js'), import('./fit.js'), import('./segment.js'), import('./texture.js'), import('./look.js')]));
-    let faces = await until(D.findFaces(photo, { base, signal, onProgress: f => { if (!signal?.aborted) step('find', f * .9); } })); if (!faces?.length) throw new PhotoError('no-face'); const size = f => Math.sqrt(f.box[2] * f.box[3]); faces = faces.filter(f => size(f) > size(faces[0]) * .3); if (size(faces[0]) < SMALL) throw new PhotoError('too-small'); faces = faces.filter(f => size(f) >= SMALL); let k = 0; if (faces.length > 1 && choose) { step('find', .9); k = await until(choose(faces, photo)); if (k == null || !faces[k]) throw new PhotoError('cancelled'); }
-    const face = faces[k]; step('find', 1, { face }); step('shape', 0); const fit = await until(F.fitFace(photo, face, { base, signal, onProgress: f => { if (!signal?.aborted) step('shape', f); } })); const rig = L.rigOf(engine); step('shape', 1, { fit });
-    step('skin', 0); const masks = await until(S.segment(photo, face, { base, views: L.lobeViews(fit, rig), signal, onProgress: f => { if (!signal?.aborted) step('skin', f * .15); } })); if (L.coverage(L.patchOf(photo, fit, masks, rig, { res: 600 })) > .42) throw new PhotoError('covered');
+    step('read', 0); let photo = await until(readPhoto(source)); step('read', 1, { photo }); step('find', 0); const [D, F, S, T, L, { mend }] = await until(Promise.all([import('./detect.js'), import('./fit.js'), import('./segment.js'), import('./texture.js'), import('./look.js'), import('./mend.js')]));
+    let faces = await until(D.findFaces(photo, { base, signal, onProgress: f => { if (!signal?.aborted) step('find', f * .9); } })); if (!faces?.length) throw new PhotoError('no-face'); const size = f => Math.sqrt(f.box[2] * f.box[3]); faces = faces.filter(f => size(f) > size(faces[0]) * .3); const small = SMALL * photo.scale /* the file counts, not our copy of it */; if (size(faces[0]) < small) throw new PhotoError('too-small'); faces = faces.filter(f => size(f) >= small); let k = 0; if (faces.length > 1 && choose) { step('find', .9); k = await until(choose(faces, photo)); if (k == null || !faces[k]) throw new PhotoError('cancelled'); }
+    let face = faces[k], seen = null; step('find', 1, { face }); step('shape', 0); { const near = await until(closer(source, photo, face)); if (near) { seen = photo; [photo, face] = near; } } const fit = await until(F.fitFace(photo, face, { base, signal, onProgress: f => { if (!signal?.aborted) step('shape', f); } })); const rig = L.rigOf(engine), there = seen ? whole(fit, photo, seen) : fit; seen = null; D.release(); step('shape', 1, { fit: there });
+    step('skin', 0); const masks = await until(S.segment(photo, face, { base, views: L.lobeViews(fit, rig), signal, onProgress: f => { if (!signal?.aborted) step('skin', f * .15); } })); const patch = L.patchOf(photo, fit, masks, rig, { res: 600 }); if (L.coverage(patch) > .42 || L.hidden(patch, rig)) throw new PhotoError('covered'); const mended = mend(photo, masks, patch, info.photo); photo = mended.photo;
     const skin = await until(T.bakeSkin(photo, fit, masks, { base, size: MAX, signal, human: engine.human, onProgress: f => { if (!signal?.aborted) step('skin', .15 + f * .8); } })); step('skin', .95); const albedo = await until(jpeg(skin.albedo, skin.size, .92)), relief = await until(jpeg(skin.relief, skin.size, .95)); skin.albedo = skin.relief = null; if (skin.push) fit.base = T.pushed(fit.base, skin.push, engine.human.a.ring); step('skin', 1);
-    step('hair', 0); const look = await creep('hair', .5, L.readLook(photo, fit, masks, skin, rig, { signal, onProgress: f => { if (!signal?.aborted) step('hair', f * .5); } }), 25); opts.inspect?.({ fit, masks, skin: { tone: skin.tone, light: skin.light }, look }); const { notes = [], measured, ...params } = look; info.photo = null; photo = null; // the photo is not needed any more
-    gone(); entry = await engine.people.add({ params: opts.figure?.() ? { ...params, body: { figure: opts.figure() } } : params, notes: [...(skin.notes || []), ...notes], quality: skin.quality, base: fit.base, joints: fit.joints, eyes: fit.eyes.map(e => Array.from(e)), albedo, relief, thumb: null }); step('hair', .55);
+    step('hair', 0); const look = await creep('hair', .5, L.readLook(photo, fit, masks, skin, rig, { signal, budget: 120000, onProgress: f => { if (!signal?.aborted) step('hair', f * .5); } }), 25); opts.inspect?.({ fit: there, masks, skin: { tone: skin.tone, light: skin.light }, look }); const { notes = [], measured, ...params } = look; info.photo = null; photo = null; // the photo is not needed any more
+    gone(); entry = await engine.people.add({ params: opts.figure?.() ? { ...params, body: { figure: opts.figure() } } : params, notes: [...mended.notes, ...(skin.notes || []), ...notes], quality: skin.quality * mended.sure, base: fit.base, joints: fit.joints, eyes: fit.eyes.map(e => Array.from(e)), albedo, relief, thumb: null }); step('hair', .55);
     await creep('hair', .65, show ? show(entry) : engine.people.load(entry.id)); const hair = engine.hair, grown = await creep('hair', .8, Promise.race([Promise.resolve(hair?.ready?.()).then(() => true), new Promise(r => setTimeout(r, 30000))])); /* this person's hair, or the little picture would show somebody else's */ await until(engine.settled?.(4000)); shown = true; step('hair', .8);
     // from here on the person exists: stopping only skips the small picture, which people.load() then makes later
     const th = grown && !hair?.busy && await creep('hair', 1, portrait(engine, signal), 20).catch(() => null); if (th) await engine.people.setThumb(entry.id, th); else later(engine, entry.id); if (!signal?.aborted) step('done', 1, { entry }); return entry;
-  } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (x.code === 'model') console.warn(x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
+  } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (/^(model|memory|failed)$/.test(x.code)) console.warn(x.cause?.cause?.stack || x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
 }
 /** The light somebody from a photo is first shown in: the window of the usual room more in front and a little brighter, close to how most photos are lit. PLAIN is the room as the cast has it. */
 export const PLAIN = { envYaw: 0, exposure: 1 }, LIGHT = { envYaw: 25, exposure: 1.2 }, litBy = (P, L) => P.env === 'office' && P.envIntensity === 1 && !P.key.on && !P.rim.on && P.envYaw === L.envYaw && P.exposure === L.exposure;

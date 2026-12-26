@@ -22,7 +22,7 @@ export function* match(job, ms = 24000) {   // counts tries, not time, so that a
   const cam = (B, i, o, j) => { const x = B[i], y = B[i + 1], z = B[i + 2], c = s * (R[6] * x + R[7] * y + R[8] * z) + t[2]; o[j] = (fx * (s * (R[0] * x + R[1] * y + R[2] * z) + t[0]) / c + cx - x0) / g; o[j + 1] = (fy * (s * (R[3] * x + R[4] * y + R[5] * z) + t[1]) / c + cy - y0) / g; o[j + 2] = c; };
   for (let i = 0; i < N; i++) cam(job.base, i * 3, S, i * 3); const id = new Int32Array(w * h).fill(-1), zb = new Float32Array(w * h).fill(1e9); raster(S, 3, job.mesh.tris, w, h, { id, b0: new Float32Array(w * h), b1: new Float32Array(w * h), z: zb }); const T = blur3(job.target, w, h), W = new Float32Array(w * h), nH = job.mesh.nHeadTris, chin = UP / CELL + .11 / CELL;
   for (let i = 0; i < w * h; i++) W[i] = job.weight[i] ? (id[i] >= 0 && id[i] < nH ? 1.5 : 1) * ((i / w | 0) > chin ? M.tied ? .35 : .55 : 1) : 0;
-  const q = [0, 0, 0], cover = job.cover ? {} : null;
+  const q = [0, 0, 0];
   /** Hair of these settings as the photo's camera would see it: how much of every cell it hides. */
   function* draw(S0) {
     const st = SCALP[S0.style], K = st.K, dens = K < 9 ? .16 : K < 20 ? .07 : .05, it = G.scalp({ frizz: .5, clump: .5, thinning: 0, fade: .5, ...S0, density: dens, outline: true }, job.eyes); let r; do { r = it.next(); } while (!r.done); const v = r.value; if (!v) return null; yield; const P = v.world, D = new Float32Array(w * h), k = 1 / (dens * CELL * CELL); let grown = 0;
