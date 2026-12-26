@@ -98,6 +98,8 @@ export class Store {
   full() { return this.frozen || { ...this.export(), ...this.extra() }; } // frozen during the build-up, which borrows the lights
   /** There is something to write, when the page closes at the latest. */
   due() { return this.unsaved ||= !this.muted && !(this.guard && !this.past.length); }
+  /** Nothing here has to be written after all. */
+  still() { clearTimeout(this._t); this.unsaved = false; }
   save() { if (this.muted || !this.due()) return; clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 400); }
   /** Writes at once what is not written yet. Only that: all tabs share one place, and one that was only looked at must not write over the work done in another. */
   flush() { if (!this.unsaved) return; this.unsaved = false; clearTimeout(this._t); store(this.full()); this.stored?.(); }

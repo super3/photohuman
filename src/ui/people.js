@@ -1,6 +1,7 @@
 // The People tab's grid: the tile that adds a photo, people made from photos (rename, delete with undo) and the cast.
 import { h, icon, toast } from './dom.js';
 import { group } from './widgets.js';
+import { load } from './store.js';
 import { CONSENT } from './add.js';
 export function createPeople({ engine: E, store: S, app }) {
   const P = E.people; let grid, cards = new Map(), row, on, key; /* S.going: who is on the way */
@@ -34,7 +35,7 @@ export function createPeople({ engine: E, store: S, app }) {
   }
   async function drop(p) {
     const next = after(p); S.mark(); S.leave(next.id); const off = P.unkeep(p.id), job = S.person(next.id, { history: false }), turn = S.swaps; sync(); job.catch(() => {}); // off the device at once: whoever presses Delete and closes the page does not wait for the next one
-    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); S.leave(); await off; await P.keep(p.id); S.save(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } S.leave(); await off; if (S.swaps !== turn && !S.going && P.current?.id === p.id) return void P.keep(p.id).then(() => S.save()); /* undone before the next one was there */ if (!await gone(p)) return; S.emit(); S.save(); /* now, not when the hair of the next one is there: what is stored still names p */ toast(`${p.name} was deleted.`, 12000, { label: 'Undo', run: () => S.undo() });
+    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); S.leave(); await off; await P.keep(p.id); S.save(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } S.leave(); await off; if (S.swaps !== turn && P.current?.id === p.id) { if (!S.going) return void P.keep(p.id).then(() => S.save()); /* undone before the next one was there */ await S.idle(); /* somebody else was picked meanwhile */ } if (!await gone(p)) return; S.emit(); S.save(); /* now, not when the hair of the next one is there: what is stored still names p */ if (!p.data) S.forget(p.id); /* their data could not be read any more, so nothing can bring them back */ toast(`${p.name} was deleted.`, 12000, p.data && { label: 'Undo', run: () => S.undo() });
   }
   /** Who is shown once p is gone: the last one before, or the first of the cast. */
   const after = p => { const past = S.past.findLast?.(s => s.person && s.person !== p.id && P.list.some(x => x.id === s.person))?.person; return P.list.find(x => x.id === past) || P.list.find(x => !x.local); };
@@ -45,7 +46,7 @@ export function createPeople({ engine: E, store: S, app }) {
   /** Another tab has deleted p: they go here too, as soon as nothing else is going on and somebody looks. */
   if (P) P.lost = async p => {
     while (document.hidden || app.build?.active || app.photo?.busy || app.add?.active) await new Promise(r => setTimeout(r, 500)); await S.idle(); if (!P.list.includes(p) || await P.has(p.id)) return; // brought back there in the meantime
-    const mixed = P.blended?.id === p.id; if (P.current?.id === p.id) await S.person(after(p).id, { history: false }); await P.remove(p.id, { there: true }); if ([...S.past, ...S.future].some(s => s.person === p.id || s.blend?.id === p.id)) S.forget(p.id); else if (mixed) S.save(); /* a tab that has nothing to do with p writes nothing */ refresh(); toast(`${p.name} was deleted in another tab.`, 6000);
+    const mixed = P.blended?.id === p.id, had = S.unsaved; if (P.current?.id === p.id) await S.person(after(p).id, { history: false }); await P.remove(p.id, { there: true }); if ([...S.past, ...S.future].some(s => s.person === p.id || s.blend?.id === p.id)) S.forget(p.id); else if (mixed) S.save(); const kept = load(); if (!had && kept.person !== p.id && kept.blend?.id !== p.id) S.still(); /* what was saved in the other tab since then stays */ refresh(); toast(`${p.name} was deleted in another tab.`, 6000);
   };
   const refresh = () => { on = undefined; sync(); app.panel?.sync(); }; P?.on?.(refresh);
   return { build, sync, list, refresh, welcome(p) { document.getElementById('tabbody').focus({ preventScroll: true }); toast(`${p?.name || 'The person'} is ready.`); } };
