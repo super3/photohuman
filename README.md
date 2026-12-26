@@ -4,7 +4,7 @@ Photoreal people in your browser, and any photo of a face can become one of them
 
 **[Try it](https://super3.github.io/photohuman/)** · [30-second demo](docs/media/demo.mp4) · [How a person comes together, 15 seconds](docs/media/layers.mp4)
 
-![A smiling woman with an afro and a yellow shirt in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)
+![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)
 
 Everyone in these pictures is made up. They were recorded frame by frame from the app, so they don't show its speed.
 
@@ -19,6 +19,10 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 | From a photo | Everyone has their own build |
 |---|---|
 | ![A made-up test photo and the person made from it](docs/media/from-photo.jpg) | ![Six people of different heights and builds side by side](docs/media/cast.jpg) |
+
+| Hair and earrings that move | Clothes that swing and fold |
+|---|---|
+| ![The app with a red-haired woman, a ponytail and gold hoops, beside the clothes settings](docs/media/app.jpg) | ![A man in a yellow hoodie raising both arms, the fabric pulled into folds](docs/media/clothes.jpg) |
 
 ![The layers of a person: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.gif)
 
