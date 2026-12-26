@@ -4,8 +4,8 @@
    assets/tex/eye_sclera.jpg   2048 azimuthal map around the gaze axis (edge = 100 degrees): r fine vessels, g deep vessels + mottling, b relief
    assets/tex/eye_light.png    8x4 atlas of 64x64: light on the iris after refraction in the cornea, light angle 0..100 deg from the gaze axis, light toward +x
    assets/tex/eye_data.json    vertex loops of the lids and lips
-   assets/tex/mouth_teeth.bin  per render vertex of the teeth: mm to the gum line, crown height 0..1, across -1..1, baked occlusion, tooth number, kind, height along the tooth (0 edge, 1 top of the gum arch)
-   assets/tex/mouth_detail.jpg 512 tile: r enamel ripples, g gum stipple, b tongue papillae"""
+   assets/tex/mouth_detail.jpg 512 tile: r enamel ripples, g gum stipple, b tongue papillae
+   (teeth and gums themselves: tools/bake_teeth.py)"""
 import os, sys, json, numpy as np, cv2
 from collections import defaultdict
 from PIL import Image
@@ -161,43 +161,6 @@ def data():
     l1=ring(M,lambda v:ms[v]); l2=ring(l1,lambda v:v in set(M)|set(l1)); l3=ring(l2,lambda v:v in set(M)|set(l1)|set(l2)); out['lips']={'loop':[M,l1,l2,l3],'outer':int(np.argmax(P[M][:,0]))}
     print('lips',len(M),'ring z',[round(float(P[r][:,2].max()*1e3),1) for r in (M,l1,l2,l3)])
     json.dump(out,open(os.path.join(T,'eye_data.json'),'w'),default=int,separators=(',',':'))
-    # ---- teeth
-    ix=a['idx_teeth'].astype(int); rv=np.unique(ix); n0,n1=rv.min(),rv.max()+1; assert n1-n0==len(rv); par=np.arange(n1)
-    def find(i):
-        while par[i]!=i: par[i]=par[par[i]]; i=par[i]
-        return i
-    for t in ix.reshape(-1,3):
-        r=[find(i) for i in t]; par[r[1]]=r[0]; par[find(r[2])]=r[0]
-    comp=np.array([find(i) for i in rv]); geo=g[rv]; X=P[geo]*1e3; gum=reg[geo,5]>127; tooth=reg[geo,4]>127
-    ids=np.unique(comp); K=np.zeros((len(rv),7),np.float32); k=0; teeth=[]
-    for c in ids:
-        s=comp==c
-        if (tooth[s]).all(): teeth.append(c)
-    up=lambda s:X[s][:,1].mean()>1533.5
-    allT=np.isin(comp,teeth); gumv=np.where(~allT)[0]
-    teeth.sort(key=lambda c:(not up(comp==c),X[comp==c][:,0].mean())); print('teeth',len(teeth))
-    for j,c in enumerate(teeth):
-        s=np.where(comp==c)[0]; q=X[s]; b=q[gum[s]]; u=1 if up(s) else -1; d=np.linalg.norm(q[:,None]-b[None],axis=2).min(1); ce=b.mean(0); tip=q[np.argsort(q[:,1]*u)[:max(3,len(q)//10)]].mean(0); ax=(tip-ce)/np.linalg.norm(tip-ce); hh=(q-ce)@ax
-        h=d/(d+np.maximum(hh.max()-hh,0)*.9+1e-3); r=q.mean(0); tan=np.array([-(r[2]-85),0,r[0]]) if abs(r[0])>1 else np.array([1.,0,0]); tan=np.array([r[2]-88,0,-r[0]]); tan/=np.linalg.norm(tan); uu=(q-r)@tan; uu/=np.abs(uu).max()
-        K[s,0]=d; K[s,1]=h; K[s,2]=uu; K[s,4]=j; K[s,5]=1; K[s,6]=(hh.max()-hh)/(hh.max()-hh.min())
-    tv=X[allT]; tj=X[allT][:,1]>1533.5
-    for i in gumv: K[i,0]=np.linalg.norm(tv-X[i],axis=1).min(); K[i,4]=X[i,1]>1533.5
-    # occlusion of each vertex by its own jaw
-    ti=ix.reshape(-1,3)-n0; N=np.zeros((len(rv),3)); fn=np.cross(X[ti[:,1]]-X[ti[:,0]],X[ti[:,2]]-X[ti[:,0]])
-    gn=defaultdict(lambda:np.zeros(3))
-    for t,f in zip(ti,fn):
-        for i in t: gn[geo[i]]+=f
-    N=np.array([gn[v] for v in geo]); N/=np.linalg.norm(N,axis=1)[:,None]+1e-9; rng=np.random.default_rng(3); V0=X[ti[:,0]];E1=X[ti[:,1]]-V0;E2=X[ti[:,2]]-V0; upT=X[ti][:,:,1].mean(1)>1533.5; S=48; D=rng.normal(size=(S,3)); D/=np.linalg.norm(D,axis=1)[:,None]
-    ao=np.zeros(len(rv)); ju=np.array([X[i,1]>1533.5 for i in range(len(rv))])
-    for jaw in (True,False):
-        f=upT==jaw; v0,e1,e2=V0[f],E1[f],E2[f]; vi=np.where(ju==jaw)[0]
-        for d in D:
-            h=np.cross(d,e2); de=(e1*h).sum(1); ok=np.abs(de)>1e-9; inv=np.where(ok,1/np.where(ok,de,1),0)
-            for c in np.array_split(vi,8):
-                w=N[c]@d; dd=np.where(w>0,1.,-1.)            # flip rays into the hemisphere of each vertex
-                o=X[c]+N[c]*.08; s=o[:,None]-v0[None]; uu=(s*h).sum(2)*inv; q=np.cross(s,e1[None]); vv=(q@d)*inv; t=(q*e2[None]).sum(2)*inv; hit=((uu>=0)&(vv>=0)&(uu+vv<=1)&(t*dd[:,None]>.02)&(t*dd[:,None]<14)).any(1); ao[c]+=np.abs(w)*(~hit)
-    wsum=np.abs(N@D.T).sum(1); K[:,3]=ao/wsum; print('teeth ao',K[allT,3].min(),K[allT,3].mean(),'gum',K[gumv,3].mean())
-    K.astype(np.float32).tofile(os.path.join(T,'mouth_teeth.bin'))
 # ---------------------------------------------------------------- mouth detail tile
 def detail():
     rng=np.random.default_rng(9); n=512; en=.55*noise2(rng,n,n,64,10,3)+.45*noise2(rng,n,n,14,14,4)

@@ -5,7 +5,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 ## Ground rules (they hold for every part)
 - One plain line beside the button: "Use a photo of yourself, or of an adult who said yes. It stays on this device."
 - People made from a photo always wear a top and trousers: `clothes.top`/`bottom` = 'none' is ignored for them, and the build-up never shows their bare body (clay or cloth below the collar).
-- Nothing names, identifies or labels the person: no guess of age, sex, origin or who it is. Hair, beard, skin, brow and eye colours are only measured. The body starts neutral; the visitor sets figure, build and height.
+- Nothing names, identifies or labels the person: no guess of age, sex, origin or who it is. Hair, beard, skin, brow and eye colours are only measured. The body starts neutral; the visitor sets figure (asked while the photo is being read: Woman, Neutral or Man), build and height.
 - Pictures saved of them carry the note "3D render made with Photohuman" in the PNG metadata.
 
 ## Files
@@ -75,7 +75,7 @@ Body sliders (`meta.bodySliders`, -1..1): height, weight, muscle, figure (-1 fem
 ```js
 engine.people.list                    // cast first, then local people: { id: 'my-…', name, blurb, local: true, made, params, notes: [text], quality, saved }
 engine.people.on(f) -> off()          // f(people) after every change of the list (added, renamed, removed, stored, new thumbnail); also `version`
-engine.people.fromPhoto(source, { onStep, choose, signal, show })   // show(entry) -> Promise: optional, replaces people.load(entry.id) (e.g. so undo and defaults follow). A second call cancels the first with code 'cancelled'
+engine.people.fromPhoto(source, { onStep, choose, signal, figure, show })   // figure() -> -1..1: the figure slider the person starts with, asked when the person is put together (0 without it); show(entry) -> Promise: optional, replaces people.load(entry.id) (e.g. so undo and defaults follow). A second call cancels the first with code 'cancelled'
 engine.people.making                  // truthy while a photo is being worked on
 engine.people.remove(id) -> entry     // shows a neighbour if that person was on screen      engine.people.restore(id) -> entry   // undo, until the page closes
 engine.people.rename(id, name)        engine.people.thumb(entry) -> URL ('' while there is none yet)

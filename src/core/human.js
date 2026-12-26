@@ -92,6 +92,8 @@ export class Human {
   setFace(n, v) { this.sliders.face[n] = v; this.dirtyShape = true; } setBody(n, v) { this.sliders.body[n] = v; this.dirtyShape = true; }
   /** How much of a body shape a slider asks for: some reach further upwards (meta.bodyGain), e.g. people get heavier by more than they get thinner. */
   amount(n) { const v = this.sliders.body[n]; return v > 0 ? v * (this.meta.bodyGain?.[n] || 1) : v; }
+  /** Shapes that only several sliders together ask for (meta.bodyMix, made by tools/bodymix.py), e.g. a man's chest and what weight and muscle do to it: how much of each. None of them reaches the head or the feet. */
+  mixed() { return (this.meta.bodyMix || []).map(({ of }) => Object.entries(of).reduce((p, [n, sign]) => p * Math.max(0, sign * this.amount(n)), 1)); }
   // ---------- height ----------
   /** Standing height in metres, without shoes, for the current person and sliders. */
   stature() {
@@ -110,6 +112,7 @@ export class Human {
     D.faceSliders.forEach((n, s) => { const w = this.sliders.face[n]; if (!w) return; const o = s * nHead * 3; for (let i = 0; i < nHead * 3; i++) rest[i] += w * a.faceDelta[o + i]; });
     const eyeMove = [[0, 0, 0], [0, 0, 0]]; const ev = [this._eyeVerts(0), this._eyeVerts(1)];
     D.bodySliders.forEach((n, s) => { const w = this.amount(n); if (!w) return; const o = s * nBody * 3; for (let i = 0; i < nBody * 3; i++) rest[i] += w * a.bodyDelta[o + i]; for (let j = 0; j < 48; j++) this.joints[j] += w * a.bodyJoint[s * 48 + j]; });
+    this.mixed().forEach((w, s) => { if (!w) return; const I = a.mixIdx, D = a.mixDelta, o = s * I.length; for (let i = 0; i < I.length; i++) rest[I[i] * 3 + 2] += w * D[o + i]; });
     for (let e = 0; e < 2; e++) { const c = eyeMove[e]; for (const v of ev[e]) for (let k = 0; k < 3; k++) c[k] += (rest[v * 3 + k] - this.personBase[v * 3 + k]) / ev[e].length; this.eyes[e] = [0, 1, 2].map(k => this.personEyes[e][k] + c[k]).concat(this.personEyes[e][3]); const j = 6 + e; for (let k = 0; k < 3; k++) this.joints[j * 3 + k] = this.eyes[e][k]; }
     for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
       const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) continue; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];

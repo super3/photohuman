@@ -159,5 +159,6 @@ LEG=f'{M}/gnm/old_stance.npz'                 # only while garments draped on an
 if os.path.exists(LEG): L=np.load(LEG); put_arr('oldBase',L['base'][order],1); put_arr('oldTurn',L['turn'][order],1); put_arr('oldFigure',L['figure'][order],1)
 meta=dict(format=1,stance=3,rise=S_.RISE,bodyGain=S_.GAIN,source='Google GNM v4.0, Apache 2.0',nGeo=NB,nMove=nMove,nHead=nHead,joints=KJ,parents=kp,expressions=en,faceSliders=FN,bodySliders=BN,materials=MN,regions=['lips','ears','mouthSock','eyeSocket','teeth','gums','nose','exterior'],eyes=eyes,arrays=man)
 open(f'{OUT}/human.bin.tmp','wb').write(blob); json.dump(meta,open(f'{OUT}/human.json.tmp','w'),indent=0); [os.replace(f'{OUT}/{f}.tmp',f'{OUT}/{f}') for f in('human.bin','human.json')]
+import bodymix; bodymix.add(OUT)               # shapes that belong to several sliders together, e.g. a man's chest: worked out from what was just written
 np.savez(f'{M}/gnm/bake_aux.npz',order=order,new=new,hb=hb,L=P0.L,fade=fade) if 'HE_OUT' not in os.environ else np.save(OUT+'/order.npy',order)
 print('bytes',len(blob),{k:round(np.prod(v['shape'])*{'float32':4,'uint32':4,'int16':2,'uint16':2,'uint8':1,'int8':1}[v['dtype']]/1e6,2) for k,v in man.items()})

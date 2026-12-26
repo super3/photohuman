@@ -3,10 +3,10 @@ import sys, os, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter as G
 # centre x,y and half sizes in pixels of the 2048 picture
-S={'kenji':[(1254,972,34,70),(1244,1122,34,40)],'samuel':[(1256,968,48,62),(806,985,44,60)],'tomas':[(1262,1072,34,62),(800,1072,34,62)]}
+S={'samuel':[(1256,968,48,62),(806,985,44,60)],'tomas':[(1262,1072,34,62),(800,1072,34,62)]}
 # x0,x1,y0,y1: small dark marks that look like dirt on the finished person, kept at 40 %
-SOFT={'kenji':[(1185,1310,845,950),(1195,1275,662,722),(790,885,676,722)],'tomas':[(1085,1195,555,655),(880,930,590,645),(1212,1300,862,932),(740,820,872,925)],'samuel':[]}
-for who in ('kenji','samuel','tomas','ingrid'):
+SOFT={'tomas':[(1085,1195,555,655),(880,930,590,645),(1212,1300,862,932),(740,820,872,925)],'samuel':[]}
+for who in ('samuel','tomas','ingrid'):
     im=Image.open(f'{sys.argv[1]}/{who}/albedo.jpg').convert('RGB');a=np.asarray(im).astype(np.float32);y,x=np.mgrid[:2048,:2048]
     for cx,cy,rx,ry in S.get(who,[]):
         d=np.hypot((x-cx)/rx,(y-cy)/ry);m=np.clip((1.45-d)/.75,0,1);m=m*m*(3-2*m);w=((d>1.35)&(d<2.6)).astype(np.float32)+1e-4
