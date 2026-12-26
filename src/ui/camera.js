@@ -35,7 +35,7 @@ export class CameraRig {
   }
   /** Fills engine.camera for the present pose so that the focus sits in the middle of rect (CSS px, inside a canvas of size). */
   frame(rect = this.rect, size = this.size, s = this.now) {
-    const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), V = { ...rect, y: rect.y + up, h: rect.h - up - wide * this.pad }, q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
+    const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), V = { ...rect, y: rect.y + up, h: Math.max(16, rect.h - up - wide * this.pad) }, q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
     const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist;
     const dx = V.x + V.w / 2 - size.w / 2, dy = V.y + V.h / 2 - size.h / 2, a = Math.atan(dx / fpx), b = Math.atan(-dy / fpx * Math.cos(a)), y2 = y + a / Math.max(.3, Math.cos(p)), p2 = p + b, d2 = [Math.sin(y2) * Math.cos(p2), Math.sin(p2), Math.cos(y2) * Math.cos(p2)];
     const asp = size.w / size.h, t = size.h / (2 * fpx) / (asp < 1 ? Math.min(1.45, 1 / asp) : 1), C = this.e.camera; C.target = [0, 1, 2].map(i => eye[i] - d2[i] * dist); C.yaw = y2 / D; C.pitch = p2 / D; C.dist = dist; C.fov = 2 * Math.atan(t) / D;
