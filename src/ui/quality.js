@@ -32,6 +32,6 @@ export class Quality {
     else if (f > this.limit && this.level > 0 && (!g || g > 11)) { this.drop = { f, level: this.level }; this.ceil = this.level - 1; this.ceilT = now; this.apply(this.level - (f > 40 ? 2 : 1)); this.changed?.(); }
     else if (n && this.level < this.ceil && n.px <= this.dpr() + .01 && f < 18.5 && (g ? g * ratio < 12.5 : f < 17.6)) { this.apply(this.level + 1); this.changed?.(); }
     else if (!this.rich && g && g < 7 && f < 17.6 && this.level >= 3 && !(now - this.noRich < 240000)) { this.rich = true; this.apply(this.level); } // sharp enough for this screen and time to spare: more strands instead of more pixels
-    else this.d.length = Math.min(this.d.length, 30);
+    else { this.d.length = Math.min(this.d.length, 30); this.kept = now; } // the speed test waits for this
   }
 }

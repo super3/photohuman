@@ -1,6 +1,5 @@
 // Creates every module in order; one that fails is reported and skipped. `only` limits the set for tests, e.g. ['skin','eyes'].
 import { createClay } from './materials/clay.js';
-import { ahead, peek } from './core/gl.js';
 export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', acting: './acting/acting.js', glasses: './glasses.js' };
 export async function assemble(engine, { only, onProgress, onStage = () => {}, person } = {}) {
   engine.failed = {}; engine.moduleOrder = Object.keys(MODULES).filter(k => !only || only.includes(k));
@@ -10,6 +9,7 @@ export async function assemble(engine, { only, onProgress, onStage = () => {}, p
   if (engine.people?.list.length) { onStage('person'); await bringIn(engine, person || engine.people.list[0].id); }
   engine.controls = engine.moduleOrder.flatMap(k => engine[k]?.controls || []);
 }
+import { ahead, peek } from './core/gl.js';
 /** Asks for the files the modules list, and for the first person with their clothes, while the body is still arriving: one after the other they would wait for the line a dozen times. A file missing from those lists only comes later. */
 async function early(engine, all, id) {
   const soon = L => { for (const f of L || []) ahead(engine.base + f); }, M = {}; soon(['human.json', 'human.bin']); await Promise.all(all.map(async (m, i) => { soon((M[engine.moduleOrder[i]] = await m)?.files); }));
