@@ -18,7 +18,7 @@ export class Quality {
   /** The first level that is as sharp as this screen. */
   get top() { const l = LEVELS.findIndex(L => L.px > this.density() - .01); return l < 0 ? LEVELS.length - 1 : l; }
   /** The highest level that draws no more than about `n` pixels. */
-  near(n) { let l = this.pixels(1) > n * 1.8 ? 0 : 1; while (l < this.top && this.pixels(l + 1) < Math.min(n * 1.03, this.full)) l++; return l; }
+  near(n) { let l = this.pixels(1) > Math.min(n * 1.8, this.full) ? 0 : 1; while (l < this.top && this.pixels(l + 1) < Math.min(n * 1.03, this.full)) l++; return l; }
   /** First guess for auto, whatever the window; measuring corrects it within seconds. Phones and tablets have the weaker chips, and starting low is seen less than starting slow. */
   guess() { return this.near(globalThis.matchMedia?.('(pointer: coarse)').matches ? .5e6 : .9e6); }
   set(mode) { this.mode = ['low', 'medium', 'high'].includes(mode) ? mode : 'auto'; this.forget(); this.rich = this.mode === 'high'; this.apply(this.mode === 'auto' ? this.guess() : FIXED[this.mode]); }
@@ -33,7 +33,7 @@ export class Quality {
     this.level = clamp(l, 0, LEVELS.length - 1); const L = LEVELS[this.level], P = this.e.params, dens = this.dens = this.density(); P.scale = this.fixed || clamp(L.px / dens, .3, 1); const hair = this.fixed ? 2 : L.hair, sh = this.fixed ? 512 : L.sh; if (P.hairSamples !== hair) P.hairSamples = hair; if (P.shadowSize !== sh) P.shadowSize = sh; P.strands = this.rich && !this.fixed ? 2 : 1; this.wait = 45; this.d.length = this.g.length = this.c.length = this.calm = 0;
   }
   /** The graphics memory was not enough for this level: one down, and never up again. False if there is none. */
-  less() { if (this.fixed || !this.level) return false; this.full = this.pixels(this.level); this.rich = false; this.apply(this.level - 1); return true; }
+  less() { if (this.fixed || !this.level) return false; this.full = Math.min(this.full, this.pixels(this.level)); this.rich = false; this.apply(this.level - 1); return true; }
   begin() { if (!this.ext || this.fixed) return; this.collect(); if (this.q.length > 4) return; const gl = this.e.gl, q = gl.createQuery(); gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.open = q; }
   end() { if (!this.open) return; const gl = this.e.gl; gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.q.push(this.open); this.open = null; }
   /** Reads the timings that have arrived; also when several are late, or measuring would stop for good. */
@@ -48,9 +48,9 @@ export class Quality {
   /** Call once per shown frame with the time stamp of requestAnimationFrame. */
   tick(now) {
     const dt = this.last ? now - this.last : 0, med = a => { const s = a.slice().sort((x, y) => x - y), k = s.length >> 2, m = s.slice(k, s.length - k); return m.reduce((x, y) => x + y, 0) / (m.length || 1); }; // mean of the middle half: single hitches do not count
-    this.last = now; if (!dt || dt > 2500) return; const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait = Math.max(0, this.wait - clamp(dt / FRAME, 1, 12)); /* three quarters of a second, at least four frames */ if (this.wait === 0) this.d.length = this.g.length = 0; }
+    const long = dt > 2500, once = long && !this.long; this.last = now; this.long = long; if (!dt || once) return; /* one long gap is a pause, several in a row are a computer without a graphics chip */ const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait = Math.max(0, this.wait - clamp(dt / FRAME, 1, dt > 1000 ? 23 : 12)); /* three quarters of a second, at least four frames, or two very slow ones */ if (this.wait === 0) this.d.length = this.g.length = 0; }
     if (this.d.length > 6) { this.fps = 1000 / med(this.d); if (!this.wait && this.d.length > 20 && !this.e.human.cloth?.awake) this.calm = 1000 / this.fps; }
-    if (this.fixed || this.wait || this.mode !== 'auto' && !this.rich) return; const all = this.d.reduce((a, b) => a + b, 0), g = this.g.length > 7 ? med(this.g) : 0; if (this.d.length >= (g ? all > 1200 ? 8 : 30 : all > 2500 ? 8 : 60)) this.choose(now, med(this.d), g);
+    if (this.fixed || this.wait || this.mode !== 'auto' && !this.rich) return; const all = this.d.reduce((a, b) => a + b, 0), g = this.g.length > 7 ? med(this.g) : 0; if (this.d.length >= (all > 8000 ? 3 : g ? all > 1200 ? 8 : 30 : all > 2500 ? 8 : 60)) this.choose(now, med(this.d), g);
   }
   /** Stay, or go to another level, when frames come f ms apart and the graphics chip needs g ms for one (0 = the browser does not tell). */
   choose(now, f, g) {
