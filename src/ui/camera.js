@@ -25,8 +25,8 @@ export class CameraRig {
     const from = copy(this.now); from.yaw = to.yaw + wrap(from.yaw - to.yaw); this.tween = { from, to, t: 0, secs };
   }
   setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
-  /** Limits: the focus stays on the person, and more so the wider the view. */
-  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, ...PITCH); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
+  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN), floor = Math.asin(clamp((.12 - g.f[1]) / ((this.dist || 5) / this.now.span * s), -1, 0)) / D; g.pitch = clamp(g.pitch, Math.max(PITCH[0], floor), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
   _clear(f, d) {
     const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {
