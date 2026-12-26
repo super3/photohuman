@@ -70,12 +70,14 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 
 ### Interface for other pages
 `src/photohuman.js` puts a person into any element of any page, `embed.html` into a frame; `docs/API.md` describes both. These two are a promise: names, meaning and error codes in `docs/API.md` stay from version to version, everything behind them may change. After a change to `engine`, `Store`, `CameraRig`, `Quality`, `Acting` or `Talk` run the page `docs/examples/page.html`.
-- It uses the same parts as the app (`assemble`, `Store` for settings, `CameraRig`, `Quality`) and none that needs the app's page, so nothing in those four files may look for an element of `index.html`. The checks of settings come from the modules' `controls` (`Store.learn()`); a new control is available to other pages at once.
+- It uses the same parts as the app (`assemble`, `Store` for settings, `CameraRig`, `Quality`) and none that needs the app's page, so nothing in those four files may look for an element of `index.html`. The checks of settings come from the modules' `controls` and from `LIMITS` in `src/ui/store.js` for light, lens and picture, which the panel's sliders read too (`Store.learn()`). A new control is available to other pages at once. A setting that has no slider needs an entry in `controls` without a `tab` (see the end of `controls()` in `src/hair/hair.js`), or other pages can set it to anything.
 - Several people can be on a page, each with an engine of its own. Nothing that belongs to one graphics context may therefore live in a variable of a module: keep it on the engine or in a `WeakMap` by context, as `fullscreen()` does.
 - `engine.guest` is set on other pages: people made from photos are then neither read nor listed. They belong to the visitor, not to the page.
 - A module that holds a worker, sound or a listener on the page needs a `destroy()` as well; `engine.destroy()` calls it.
 - `destroy()` gives the graphics context back at once (`WEBGL_lose_context`) instead of waiting for the browser, which allows only about 16. The page holds a thin shell that lets go of everything behind it.
 - `embed.js` answers only the page directly around it, and only if its origin was named in the address.
+- `choose()`: a newer call takes the place of the ones still waiting or loading, unless a picture was asked for in between. Everything else that changes the person waits in one line.
+- Nothing may wait for the next frame alone: browsers ask for none in hidden tabs and in frames out of sight. `camera()` then jumps, and `say()` moves the speech on with a timer.
 
 ### Glasses
 `params.glasses = {style, color, size, height, tint, tintColor}`: style 'none' or a key of `FRAMES`, color a key of `COLORS`, size about 1, height in mm (below 0 = further down the nose), tint 0..1, tintColor a key of `TINTS` (all in `src/frames.js`). No assets: everything is computed.

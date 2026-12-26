@@ -1,9 +1,10 @@
 // Types of src/photohuman.js, the interface for other pages. Explained with examples in docs/API.md.
 
 export type ErrorCode =
-  /** create(): the element was not found. */ | 'no-element'
+  /** create(): the element was not found, or it cannot hold others (a canvas, an image). */ | 'no-element'
   /** The browser has no WebGL 2, or it is switched off. */ | 'no-webgl2'
   /** The graphics chip cannot draw in high precision. */ | 'no-float-targets'
+  /** The graphics chip cannot run the programs that draw a person, or a part of one. */ | 'no-shaders'
   /** A file could not be downloaded. */ | 'network'
   /** Nobody has this id. */ | 'unknown-person'
   /** Unknown setting, or a value it cannot have. */ | 'bad-setting'
@@ -33,9 +34,9 @@ export interface Camera {
 export interface CreateOptions {
   /** Id from people(). Left out: the one named in `settings`, or the first. */ person?: string;
   /** Settings to start with, or the text that "Copy settings" in the app gives. */ settings?: Settings | string;
-  camera?: Partial<Omit<Camera, 'view'>> & { view?: View };
+  /** Default: { view: 'face', yaw: 16 }. */ camera?: Partial<Camera>;
   feeling?: Feeling;
-  /** true: drag, wheel, pinch and keys move the camera. 'turn': only dragging does, so the page can still be scrolled. Default false. */ controls?: boolean | 'turn';
+  /** true: drag, wheel, pinch and keys move the camera. 'turn': they can only turn the person, by dragging or with the arrow keys, and the page can still be scrolled. Default false. */ controls?: boolean | 'turn';
   /** 'auto' (default) follows the speed of the device. A number is a fixed share of the element's pixels. */ quality?: 'auto' | 'low' | 'medium' | 'high' | number;
   /** What screen readers say. Default: the person's name. */ label?: string;
   /** Address of the assets folder, if it is not beside src. */ assets?: string;
@@ -44,7 +45,7 @@ export interface CreateOptions {
 }
 
 export interface Option {
-  key: string; label: string; type: 'number' | 'choice' | 'boolean' | 'string' | 'list'; value: number | string | boolean | number[] | null;
+  key: string; label: string; /** 'color': a text like '#8e2f2b', or one of `choices`. */ type: 'number' | 'choice' | 'boolean' | 'color' | 'string' | 'list'; value: number | string | boolean | number[] | null;
   min?: number; max?: number; choices?: { value: number | string | boolean | number[]; label: string }[];
 }
 
@@ -59,7 +60,7 @@ export interface Events {
   /** Somebody else is shown now. */ person: { id: string; name: string };
   /** What the voice is doing, with a sentence to show if you like. */ speech: { state: 'idle' | 'loading' | 'speaking' | 'error' | (string & {}); text: string; progress: number | null };
   /** The visitor has let go of the camera. */ camera: Camera;
-  /** Something failed outside a call. If it is fatal, only destroy() is left. */ error: { code: ErrorCode; message: string; fatal: boolean };
+  /** Something failed outside a call. fatal: the picture has stopped, and only destroy() is left; otherwise a part was left out and the rest goes on. */ error: { code: ErrorCode; message: string; fatal: boolean };
 }
 
 export interface Person {
@@ -68,9 +69,9 @@ export interface Person {
   readonly voices: { id: string; name: string; about: string }[];
   readonly feelings: string[];
   readonly moves: { id: string; name: string }[];
-  /** Parts that could not be loaded, normally none. */ readonly missing: string[];
+  /** Parts that could not be loaded or drawn, normally none. */ readonly missing: string[];
 
-  /** Shows somebody else, in their own hair and clothes. Resolves when all of it is there. */ choose(id: string): Promise<{ id: string; name: string }>;
+  /** Shows somebody else, in their own hair and clothes. Resolves when all of it is there. The newest call wins: those before it are dropped and end as it does, with whoever is shown then or with its error. */ choose(id: string): Promise<{ id: string; name: string }>;
   /** Changes settings. One wrong key or value: an error, and nothing is changed. Numbers outside the range are moved to its end. */ set(settings: Settings | string): Promise<void>;
   get(key: string): number | string | boolean | number[] | null;
   /** What differs from the person's own settings; give it to set() or create() again. */ settings(): Settings;
@@ -84,7 +85,7 @@ export interface Person {
   /** A nod or another movement from `moves`. */ move(id: string): void;
 
   camera(): Camera;
-  /** Resolves when the camera has arrived. seconds: default 0.9, 0 = at once. */ camera(to: Partial<Omit<Camera, 'view'>> & { view?: View; seconds?: number }): Promise<void>;
+  /** Resolves when the camera has arrived. seconds: default 0.9, 0 = at once. */ camera(to: Partial<Camera> & { seconds?: number }): Promise<void>;
   picture(options?: PictureOptions): Promise<Blob>;
 
   /** Returns a function that stops listening. */ on<K extends keyof Events>(event: K, listener: (detail: Events[K]) => void): () => void;
