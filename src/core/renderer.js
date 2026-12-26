@@ -68,17 +68,20 @@ export class Engine {
     this.shadowTex = { tex: t, target: gl.TEXTURE_2D_ARRAY, s }; this.shadowFB = [0, 1, 2, 3].map(i => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i); gl.drawBuffers([gl.NONE]); return f; });
   }
   _targets(w, h, photo) {
-    const k = [w, h, photo, this.params.hairSamples].join(); if (this.rtKey === k) return; const gl = this.gl; this._freeTargets(); this.rtKey = k; const R = this.rt = {};
+    const k = [w, h, photo, this.params.hairSamples].join(); if (this.rtKey === k) return; this._freeTargets(); try { this._make(w, h, photo); this.rtKey = k; } catch (e) { this._freeTargets(); throw e; } // out of memory: the next frame starts from nothing instead of drawing with half of them
+  }
+  _make(w, h, photo) {
+    const gl = this.gl, R = this.rt = {};
     R.g = target(gl, w, h, ['RGBA16F', 'RGBA16F', 'RGBA16F', 'RGBA16F'], { depth: 'tex', filter: 'linear' });
     const pre = R.pre = target(gl, w, h, ['RG16F'], {}); gl.bindFramebuffer(gl.FRAMEBUFFER, pre.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, R.g.depth.tex, 0);
     if (!photo) { R.ao = target(gl, w, h, ['RG16F']); R.ao2 = target(gl, w, h, ['RG16F'], { filter: 'linear' }); R.dof = target(gl, w, h, ['RGBA16F'], { filter: 'linear' }); R.coc = target(gl, Math.ceil(w / 8), Math.ceil(h / 8), ['R16F'], { filter: 'linear' }); }
     this.room.targets(R, w, h, photo); R.sss = target(gl, w, h, ['RGBA16F']);
     const smp = Math.min(this.params.hairSamples, gl.getParameter(gl.MAX_SAMPLES)); R.hms = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { depth: true, samples: Math.max(2, smp) }); R.h0 = target(gl, w, h, ['RGBA16F']); R.h1 = target(gl, w, h, ['RGBA16F']);
-    R.c = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { filter: 'linear' }); R.hist = [0, 1].map(() => target(gl, w, h, [photo ? 'RGBA32F' : 'RGBA16F'], { filter: photo && !this.floatLinear ? 'nearest' : 'linear' }));
-    R.bl = []; for (let i = 0, x = w >> 1, y = h >> 1; i < 5 && x > 4 && y > 4; i++, x >>= 1, y >>= 1) R.bl.push([target(gl, x, y, ['RGBA16F'], { filter: 'linear' }), target(gl, x, y, ['RGBA16F'], { filter: 'linear' })]);
+    R.c = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { filter: 'linear' }); R.hist = []; for (const _ of 'ab') R.hist.push(target(gl, w, h, [photo ? 'RGBA32F' : 'RGBA16F'], { filter: photo && !this.floatLinear ? 'nearest' : 'linear' }));
+    R.bl = []; for (let i = 0, x = w >> 1, y = h >> 1; i < 5 && x > 4 && y > 4; i++, x >>= 1, y >>= 1) { const b = []; R.bl.push(b); for (const _ of 'ab') b.push(target(gl, x, y, ['RGBA16F'], { filter: 'linear' })); }
     this.reset = true; this.hi = 0;
   }
-  _freeTargets() { if (!this.rt) return; for (const v of Object.values(this.rt)) for (const t of [v].flat(2)) freeTarget(this.gl, t); this.rt = null; }
+  _freeTargets() { this.rtKey = ''; if (!this.rt) return; for (const v of Object.values(this.rt)) for (const t of [v].flat(2)) freeTarget(this.gl, t); this.rt = null; }
   eyeWorld(e) { return M.xform(this.human.J[6 + e], this.human.eyes[e]); }
   camPos(c = this.camera) { const y = c.yaw * M.DEG, p = c.pitch * M.DEG; return [c.target[0] + c.dist * Math.sin(y) * Math.cos(p), c.target[1] + c.dist * Math.sin(p), c.target[2] + c.dist * Math.cos(y) * Math.cos(p)]; }
   _frame(w, h, photo) {                                  // fills the uniform block

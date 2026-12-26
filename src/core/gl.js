@@ -53,8 +53,8 @@ export function target(gl, w, h, formats, { depth = false, filter = 'nearest', s
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); o.rb.push(d);
   }
   gl.drawBuffers(formats.length ? formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i) : [gl.NONE]);
-  const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (s !== gl.FRAMEBUFFER_COMPLETE) throw new Error('render target incomplete 0x' + s.toString(16));
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); return o;
+  const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (s !== gl.FRAMEBUFFER_COMPLETE) { freeTarget(gl, o); throw new Error('render target incomplete 0x' + s.toString(16)); } return o;
 }
 export function freeTarget(gl, o) { if (!o) return; o.tex.forEach(t => gl.deleteTexture(t.tex)); o.rb.forEach(r => gl.deleteRenderbuffer(r)); if (o.depth) gl.deleteTexture(o.depth.tex); gl.deleteFramebuffer(o.fb); }
 
