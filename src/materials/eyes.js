@@ -11,7 +11,7 @@ const NS = 16;                                     // lid curve segments
 export const IRIS = {
   darkbrown: { label: 'Dark brown', c: ['#2c1b12', '#372217', '#5a3d29'] }, brown: { label: 'Brown', c: ['#40291c', '#4c301d', '#775235'] }, amber: { label: 'Amber', c: ['#7a5a34', '#80592c', '#b08f5a'] },
   hazel: { label: 'Hazel', c: ['#5f5c40', '#77562f', '#a39466'] }, green: { label: 'Green', c: ['#5f6b61', '#80714c', '#9ca69a'] }, blue: { label: 'Blue', c: ['#5a6d7d', '#767b77', '#a4b3bd'] },
-  greyblue: { label: 'Grey blue', c: ['#5c6f7c', '#757873', '#abb9c1'] }, grey: { label: 'Grey', c: ['#707474', '#7a766c', '#b8bab8'] },
+  greyblue: { label: 'Gray blue', c: ['#5c6f7c', '#757873', '#abb9c1'] }, grey: { label: 'Gray', c: ['#707474', '#7a766c', '#b8bab8'] },
 };
 const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
 export const hexLin = h => { const n = parseInt(String(h).replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(x => lin(x / 255)); };
@@ -193,8 +193,8 @@ export async function create(engine) {
     /** Skin tone (linear) used for bounce light in the wet surface and the colour of the inner corner. */
     setPerson(person) { const s = person?.params?.skin; look = s && typeof s.tone === 'string' && s.tone[0] === '#' ? hexLin(s.tone) : null; pupil = null; },
     controls: [
-      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Colour', type: 'choice', options: Object.entries(IRIS).map(([value, i]) => ({ value, label: i.label, swatch: i.c[0] })) },
-      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Custom colour', type: 'color' },
+      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Color', type: 'choice', options: Object.entries(IRIS).map(([value, i]) => ({ value, label: i.label, swatch: i.c[0] })) },
+      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Custom color', type: 'color' },
       { tab: 'Eyes', group: 'Iris', key: 'eyes.ring', label: 'Dark ring', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'Iris', key: 'eyes.pupil', label: 'Pupil', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'Iris', key: 'eyes.irisSize', label: 'Iris size', type: 'range', min: .88, max: 1.14, step: .01 },
       { tab: 'Eyes', group: 'Lids', key: 'eyes.lids', label: 'Lowered', type: 'range', min: -.4, max: .5, step: .01 },
       { tab: 'Eyes', group: 'White of the eye', key: 'eyes.redness', label: 'Redness', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'White of the eye', key: 'eyes.wetness', label: 'Wetness', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'White of the eye', key: 'eyes.catchlight', label: 'Catchlight', type: 'range', min: 0, max: 1, step: .01 },

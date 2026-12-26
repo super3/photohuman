@@ -5,7 +5,7 @@ import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 import { Cloth } from './cloth/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
-const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather grey': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
+const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather gray': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
 const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f' };
 const SHOE_COLORS = { White: '#eeeeea', Black: '#1d1d1f', Grey: '#8d9092', Navy: '#2a3550', Tan: '#a57c52', Olive: '#6d7257' };
 /** Fabric: tile, relief strength, roughness, sheen, parallax depth (m), yarn variation, garment wash, second-colour amount. */
@@ -35,7 +35,7 @@ export const GARMENTS = {
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
 const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
 const hexLin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => lin(v / 255)); };
-const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), ALL = Object.fromEntries(Object.entries({ ...COLORS, ...BOTTOM_COLORS, ...SHOE_COLORS, Cream: '#e4dcc8', Grey: '#8d9092', Gray: '#8d9092', Red: '#8e2f2b', Blue: '#3c5a86', Green: '#4d6b4f', Brown: '#6a4b36', Denim: '#4a6484' }).map(([k, v]) => [plain(k), v]));
+const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '').replace('grey', 'gray'), ALL = Object.fromEntries(Object.entries({ ...COLORS, ...BOTTOM_COLORS, ...SHOE_COLORS, Cream: '#e4dcc8', Gray: '#8d9092', Red: '#8e2f2b', Blue: '#3c5a86', Green: '#4d6b4f', Brown: '#6a4b36', Denim: '#4a6484' }).map(([k, v]) => [plain(k), v]));
 /** Accepts '#rrggbb', a preset name, or [r,g,b] in 0..1 sRGB. */
 export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(c || '') ? c : ALL[plain(c)] || '#8a8a88';
 
@@ -234,9 +234,9 @@ export async function create(engine) {
     update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };
   const opt = kind => Object.keys(GARMENTS).filter(k => offered(k) && GARMENTS[k].kind === kind).map(k => ({ value: k, label: GARMENTS[k].label })), sw = o => Object.entries(o).map(([label, value]) => ({ value, label, swatch: value })), C = (group, key, label, type, options) => ({ tab: 'Clothes', group, key: 'clothes.' + key, label, type, options });
-  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Colour', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom colour', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
-  if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Colour', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom colour', 'color'));
-  if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Colour', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom colour', 'color'));
+  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Color', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom color', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
+  if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color'));
+  if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Color', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom color', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
 }
 function flat(gl) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); const o = { tex: t, target: gl.TEXTURE_2D, w: 1, h: 1 }; sampling(gl, o, { filter: 'nearest' }); return o; }

@@ -17,10 +17,10 @@ export const FRAMES = {
 /** Colours. acetate: rgb (sRGB hex) with a pattern (3 = see-through, clear = how much light passes), metal: the colour of bridge, hinges and wire. `metal` alone makes thin wire frames of any style. */
 export const COLORS = {
   black: { label: 'Black', acetate: '#0d0d0e', metal: 'silver', coat: 'black' }, tortoise: { label: 'Tortoiseshell', acetate: '#7a431c', second: '#170b06', pattern: 1, metal: 'gold', swatch: '#6f3f1d' }, brown: { label: 'Dark brown', acetate: '#3b2317', metal: 'gold', coat: 'brown' }, navy: { label: 'Navy', acetate: '#18233f', metal: 'silver', coat: 'navy' },
-  wine: { label: 'Wine red', acetate: '#551520', metal: 'gold', coat: 'wine' }, green: { label: 'Bottle green', acetate: '#1d3527', metal: 'gold', coat: 'green' }, honey: { label: 'Honey', acetate: '#cfa272', pattern: 3, clear: .9, metal: 'gold', swatch: '#c08a52' }, grey: { label: 'Smoke grey', acetate: '#6f7377', pattern: 3, clear: .5, metal: 'silver', swatch: '#7b7f83' },
+  wine: { label: 'Wine red', acetate: '#551520', metal: 'gold', coat: 'wine' }, green: { label: 'Bottle green', acetate: '#1d3527', metal: 'gold', coat: 'green' }, honey: { label: 'Honey', acetate: '#cfa272', pattern: 3, clear: .9, metal: 'gold', swatch: '#c08a52' }, grey: { label: 'Smoke gray', acetate: '#6f7377', pattern: 3, clear: .5, metal: 'silver', swatch: '#7b7f83' },
   gold: { label: 'Gold', metal: 'gold', swatch: '#c9a24f' }, silver: { label: 'Silver', metal: 'silver', swatch: '#b9bcc0' }, rose: { label: 'Rose gold', metal: 'rose', swatch: '#c08a74' }, gunmetal: { label: 'Gunmetal', metal: 'gunmetal', swatch: '#54575c' }, blackmetal: { label: 'Black metal', metal: 'black', swatch: '#1b1b1d' },
 };
-export const TINTS = { grey: { label: 'Grey', swatch: '#4a4c50' }, brown: { label: 'Brown', swatch: '#6b4a2e' }, green: { label: 'Green', swatch: '#4c5a48' }, blue: { label: 'Blue', swatch: '#4a6a8c' }, rose: { label: 'Rose', swatch: '#b06a6c' } };
+export const TINTS = { grey: { label: 'Gray', swatch: '#4a4c50' }, brown: { label: 'Brown', swatch: '#6b4a2e' }, green: { label: 'Green', swatch: '#4c5a48' }, blue: { label: 'Blue', swatch: '#4a6a8c' }, rose: { label: 'Rose', swatch: '#b06a6c' } };
 /** Whether this style in this colour is made of sheet acetate or of wire. */
 export const isWire = (style, color) => !!FRAMES[style]?.metal || !COLORS[color]?.acetate;
 

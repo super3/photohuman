@@ -21,7 +21,7 @@ export const SCALP = {
   bun: { name: 'Bun', len: [.5, .5, .45], flow: 'tie', tie: 39, up: .15, gather: .0115, pack: 1, knot: .028, turns: 2.4, twist: .5, kT: 10, adv: .99, r: .004, lock: [.02, .3], tuft: [.0036, .3], frizz: .2, vol: .012, mess: .6, per: 72, K: 40, w: 80, taper: .4, fade: 0, halo: .012, wisps: 1 },
   braids: { name: 'Braids', len: [.62, .58, .54], flow: 'part', plait: 84, width: .0105, pitch: 2.4, hairs: 22, gap: .0010, part: 0, lift: .55, r: .004, adv: .56, lock: [.02, 0], tuft: [.004, 0], frizz: .16, vol: .012, bend: .02, fall: 1, per: 34, K: 24, w: 400, taper: .5, fade: 0, back: .55, spread: .1, hem: .30, crownv: .8, rise: .02, lean: .3, frame: .2, layers: .03 },
   sidebob: { name: 'Short bob, swept', ears: 1, len: [.13, .118, .06], flow: 'part', part: .55, lift: .72, r: .0055, adv: .985, coh: .95, lock: [.018, .3], tuft: [.005, .46], frizz: .16, vol: .013, bend: .024, fall: .6, per: 132, K: 18, w: 76, taper: .85, fade: .8, mess: .1, back: .3, swoop: .7, cut: .045, nape: .02, layers: .03, tuck: .7, crownv: .95, rise: .018, lean: .1, halo: .006 },
-  fringe: { name: 'Tousled fringe', len: [.062, .017, .015], crown: .04, snug: .75, flow: 'crop', brow: .25, swing: .45, ragged: .75, lift: 1, r: .005, adv: .985, coh: .9, lock: [.013, .5], tuft: [.0052, .78], frizz: .3, vol: .022, bend: .015, fall: .6, per: 165, K: 12, w: 80, taper: .85, fade: .75, mess: .75, even: 1, cover: 1.9 },
+  fringe: { name: 'Tousled bangs', len: [.062, .017, .015], crown: .04, snug: .75, flow: 'crop', brow: .25, swing: .45, ragged: .75, lift: 1, r: .005, adv: .985, coh: .9, lock: [.013, .5], tuft: [.0052, .78], frizz: .3, vol: .022, bend: .015, fall: .6, per: 165, K: 12, w: 80, taper: .85, fade: .75, mess: .75, even: 1, cover: 1.9 },
 };
 export const BEARD = {
   none: null,
@@ -29,7 +29,7 @@ export const BEARD = {
   short: { name: 'Short beard', len: [.0165, .0095, .0095], area: 'full', lift: .6, r: .00125, adv: .66, flat: .7, per: 165, K: 12, w: 80, coh: .2, tuft: [.003, .16], frizz: .6 },
   full: { name: 'Full beard', len: [.044, .026, .019], area: 'full', lift: .6, r: .0034, adv: .9, per: 135, K: 16, w: 80, coh: .6, tuft: [.006, .5], frizz: .36 },
   goatee: { name: 'Goatee', len: [.017, .009, .0095], area: 'goatee', lift: .55, r: .0022, adv: .85, per: 150, K: 12, w: 82, coh: .3, tuft: [.004, .35], frizz: .4 },
-  moustache: { name: 'Moustache', len: [.012, .010, .0165], area: 'moustache', lift: .4, r: .003, adv: .95, per: 160, K: 12, w: 82, coh: .5, tuft: [.004, .4], frizz: .3 },
+  moustache: { name: 'Mustache', len: [.012, .010, .0165], area: 'moustache', lift: .4, r: .003, adv: .95, per: 160, K: 12, w: 82, coh: .5, tuft: [.004, .4], frizz: .3 },
 };
 /** Other names people may use for the same thing. */
 export const ALIAS = { none: 'bald', shaved: 'bald', crop: 'short', textured: 'short', straight: 'long', wavy: 'medium', slickback: 'slick', slicked: 'slick', side: 'sidepart', 'side-part': 'sidepart', coily: 'coils', curly: 'curls', 'long-wavy': 'longwavy', longWavy: 'longwavy', longstraight: 'long', 'long-straight': 'long' };

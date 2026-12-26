@@ -77,6 +77,6 @@ npm install --no-save playwright && npx playwright install chromium
 node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 ```
 
-## Licence
+## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licences (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
