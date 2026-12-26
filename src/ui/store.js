@@ -51,8 +51,8 @@ export class Store {
   }
   /** Drops every step that needs a person who no longer exists. */
   forget(id) { const f = a => { const b = a.filter(s => s.person !== id && s.blend?.id !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
-  /** Resolves when nobody is on the way any more; whoever borrows the picture for a while waits for this first. */
-  async idle(max = 25000) { for (const t = performance.now(); (this.going || this.hold) && performance.now() - t < max;) await new Promise(r => setTimeout(r, 60)); }
+  /** Resolves when no person and no place is on the way any more; whoever borrows the picture for a while waits for this first. */
+  async idle(max = 25000) { for (const t = performance.now(); (this.going || this.hold || this.envBusy) && performance.now() - t < max;) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making */ }
   /** Holds the last picture while the parts of another person come together. */
   wait(on) { this.hold = on ? performance.now() : 0; document.documentElement.classList.toggle('swapping', on); }
   /** Resolves when hair has grown for the present settings, or after 20 seconds: a slow computer needs that long for long hair, and it would otherwise change in view. */

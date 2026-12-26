@@ -36,6 +36,9 @@ const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object
 
 const LENS = .35;  // the person is blurred by this share of the aperture, the room by all of it: a portrait stays sharp from nose to ear
 const SOFT = .13; // smallest lamp radius in radians: tiny ceiling spots would otherwise cut hard shadow edges across the chest
+const FLOOR = 25000; // ms a photo waits for the picture of the floor; without it the panorama shows a softer one
+/** Lets the page do something else for a moment. The timers of a hidden tab fire once a second, later once a minute; messages always arrive at once. */
+const breathe = () => new Promise(r => { if (!globalThis.document?.hidden) return setTimeout(r); const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 export class Engine {
   constructor(canvas, { base = 'assets/' } = {}) {
     this.canvas = canvas; this.base = base; const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -191,21 +194,28 @@ export class Engine {
     const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1) });
     this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
   }
+  /** One at a time: a photo, or somebody's small portrait. They share targets, camera and settings, so whoever comes later waits. `job` gets the function that renders a photo. */
+  alone(job) { const p = Promise.resolve(this._turn).then(() => job(o => this._photo(o))); this._turn = p.catch(() => {}); return p; }
+  /** What a photo of w x h pixels comes out at: both sides shrink together when one is longer than the graphics chip takes. */
+  photoSize(w, h) { const k = Math.min(1, Math.min(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE), 4096) / Math.max(w, h)); return [w, h].map(x => Math.max(1, Math.round(x * k))); }
   /** Photo mode: averages many jittered renders with sampled environment light, real lens blur and hard-edged shadow maps that add up to soft light.
       Yields to the page between samples. Returns {width,height,data: Uint8ClampedArray RGBA, top row first}. */
-  async renderPhoto({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30 } = {}) {
-    const gl = this.gl, keep = { s: this.params.shadowSize }; const max = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 4096); width = Math.min(width, max); height = Math.min(height, max); await this.settled(); await this._floorReady(width, height); if (signal?.aborted) return null; this.photo = true; const fences = [];
+  renderPhoto(o) { return this.alone(photo => photo(o)); }
+  async _photo({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30 } = {}) {
+    const gl = this.gl, fences = []; [width, height] = this.photoSize(width, height); if (signal?.aborted) return null;
+    await Promise.race([this.settled().then(() => Promise.race([this._floorReady(width, height), new Promise(r => setTimeout(r, FLOOR))])), new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); if (signal?.aborted) return null;
+    let go; this.env.hold = new Promise(r => { go = r; }); this.photo = true; // a place or a floor that arrives half way would show twice in the picture
     try {
       this._targets(width, height, true); let t = performance.now(); for (let i = 0; i < samples; i++) {
         if (signal?.aborted) return null; this.frameNo++; this._targets(width, height, true); this._scene(width, height, { i, n: samples }); const R = this.rt, H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.ACCUM, H, { tCur: R.c.tex[0], tHist: O.tex[0], uN: i + 1 });
         const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (f) fences.push(f);     // drawing calls return at once, so never let more than two passes queue up
-        while (fences.length > 2) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await new Promise(r => setTimeout(r)); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
+        while (fences.length > 2) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await breathe(); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
         if (gl.isContextLost()) throw new Error('graphics context lost');
-        if (performance.now() - t > budgetMs) { onProgress?.((i + 1) / samples); this._finish(H.tex[0], null, this.canvas.width, this.canvas.height); await new Promise(r => setTimeout(r)); t = performance.now(); }
+        if (performance.now() - t > budgetMs) { onProgress?.((i + 1) / samples); this._finish(H.tex[0], null, this.canvas.width, this.canvas.height); await breathe(); t = performance.now(); }
       }
       const out = target(gl, width, height, ['RGBA8']); this._finish(this.rt.hist[this.hi].tex[0], out, width, height); const d = new Uint8Array(width * height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, d); freeTarget(gl, out);
       const r = new Uint8ClampedArray(d.length), row = width * 4; for (let y = 0; y < height; y++) r.set(d.subarray((height - 1 - y) * row, (height - y) * row), y * row); return { width, height, data: r };
-    } finally { for (const f of fences) gl.deleteSync(f); this.photo = false; this.reset = true; this.prevVP = null; }
+    } finally { for (const f of fences) gl.deleteSync(f); this.env.hold = null; go(); this.photo = false; this.reset = true; this.prevVP = null; }
   }
   /** Reads back what render() would show, at the current canvas size. */
   grab() { const gl = this.gl, w = this.canvas.width, h = this.canvas.height, out = target(gl, w, h, ['RGBA8']); this._finish(this.rt.hist[this.hi].tex[0], out, w, h); const d = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); freeTarget(gl, out); const r = new Uint8ClampedArray(d.length), row = w * 4; for (let y = 0; y < h; y++) r.set(d.subarray((h - 1 - y) * row, (h - y) * row), y * row); return { width: w, height: h, data: r }; }
