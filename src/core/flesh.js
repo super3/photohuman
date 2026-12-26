@@ -65,7 +65,8 @@ const C = .0015, NX = 64, NY = 72, X0 = -.048, FAR = -9, ROUND = .0017;   // gri
 const FALL = .010;                                     // metres over the skin after which a push has faded to a third
 const THICK = .75;                                     // how much of its thickness at rest a lip keeps in a wide smile
 const DOWN = 1.3, SIDE = 3;                            // how steeply the wall falls beyond the teeth: gently above and below them, along the row as steeply as the arch of the teeth itself
-const GAP = .0011, DEEP = .0022;                        // metres kept between teeth and skin, and at most between the skin and the lining under it
+const GAP = .0011;                                     // metres kept between teeth and skin
+const DEEP = .0022, BEHIND = .0006;                    // metres between the skin and the lining under it: as at rest, but at most and at least this much
 /** GNM says where somebody's teeth are, but others are drawn there (materials/mouth.js). How much further forward those stand, measured over all people: up to 1 mm at the middle of the lower row, a little in the upper one, whose sides stand further back instead. x: metres from the middle. */
 const FRONT = (lower, x) => lower ? .0004 + .0006 * smooth(.007, .003, x) : .0003 - .003 * smooth(.016, .027, x);
 
@@ -105,7 +106,7 @@ export class Contact {
   /** The upper teeth never move: their half of the field is made once for each person, and the grid stays in place with them. */
   _place(R) { const n = this.teeth.length; this.y0 = R[this.mid * 3 + 1] - .06; this._draw(this.top, R, 3, 0, this.nUp); this._draw(this.z, R, 3, this.nUp, n, this.top); }
   _wall(x, y) { const u = (x - X0) / C - .5, v = (y - this.y0) / C - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > NX - 2 || j > NY - 2) return FAR; const z = this.z, o = j * NX + i, f = u - i, g = v - j; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - g) + (z[o + NX] * (1 - f) + z[o + NX + 1] * f) * g; }
-  /** The lining of the mouth stays under the skin in front of it: pushed back to where it may lie in this face at rest. The outer skin is spread over the cells; round each point of the lining a sloping plane is laid
+  /** The lining of the mouth stays under the skin in front of it: pushed back to where it lies in this face at rest, or to BEHIND if strong sliders have drawn it out even there. The outer skin is spread over the cells; round each point of the lining a sloping plane is laid
    *  through it, and drawn towards its lowest places so that a crease between the lips counts. All of it is smooth in the positions, or the lining would flicker as points pass from cell to cell. fit: only note how things are at rest. */
   _under(cur, k, fit, amount) {
     const { q, f, n, y0, lim, out, lin, at } = this; f.fill(0); n.fill(0);
@@ -113,10 +114,10 @@ export class Contact {
     for (let m = 0; m < lin.length; m++) {
       const i = lin[m], o = q[i] * k, x = (cur[o] - X0) / C - .5, y = (cur[o + 1] - y0) / C - .5, a = Math.round(x), b = Math.round(y); if (a < 2 || b < 3 || a > NX - 3 || b > NY - 4) { if (fit) lim[i] = 9; continue; } let w = 0, up = 0, dn = 0, sz = 0, sx = 0, sy = 0, xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, low = 0, cells = 0;
       for (let j = b - 3; j <= b + 3; j++) for (let l = a - 2; l <= a + 2; l++) { const c = j * NX + l, X = l - x, Y = j - y, t = 1 - X * X / 4 - Y * Y / 8; if (t <= 0 || !n[c]) continue; const g = t * t / (1 + 2 * (X * X + Y * Y)), e = g * n[c], z = g * f[c]; at[cells++] = X; at[cells++] = Y; at[cells++] = e; at[cells++] = z; w += e; sz += z; sx += e * X; sy += e * Y; xx += e * X * X; xy += e * X * Y; yy += e * Y * Y; xz += z * X; yz += z * Y; if (Y > 0) up += e; else dn += e; }
-      const cover = smooth(.002, .08, Math.min(up, dn)); if (!cover) { if (fit) lim[i] = Math.max(lim[i], 0); continue; } /* nothing in front: it is seen through the open mouth */
+      const cover = smooth(.002, .08, Math.min(up, dn)); if (!cover) { if (fit) lim[i] = -BEHIND; continue; } /* nothing in front: it is seen through the open mouth */
       sz /= w; sx /= w; sy /= w; xx = xx / w - sx * sx + .1; yy = yy / w - sy * sy + .1; xy = xy / w - sx * sy; xz = xz / w - sx * sz; yz = yz / w - sy * sz; const det = xx * yy - xy * xy, A = (xz * yy - yz * xy) / det, B = (yz * xx - xz * xy) / det, z0 = sz - A * sx - B * sy;
       for (let c = 0; c < cells; c += 4) { const under = (z0 + A * at[c] + B * at[c + 1]) * at[c + 2] - at[c + 3]; if (under > 0) low += under; }
-      const d = cur[o + 2] - z0 + 2 * low / w; if (fit) lim[i] = Math.max(-DEEP, d); else if (d > lim[i]) cur[o + 2] -= amount * cover * Math.min(.006, d - lim[i]);
+      const d = cur[o + 2] - z0 + 2 * low / w; if (fit) lim[i] = Math.min(-BEHIND, Math.max(-DEEP, d)); else if (d > lim[i]) cur[o + 2] -= amount * cover * Math.min(.006, d - lim[i]);
     }
   }
   /** At rest nobody's lips are moved: what is closer to the teeth than the wished distance in this face may stay so. */
