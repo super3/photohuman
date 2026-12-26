@@ -38,7 +38,7 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 
 /* picture */
 #stage{position:absolute;inset:0 var(--panel) 0 0;background:#0b0b0b}
-#view{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab;outline:none}
+#view{position:absolute;left:0;top:0;display:block;object-fit:cover;touch-action:none;cursor:grab;outline:none}
 #view.drag{cursor:grabbing}
 .plate{position:absolute;background:#0f0f0fd1;border-radius:12px}
 #brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
