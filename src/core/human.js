@@ -145,7 +145,7 @@ export class Human {
     if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uJ: this.Jflat, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.first = false; }
-    const c = this.cloth; if (c) { c.update(dt); if (c.on) fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...c.uniforms() }, [0, c.tCarry.y0, W, c.tCarry.rows]); }
+    const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }
     this.normals(0, h);
   }
   /** Normals of the posed vertices in these rows of the textures. */
