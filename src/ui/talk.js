@@ -24,9 +24,9 @@ export function actingTab({ engine: E, store: S, app, auto, used, controls }) {
   const known = controls.some(c => /perform/i.test((c.group || '') + (c.key || ''))); if (!known && api.performances.length && api.play) { const c = choice(S, { name: 'Performances', options: [...api.performances.map(p => ({ value: val(p), label: label(p) })), ...(api.stop ? [{ value: null, label: 'Stop' }] : [])], get: () => api.A.playing ?? api.A.current ?? undefined, set: v => v == null ? api.stop() : api.play(v), cols: 2 }); out.push(group('Performances', [c, vid])); vid = null; }
   const rest = auto(); if (vid) { const i = rest.findIndex(g => /perform/i.test(g.el.querySelector('h3')?.textContent || '')); if (i >= 0) rest[i].el.append(vid); else out.push(group('From a video', [vid])); } return [...out, ...rest];
 }
-/** Alive toggle and the three motions for the bar over the picture. */
+/** Alive toggle and the motions for the bar over the picture. */
 export function barActions(E, S) {
   const api = actingApi(E); if (!api) return { alive: null, motions: [] }; const has = k => S.get(k) !== undefined, key = ['acting.alive', 'acting.idle', 'acting.life'].find(has);
   const alive = key ? { get: () => { const v = S.get(key); return typeof v === 'number' ? v > 0 : !!v; }, set: v => S.edit(key, typeof S.get(key) === 'number' ? (v ? 1 : 0) : v) } : 'alive' in api.A ? { get: () => !!api.A.alive, set: v => { api.A.alive = v; } } : null;
-  const list = api.A.motions || ['shake', 'nod', 'flip'], pick = r => list.map ? list.find(m => r.test(val(m) + label(m))) : null, motions = api.motion ? [['Shake head', /shake/i], ['Nod', /nod/i], ['Hair flip', /flip|toss/i]].map(([l, r]) => [l, pick(r)]).filter(m => m[1]).map(([l, m]) => ({ label: l, run: () => api.motion(val(m)) })) : []; return { alive, motions };
+  const list = api.A.motions || ['shake', 'nod', 'flip', 'twist', 'turn', 'raise'], pick = r => list.map ? list.find(m => r.test(val(m) + label(m))) : null, motions = api.motion ? [['Shake head', /shake/i], ['Nod', /nod/i], ['Hair flip', /flip|toss/i], ['Twist', /twist/i, true], ['Turn around', /turn/i, true], ['Raise arms', /raise/i, true]].map(([l, r, body = false]) => [l, pick(r), body]).filter(m => m[1]).map(([l, m, body]) => ({ label: l, body, run: () => api.motion(val(m)) })) : []; return { alive, motions };
 }

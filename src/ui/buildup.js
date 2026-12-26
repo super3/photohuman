@@ -92,7 +92,7 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
     run.seek = put; rig.sharp = null; rig.view = null; put(typeof at === 'number' ? steps[clamp(at | 0, 0, 7)][3] : T[at]?.at || 0); H.shape(); shade.classList.remove('on'); if (run.skip) stop();
   }
   /** The next picture starts at rest: the head already looks where it should, and the hair is not thrown about by the jump. */
-  const settle = () => { E.reset = true; if (E.acting) E.acting.begun = false; for (const L of Object.values(E.hair?.layers || {})) if (L?.sim) L.sim.fresh = true; };
+  const settle = () => { E.reset = true; if (E.acting) E.acting.begun = false; for (const L of Object.values(E.hair?.layers || {})) if (L?.sim) L.sim.fresh = true; E.human.cloth?.rest(); };
   /** Has the visitor changed something that the stored portrait does not show? */
   const other = S => { try { const x = S.export(); return x.blend || Object.keys(x.face).length || Object.keys(x.p).some(k => /^(skin|eyes|hair|beard|brows|lashes|clothes|glasses)\./.test(k)); } catch { return false; } };
   /** A small portrait of the person as they are now, framed like the stored ones: a few live frames that nobody sees. */
