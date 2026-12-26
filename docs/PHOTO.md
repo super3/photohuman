@@ -49,6 +49,7 @@ The code must run on the page when workers are not allowed. Paths come from `eng
 
 ## Memory, small faces, poor photos
 - **Memory**: making the skin is the largest step, about 1.2 GB for a moment, because it works on 2048 x 2048 maps of 16 MB each. `bake()` is one long function and a browser keeps what such a function made until it ends, so big maps are handed back with `spent()` after their last use, and `F32()` gives them out again; without that it was 2.3 GB. Whoever adds a step hands back its maps too, and never reads one after `spent()`. The networks that find and fit the face are let go before it starts (`release()` in detect.js). A skin worker that breaks down is not repeated on the page but once more in a new worker at 1024 x 1024, a quarter of the memory; the page itself does the work only where no worker starts.
+- The hair search stops after 120 seconds whatever it has found. That is only for emergencies: on an ordinary computer it needs 6 to 10.
 
 ## Shape: from points to a resting face (`src/photo/fit.js`)
 - Points: the network looks until its square settles, then once mirrored and once from 15 % further away; the three answers are averaged and their disagreement widens each point's tolerance. `TUNE` holds the solver's weights (measured on renders with known shape).
