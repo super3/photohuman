@@ -23,7 +23,7 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
     if (run || soon) return; soon = true; try { await S.idle(); } finally { soon = false; } if (run) return; if (typeof at === 'object') { o = at || {}; at = o.at || 0; } if (film != null) { o = { seconds: +film || 15, clean: true, now: true, ...o }; film = null; }
     const { short = false, picture = null, clean = false } = o, now = o.now || calm.matches, H = E.human, P = E.params, p = E.people?.current, L = P.layers, back = document.activeElement; app.closeAll?.();
     // ---- how long each step takes; nobody waits for hair that is not there
-    const has = (g, none) => P[g]?.style && !none.includes(P[g].style), steps = STEPS.map(s => [...s]), bald = !has('hair', ['bald', 'none']) && !has('beard', ['none']); if (bald) { steps[5] = ['hair', 1.4, 'Brows\nand lashes']; steps[7][1] += 1.3; } if (has('glasses', ['none'])) { steps[6][2] = 'Clothing\nand glasses'; steps[6][1] += .5; steps[7][1] -= .5; }
+    const has = (g, none) => P[g]?.style && !none.includes(P[g].style), steps = STEPS.map(s => [...s]), bald = !has('hair', ['bald', 'none']) && !has('beard', ['none']); if (bald) { steps[5] = ['hair', 1.4, 'Brows\nand lashes']; steps[7][1] += 1.3; } const G_ = has('glasses', ['none']), R_ = has('earrings', ['none']); if (G_ || R_) { steps[6][2] = G_ && R_ ? 'Clothing, glasses\nand earrings' : G_ ? 'Clothing\nand glasses' : 'Clothing\nand earrings'; steps[6][1] += .5; steps[7][1] -= .5; }
     const total = o.seconds || (short ? NEW : VISIT), scale = total / steps.reduce((n, s) => n + s[1], 0); let sum = 0; for (const s of steps) { s[1] *= scale; s[3] = sum; sum += s[1]; } const T = Object.fromEntries(steps.map(s => [s[0], { at: s[3], len: s[1] }]));
     /** Progress 0..1 of something that begins a after step n began and takes b (shares of the step), at most `most` seconds. */
     const during = (t, n, a, b, most = 9) => clamp((t - T[n].at - a * T[n].len) / Math.min(b * T[n].len, most));
@@ -92,9 +92,9 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
     run.seek = put; rig.sharp = null; rig.view = null; put(typeof at === 'number' ? steps[clamp(at | 0, 0, 7)][3] : T[at]?.at || 0); H.shape(); shade.classList.remove('on'); if (run.skip) stop();
   }
   /** The next picture starts at rest: the head already looks where it should, and the hair is not thrown about by the jump. */
-  const settle = () => { E.reset = true; if (E.acting) E.acting.begun = false; for (const L of Object.values(E.hair?.layers || {})) if (L?.sim) L.sim.fresh = true; };
+  const settle = () => { E.reset = true; if (E.acting) E.acting.begun = false; if (E.earrings) E.earrings.jolt = true; for (const L of Object.values(E.hair?.layers || {})) if (L?.sim) L.sim.fresh = true; };
   /** Has the visitor changed something that the stored portrait does not show? */
-  const other = S => { try { const x = S.export(); return x.blend || Object.keys(x.face).length || Object.keys(x.p).some(k => /^(skin|eyes|hair|beard|brows|lashes|clothes|glasses)\./.test(k)); } catch { return false; } };
+  const other = S => { try { const x = S.export(); return x.blend || Object.keys(x.face).length || Object.keys(x.p).some(k => /^(skin|eyes|hair|beard|brows|lashes|clothes|glasses|earrings)\./.test(k)); } catch { return false; } };
   /** A small portrait of the person as they are now, framed like the stored ones: a few live frames that nobody sees. */
   function portrait() {
     if (E.photo || E.hair?.busy) return null; const C = E.canvas, keep = { ...E.camera }, focus = E.focus, asp = C.width / C.height, tan = Math.tan(11.5 * D), t = tan * (asp < 1 ? Math.min(1.45, 1 / asp) : 1), far = Math.max(1, .8 * tan / (t * asp)), tall = rig.tall?.() || 0;

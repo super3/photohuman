@@ -16,6 +16,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
 | `src/readglasses.js`, `src/frames.js` | which of our frames comes closest to the glasses in the photo |
+| `src/readearrings.js`, `src/jewels.js` | whether earrings are worn and which of ours come closest |
 | `src/ui/*`, `css/*`, `index.html` | tile, drop, paste, face choice, progress, errors, delete |
 
 ## Data
@@ -28,7 +29,7 @@ Fit     = {                                                                   //
   K: [fx, fy, cx, cy], size: [w, h], lm2d: Float32Array(729*2), errorPx, faceSize, yaw, pitch,
   base: Float32Array(nBody*3), joints: Float32Array(48), eyes: [[x,y,z,r],[x,y,z,r]]   // the person at rest (see below) in the engine's frame, exactly what assets/people/*/mesh.bin holds after unpacking
 }
-Masks   = { width, height, hair, face, body, clothes, other }                 // Uint8Array 0..255 each, photo crop resolution, plus `box` = where the crop sits in the photo
+Masks   = { width, height, hair, face, body, clothes, other }                 // Uint8Array 0..255 each, photo crop resolution, plus `box` = where the crop sits in the photo; `near`: things worn in the close-ups asked for (`views`), per place a list of 256 x 256 maps
 Skin    = { size: 2048, albedo /* RGBA8 sRGB */, relief /* R8, 127.5 = flat, 0..255 = -.5..+.5 mm */, tone: [r,g,b] linear, quality: 0..1, notes: [],
             brows: { height, arch, width, depth, span } | null /* the brows as photographed (mm; depth = ln darkness), painted into albedo; null = too fair to find */ }
 Look    = { hair, beard, brows, eyes, skin, ... }                             // same keys as `params` in assets/people/index.json
@@ -36,7 +37,7 @@ Entry   = { id: 'my-…', name, local: true, base, joints, eyes, albedo: Blob, r
 ```
 ```js
 findFaces(photo, { base }) -> Promise<Face[]>                fitFace(photo, face, { base, onProgress, signal }) -> Promise<Fit>
-segment(photo, face, { base }) -> Promise<Masks>             bakeSkin(photo, fit, masks | null, { base, size, onProgress, signal }) -> Promise<Skin>
+segment(photo, face, { base, views }) -> Promise<Masks>      bakeSkin(photo, fit, masks | null, { base, size, onProgress, signal }) -> Promise<Skin>
 guessLook(photo, fit, masks, skin) -> Look                   // pure function
 engine.people.fromPhoto(file | Blob | ImageBitmap, { onStep(step, info), choose(faces, photo) -> Promise<index>, signal }) -> Promise<Entry>   // also shows the person
 engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/blend/thumb work for them too
@@ -96,4 +97,6 @@ How hair, beard, brows and eyes are read (`src/photo/look.js`, all of it in `loo
 
 Glasses (`src/readglasses.js`, called by `guessLook()`): the outline of every frame, fitted to this very head, is laid over the photo in several sizes and heights; a wire must stand out from both sides, a broad rim must show both of its edges. The best one counts as worn when it scores .6 (faces without glasses reach .55), or .45 where the segmentation has found something worn at the eyes. Rim width above and below, colour in the light of the photo (acetate: which of our colours plus a colourless shine explains the rim, `acetateColor()`; amber clouds on dark = tortoiseshell), and skin inside against outside the lens give style, colour and tint: `look.glasses = {style, color, size, height, tint}`. Rimless pairs are only found with the help of the segmentation. The lens reflections themselves are left out of the skin by `texture.js`.
 
-`look.notes` holds sentences for the visitor (glasses, hat, unreadable eyes).
+Earrings (`src/readearrings.js`, called by `guessLook()`): the fit says where both lobes are in the photo (`lobesIn()`); an ear on the far side of a turned head is not looked at. `segment()` looks at each lobe again for things worn there, in a square of 160 mm and, only if there may be something, in two closer ones of 110 and 70 mm. Their weighted mean must reach .28 beside the lobe, .2 for a hoop, a long drop or a very clear disc: bare lobes stay below .15. The network only says that something is worn and about where; its spots are too blurred to tell a pearl from a small hoop, and mirroring the photo or saving it as a JPEG changes them. So **the photo itself decides the shape**: a pearl is an even disc with an edge all round (`discIn()`; darker inside than at the rim means a ring, no edge at the top means that it goes on into the ear, like a wireless earbud), the wire of a hoop is a thin line that follows our ring all along, hung from the hole of this very head and turned a little (`wireAlong()`), a drop is long, straight and not hollow, a stud is a small spot with an edge. A ring that is seen much better than a disc is never a pearl, and a long thing that follows one side of a ring is a hoop, not a drop. Parts behind head or jaw count as hidden; what comes down from above the lobe (sideburns, the arm of glasses) does not count. Metal (`metalOf()`): colours are taken on the wire or inside the disc only. Gold is yellow, silver and stones have no colour; green² / (red × blue) as photographed tells them apart and hardly changes with the warmth of the light. Rose gold looks like silver beside red hair, so it is rarely found. Dark against the skin beside it = black. A wrong metal is possible in coloured light. Both ears count together, for size and metal by how clear each is; if they tell different stories nobody gets any, unless one shows only the top of what hangs from the other. Large flat discs are none of ours and are left out. In doubt nobody gets any. Because earrings were seen, the hair must have been behind the ears: loose hair and braids get `hair.ears` = 1, and the hair matcher tries its styles that way too. When you change this, try each photo also mirrored, darker, warmer, at half the size and as a JPEG: the answer must stay the same.
+
+`look.notes` holds sentences for the visitor (glasses, earrings, hat, unreadable eyes).
