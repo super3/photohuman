@@ -70,16 +70,16 @@ export class Engine {
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, s, s, 4); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.CLAMP_TO_EDGE);
     this.shadowTex = { tex: t, target: gl.TEXTURE_2D_ARRAY, s }; this.shadowFB = [0, 1, 2, 3].map(i => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i); gl.drawBuffers([gl.NONE]); return f; });
   }
-  _targets(w, h, photo) {
-    const k = [w, h, photo, this.params.hairSamples].join(); if (this.rtKey === k) return; this._freeTargets(); try { this._make(w, h, photo); this.rtKey = k; } catch (e) { this._freeTargets(); throw e; } // out of memory: the next frame starts from nothing instead of drawing with half of them
+  _targets(w, h, photo, hair = this.params.hairSamples) {
+    const k = [w, h, photo, hair].join(); if (this.rtKey === k) return; this._freeTargets(); try { this._make(w, h, photo, hair); this.rtKey = k; } catch (e) { this._freeTargets(); throw e; } // out of memory: the next frame starts from nothing instead of drawing with half of them
   }
-  _make(w, h, photo) {
+  _make(w, h, photo, hair) {
     const gl = this.gl, R = this.rt = {};
     R.g = target(gl, w, h, ['RGBA16F', 'RGBA16F', 'RGBA16F', 'RGBA16F'], { depth: 'tex', filter: 'linear' });
     const pre = R.pre = target(gl, w, h, ['RG16F'], {}); gl.bindFramebuffer(gl.FRAMEBUFFER, pre.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, R.g.depth.tex, 0);
     if (!photo) { R.ao = target(gl, w, h, ['RG16F']); R.ao2 = target(gl, w, h, ['RG16F'], { filter: 'linear' }); R.dof = target(gl, w, h, ['RGBA16F'], { filter: 'linear' }); R.coc = target(gl, Math.ceil(w / 8), Math.ceil(h / 8), ['R16F'], { filter: 'linear' }); }
     this.room.targets(R, w, h, photo); R.sss = target(gl, w, h, ['RGBA16F']);
-    const smp = Math.min(this.params.hairSamples, gl.getParameter(gl.MAX_SAMPLES)); R.hms = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { depth: true, samples: Math.max(2, smp) }); R.h0 = target(gl, w, h, ['RGBA16F']); R.h1 = target(gl, w, h, ['RGBA16F']);
+    const smp = Math.min(hair, gl.getParameter(gl.MAX_SAMPLES)); R.hms = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { depth: true, samples: Math.max(2, smp) }); R.h0 = target(gl, w, h, ['RGBA16F']); R.h1 = target(gl, w, h, ['RGBA16F']);
     R.c = target(gl, w, h, ['RGBA16F', 'RGBA16F'], { filter: 'linear' }); R.hist = []; for (const _ of 'ab') R.hist.push(target(gl, w, h, [photo ? 'RGBA32F' : 'RGBA16F'], { filter: photo && !this.floatLinear ? 'nearest' : 'linear' }));
     R.bl = []; for (let i = 0, x = w >> 1, y = h >> 1; i < 5 && x > 4 && y > 4; i++, x >>= 1, y >>= 1) { const b = []; R.bl.push(b); for (const _ of 'ab') b.push(target(gl, x, y, ['RGBA16F'], { filter: 'linear' })); }
     this.reset = true; this.hi = 0;
@@ -194,8 +194,8 @@ export class Engine {
     const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1) });
     this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
   }
-  /** One at a time: a photo, or somebody's small portrait. They share targets, camera and settings, so whoever comes later waits. `job` gets the function that renders a photo. */
-  alone(job) { const p = Promise.resolve(this._turn).then(() => job(o => this._photo(o))); this._turn = p.catch(() => {}); return p; }
+  /** One at a time: a photo, or somebody's small portrait. They share targets, camera and settings, so whoever comes later waits. `job` gets the function that renders a photo. `taken` is true meanwhile: the live picture stands still and says nothing about speed. */
+  alone(job) { const p = Promise.resolve(this._turn).then(() => { this.taken = true; return job(o => this._photo(o)); }).finally(() => { this.taken = false; }); this._turn = p.catch(() => {}); return p; }
   /** What a photo of w x h pixels comes out at: both sides shrink together when one is longer than the graphics chip takes. */
   photoSize(w, h) { const k = Math.min(1, Math.min(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE), 4096) / Math.max(w, h)); return [w, h].map(x => Math.max(1, Math.round(x * k))); }
   /** Photo mode: averages many jittered renders with sampled environment light, real lens blur and hard-edged shadow maps that add up to soft light.
@@ -206,8 +206,8 @@ export class Engine {
     await Promise.race([this.settled().then(() => Promise.race([this._floorReady(width, height), new Promise(r => setTimeout(r, FLOOR))])), new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); if (signal?.aborted) return null;
     let go; this.env.hold = new Promise(r => { go = r; }); this.photo = true; // a place or a floor that arrives half way would show twice in the picture
     try {
-      this._targets(width, height, true); let t = performance.now(); for (let i = 0; i < samples; i++) {
-        if (signal?.aborted) return null; this.frameNo++; this._targets(width, height, true); this._scene(width, height, { i, n: samples }); const R = this.rt, H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.ACCUM, H, { tCur: R.c.tex[0], tHist: O.tex[0], uN: i + 1 });
+      const hair = this.params.hairSamples; let t = performance.now(); for (let i = 0; i < samples; i++) { // new targets half way would lose what has been added up
+        if (signal?.aborted) return null; this.frameNo++; this._targets(width, height, true, hair); this._scene(width, height, { i, n: samples }); const R = this.rt, H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.ACCUM, H, { tCur: R.c.tex[0], tHist: O.tex[0], uN: i + 1 });
         const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (f) fences.push(f);     // drawing calls return at once, so never let more than two passes queue up
         while (fences.length > 2) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await breathe(); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
         if (gl.isContextLost()) throw new Error('graphics context lost');

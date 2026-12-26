@@ -19,7 +19,7 @@ export class Environment {
   /** Loads and activates an environment. Resolves once it is on the GPU. */
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
-    await this.hold; const late = this.wanted !== m.id; if (!late) { this.cur = c; this.version++; } this.used = [...new Set(late ? [...this.used, m.id] : [m.id, ...this.used])]; // a place that somebody has already clicked away from is the first to go
+    while (this.hold) await this.hold; const late = this.wanted !== m.id; if (!late) { this.cur = c; this.version++; } this.used = [...new Set(late ? [...this.used, m.id] : [m.id, ...this.used])]; // a place that somebody has already clicked away from is the first to go
     const keep = this.used.filter((x, i) => i < KEEP || x === this.wanted), out = this.used.filter(x => !keep.includes(x)); this.used = keep; for (const x of out) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return this.cur;
   }
   async _load(m) {
@@ -33,7 +33,7 @@ export class Environment {
     gl.deleteFramebuffer(fb); freeTex(gl, eq); return { meta: m, cube, model, f, cdf: cdf(lum, w, h), w, h };
   }
   /** The floor seen from above, only fetched once somebody looks at the whole person. Resolves when it is on the GPU. */
-  floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(async t => { await this.hold; return c.floor = t; }).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
+  floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(async t => { while (this.hold) await this.hold; return c.floor = t; }).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
   get maxMip() { return MIPS - 1; }
   /** cos/sin of the rotation that turns world directions into environment directions; extra = user rotation in radians */
   rot() { const t = -((this.cur.meta.behind - .5) * 2 * Math.PI + this.yaw); return [Math.cos(t), Math.sin(t)]; }
