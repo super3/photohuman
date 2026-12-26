@@ -188,8 +188,8 @@ export async function create(engine) {
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
       range('shine', 'Shine', 0, 2, 'Surface'), range('pores', 'Pores', 0, 2, 'Surface'), range('relief', 'Lines and creases', 0, 2, 'Surface', 'The lines that are always there'), range('wrinkles', 'Expression lines', 0, 2, 'Surface', 'Lines that appear when the face moves'), range('softness', 'Softness', 0, 2, 'Surface', 'How far light spreads under the skin'), range('fuzz', 'Fine fuzz', 0, 2, 'Surface'),
-      range('lipTint', 'Lip colour strength', 0, 1, 'Lips'), { tab: 'Skin', group: 'Lips', key: 'skin.lipColor', label: 'Lip colour', type: 'color' }, range('lipGloss', 'Lip gloss', 0, 1, 'Lips'),
-      range('stubble', 'Shaved beard', 0, 1, 'Hair shadow'), range('scalp', 'Shaved head', 0, 1, 'Hair shadow'), { tab: 'Skin', group: 'Hair shadow', key: 'skin.stubbleColor', label: 'Shadow colour', type: 'color' },
+      range('lipTint', 'Lip color strength', 0, 1, 'Lips'), { tab: 'Skin', group: 'Lips', key: 'skin.lipColor', label: 'Lip color', type: 'color' }, range('lipGloss', 'Lip gloss', 0, 1, 'Lips'),
+      range('stubble', 'Shaved beard', 0, 1, 'Hair shadow'), range('scalp', 'Shaved head', 0, 1, 'Hair shadow'), { tab: 'Skin', group: 'Hair shadow', key: 'skin.stubbleColor', label: 'Shadow color', type: 'color' },
     ],
   };
   self.setPerson(null); return engine.addModule(self);

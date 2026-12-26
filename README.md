@@ -46,7 +46,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People from photos
 
-**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until they are deleted. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: dark skin can come out too light, the jaw and neck of older people a little too young and tied-back hair as a short cut. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: dark skin can come out too light, the jaw and neck of older people a little too young and tied-back hair as a short cut. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
 
 ## How it works
 
@@ -77,6 +77,6 @@ npm install --no-save playwright && npx playwright install chromium
 node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 ```
 
-## Licence
+## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licences (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).

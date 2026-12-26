@@ -16,13 +16,14 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/folds.js` | folds, pouches and hollows that the fitted head does not have, as heights read from their shading |
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
+| `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |
 | `src/readglasses.js`, `src/frames.js` | which of our frames comes closest to the glasses in the photo |
 | `src/readearrings.js`, `src/jewels.js` | whether earrings are worn and which of ours come closest |
 | `src/ui/*`, `css/*`, `index.html` | tile, drop, paste, face choice, progress, errors, delete |
 
 ## Data
 ```js
-Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */ }
+Photo   = { width, height, data /* RGBA Uint8ClampedArray, sRGB, EXIF rotation applied, longest side <= 2048 */, scale /* its pixels per pixel of the file */, focal /* the lens in pixels, if the camera wrote it down */, of /* only for a part, see "Small faces": [w, h, x, y] */ }
 Face    = { box: [x, y, w, h], score, yaw }                                   // pixels, largest first
 Fit     = {                                                                   // plain typed arrays, can cross worker borders
   identity: Float32Array(253), expression: Float32Array, rotations: Float32Array(12), translation: Float32Array(3),
@@ -44,8 +45,16 @@ engine.people.fromPhoto(file | Blob | ImageBitmap, { onStep(step, info), choose(
 engine.people.remove(id)   engine.people.rename(id, name)   engine.people.list   // local people come after the cast; load/blend/thumb work for them too
 ```
 `onStep` names: 'read', 'find', 'shape', 'skin', 'hair', 'done'; `info` = { fraction, photo, face, fit } as known so far.
-Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'model', 'cancelled'.
+Errors are `PhotoError` (exported by person.js) with `code`: 'unreadable', 'no-face', 'too-small', 'too-turned', 'covered', 'cut-off' (a good part of the face lies outside the picture), 'model' (something could not be loaded), 'memory', 'failed' (anything else), 'cancelled'. Dark or mirrored glasses in front of both eyes count as covered (`hidden()` in look.js), also when the network does not know them: then both places are nearly black.
 The code must run on the page when workers are not allowed. Paths come from `engine.base`; nothing is fetched from another host. In a frame without an origin of its own (`sandbox="allow-scripts"`) the browser refuses a worker from a file, but allows one made from a blob that then loads the file: `startWorker()` does that, so the heavy steps stay off the page there too. A classic worker started this way has no address of its own; it finds its neighbours from `self.src`. The host has to send `Access-Control-Allow-Origin`.
+
+## Memory, small faces, poor photos
+- **Memory**: making the skin is the largest step, about 1.2 GB for a moment, because it works on 2048 x 2048 maps of 16 MB each. `bake()` is one long function and a browser keeps what such a function made until it ends, so big maps are handed back with `spent()` after their last use, and `F32()` gives them out again; without that it was 2.3 GB. Whoever adds a step hands back its maps too, and never reads one after `spent()`. The networks that find and fit the face are let go before it starts (`release()` in detect.js). A skin worker that breaks down is not repeated on the page but once more in a new worker at 1024 x 1024, a quarter of the memory; the page itself does the work only where no worker starts.
+- **Small faces**: everything works on a copy of at most 2048 pixels. When the face is small in it and the file has more, the head with its hair is read again from the file (`closer()` in person.js) and fitted there. `Photo.of` then says where that part lies in the whole picture, because the lens looks through the middle of the whole. `info.fit` is always given as it lies in the whole photo. Whether a face is too small is decided by the pixels of the file. The skin step then sees an ordinary portrait, so its allowance for tiny faces (see "Brightness") only acts when the file itself is small.
+- **No color** (`mend.js`): a photo is black-and-white, or brown all over, when places of equal brightness have equal colors (`colors()` < .075; the plainest color photo we tried has .14). Then skin and lips get the ordinary color for the brightness of that face, hair and dark eyes too, light hair stays grey, and the visitor is told that the colors are a guess.
+- **Far too dark**: when nothing in the whole picture is bright (the whole photo counts, not only the part round the head), all of it is lifted first. A dark face in a bright picture is not lifted, that may be the person; and a dim picture is lifted only a little, because it may be somebody with dark skin in front of a dark wall. Very dark and burnt-out photos lower `quality` and get a sentence for the visitor.
+- **Light hat or white curls** (`hairOf()` in look.js): something pale on the head that the network calls worn is taken for hair when no other hair is seen, or no more than a few pale locks. Dark or blond locks below it mean a hat. A bald head in a white cap still gets white hair.
+- The hair search stops after 120 seconds whatever it has found. That is only for emergencies: on an ordinary computer it needs 6 to 10.
 
 ## Shape: from points to a resting face (`src/photo/fit.js`)
 - Points: the network looks until its square settles, then once mirrored and once from 15 % further away; the three answers are averaged and their disagreement widens each point's tolerance. `TUNE` holds the solver's weights (measured on renders with known shape).
@@ -84,19 +93,25 @@ Body sliders (`meta.bodySliders`, -1..1): height, weight, muscle, figure (-1 fem
 
 ## People made here (`src/people.js`)
 ```js
-engine.people.list                    // cast first, then local people: { id: 'my-…', name, blurb, local: true, made, params, notes: [text], quality, saved }
+engine.people.list                    // cast first, then local people: { id: 'my-…', name, blurb, local: true, made, params, notes: [text], quality, saved, first }; first = the settings read from the photo, there once the visitor has changed something (params then has the changed ones)
 engine.people.on(f) -> off()          // f(people) after every change of the list (added, renamed, removed, stored, new thumbnail); also `version`
 engine.people.fromPhoto(source, { onStep, choose, signal, figure, show })   // figure() -> -1..1: the figure slider the person starts with, asked when the person is put together (0 without it); show(entry) -> Promise: optional, replaces people.load(entry.id) (e.g. so undo and defaults follow). A second call cancels the first with code 'cancelled'
 engine.people.making                  // truthy while a photo is being worked on
-engine.people.remove(id) -> entry     // shows a neighbour if that person was on screen      engine.people.restore(id) -> entry   // undo, until the page closes
+engine.people.remove(id) -> entry     // shows a neighbour if that person was on screen; null, and still on the list, if the device refused      engine.people.restore(id) -> entry   // undo, until the page closes
+engine.people.unkeep(id)              // takes them off the device at once although they are still shown (Delete does this before the next person is loaded); keep(id) stores them again
 engine.people.rename(id, name)        engine.people.thumb(entry) -> URL ('' while there is none yet)
-engine.people.storage                 // 'ok' | 'blocked' (private window) | 'full'; entry.saved false = kept for this visit only; people.keep(id) tries again
+engine.people.storage                 // 'ok' | 'blocked' (private window) | 'full'; entry.saved false = kept for this visit only; people.keep(id) tries again, and remove() does it by itself for everybody waiting for room
+engine.people.unread                  // true: storage did not answer at the start, so somebody may be missing from the list
+engine.people.remember()              // stores what was changed on the person on screen; has(id): is somebody stored here?
+engine.people.lost = async entry => {} // called when another tab has deleted somebody; ends with remove(id, { there: true })
 ```
 The little picture (`portrait()`) is taken when this person's own hair has grown; if that takes longer than half a minute the person is shown first and the picture follows (`later()`). While a part cannot say how far it is, the reported fraction creeps on.
 
 Somebody from a photo is first seen in `LIGHT` (person.js): the usual room with the window more in front and a little more exposure, near to how most photos are lit. add.js switches between `LIGHT` and `PLAIN` when people change, only while the place and its light are untouched.
 
-`choose` is only called when several faces are large enough. PhotoError has a ready sentence in `message`. What a visitor changes on a local person is stored with that person when another one is chosen.
+`choose` is only called when several faces are large enough. PhotoError has a ready sentence in `message`. What a visitor changes on a local person is stored with that person whenever the settings are saved (`stored` in store.js, a moment after each change), but not during the build-up, which borrows some of them.
+
+**Storage** (`src/photo/shelf.js`): a small card and a heavy body for each person, always written and deleted together. Somebody deleted has to stay deleted, whatever is still under way and in whichever tab: cards, and bodies carried over from an earlier version, are only written if that person's body is still there, checked in the same transaction, and somebody new only while they are still on the list. Delete takes them off the device and out of the saved settings (`leave` in store.js) before anything is loaded, so closing the page half way does not keep them. Every way of writing people has to keep to that. Tabs tell each other about deleted people (BroadcastChannel). Cards without a body, which earlier versions could leave behind, are deleted at the start. The browser is asked not to clear the storage (`navigator.storage.persist`), but may still do it; if the person shown last is gone at the next start, the app says so.
 
 How hair, beard, brows and eyes are read (`src/photo/look.js`, all of it in `look.worker.js`, or in slices on the page where workers are blocked): `readLook(photo, fit, masks, skin, rig, { signal, onProgress, budget })` = `guessLook()` for colours, beard, brows, eyes and parting, then `hairmatch.js`, which grows each likely style on the fitted head and keeps the one whose outline covers the photo's hair best. The slider values come from renders of people with known hair (tables `DARK`, `WHITEHAIR`, `WHITEBEARD`, `CHINPATCH`, `BROWDARK` in look.js): **when hair.glsl.js or the slider curves in hair.js change, these must be measured again.** A new entry in `SCALP` takes part by itself.
 - The search counts tries, not time, so a photo gives the same hair on every computer. Tight curls shade themselves, so white ones have their own table (`greyCoils`). Short white curls are often taken for a hat by the network: when it cannot decide (hair and "other" mixed over the scalp) and the colour is pale and neutral, it is hair. Hair that falls to one side says where the parting is, whatever the outline says. Tied hair (`measured.tied`) only tries styles with `tail`, tight long strands (`kinds[3]`) only those with `plait`; nobody else gets these. Where both ears are in full view (`measured.ears` < .4) styles that hide them (`ears` in styles.js) are out, and a clear parting (`partD`) speaks against tousled and slicked-back hair. Silver between darker strands counts by its bright strands (`hairHi`), as long as the dark ones are not black: shine on black hair is not grey.

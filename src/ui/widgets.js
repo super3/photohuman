@@ -36,9 +36,9 @@ export function choice(S, o) {
 export function toggle(S, o) {
   const get = o.get || (() => S.get(o.key)), set = o.set || (v => S.edit(o.key, v)); let cur; const note = o.note && h('small'), b = h('button.switch', { role: 'switch', onclick: () => { set(!get()); sync(); } }, h('span', null, o.label + (note ? ' ' : ''), note), h('i')); const sync = () => { const v = !!get(), t = o.note?.() || ''; if (note && note.textContent !== t) note.textContent = t; if (v === cur) return; cur = v; b.setAttribute('aria-checked', v); o.onchange?.(v); }; sync(); return { el: b, sync, key: o.key };
 }
-/** Linear or sRGB colour as [r,g,b] 0..1 or '#rrggbb'. */
+/** Linear or sRGB colour as [r,g,b] 0..1 or '#rrggbb'. also: settings that go back together with it. */
 export function color(S, o) {
-  const get = () => S.get(o.key), str = v => Array.isArray(v) ? hex(v) : /^#[0-9a-f]{6}$/i.test(v || '') ? v : hex_(o.names?.(v)) || '#808080', i = id(); let cur; const inp = h('input', { type: 'color', id: i, oninput: () => { S.edit(o.key, Array.isArray(get()) ? unhex(inp.value) : inp.value); sync(); } }), back = h('button.plain.back', { 'aria-label': `Reset ${o.label.toLowerCase()}`, title: 'Reset', onclick: () => { S.reset([o.key]); sync(); } }, icon('reset')); const el = h('div.colorrow', null, h('label', { htmlFor: i }, o.label), back, inp); const sync = () => { const c = str(get()); el.classList.toggle('changed', S.changed(o.key)); if (c === cur) return; cur = c; inp.value = c; }; sync(); return { el, sync, key: o.key };
+  const get = () => S.get(o.key), set = v => { for (const k of o.also || []) S.mine?.add(k); /* an edit, too, while somebody is still on the way */ (o.set || (v => S.edit(o.key, v)))(v); }, str = v => Array.isArray(v) ? hex(v) : /^#[0-9a-f]{6}$/i.test(v || '') ? v : hex_(o.names?.(v)) || '#808080', i = id(); let cur; const inp = h('input', { type: 'color', id: i, oninput: () => { set(Array.isArray(get()) ? unhex(inp.value) : inp.value); sync(); } }), back = h('button.plain.back', { 'aria-label': `Reset ${o.label.toLowerCase()}`, title: 'Reset', onclick: () => { S.reset([o.key, ...(o.also || [])]); sync(); } }, icon('reset')); const el = h('div.colorrow', null, h('label', { htmlFor: i }, o.label), back, inp); const sync = () => { const c = str(get()); el.classList.toggle('changed', S.changed(o.key)); if (c === cur) return; cur = c; inp.value = c; }; sync(); return { el, sync, key: o.key };
 }
 export const action = (label, run, { icon: ic, ...props } = {}) => ({ el: h('button', { onclick: run, ...props }, ic && icon(ic), label), sync() { } });
 
@@ -47,8 +47,9 @@ export function fromControl(S, engine, c) {
   try {
     if (c.type === 'action') return action(c.label, async e => { const b = e.currentTarget; b.disabled = true; try { S.mark(); await c.run(engine); S.emit(); S.save(); } catch (x) { console.warn(x); S.fail?.(`${c.label} did not work.`); } finally { b.disabled = false; } }, { title: c.hint || '' });
     if (c.key && S.get(c.key) === undefined && !c.get) { console.warn(`control ${c.key}: no such setting`); return null; }
-    const brit = t => t?.replace(/\b([Cc])olor/g, '$1olour'), o = { ...c, label: brit(c.label), hint: brit(c.hint) }; if (c.type === 'color') o.names = v => engine.controls?.find(x => x.key === c.key && x.options)?.options.find(x => x.value === v)?.swatch; if (c.run && c.key) o.set = v => { S.edit(c.key, v); c.run(engine, v); };
-    return c.type === 'range' ? range(S, o) : c.type === 'choice' ? choice(S, o) : c.type === 'toggle' ? toggle(S, o) : c.type === 'color' ? color(S, o) : null;
+    const brit = t => t?.replace(/\b([Cc])olor/g, '$1olour'), o = { ...c, label: brit(c.label), hint: brit(c.hint) }; if (c.type === 'color') o.names = v => engine.controls?.find(x => x.key === c.key && x.options)?.options.find(x => x.value === v)?.swatch; if (c.run && c.key) o.set = v => { const was = S.state(); S.raw(c.key, v); c.run(engine, v); if (JSON.stringify(S.state()) === JSON.stringify(was)) return; S.mark(c.key, was); S.emit(c.key); S.save(); };
+    const w = c.type === 'range' ? range(S, o) : c.type === 'choice' ? choice(S, o) : c.type === 'toggle' ? toggle(S, o) : c.type === 'color' ? color(S, o) : null; if (!w || !c.when) return w;
+    const { sync } = w; w.sync = () => { if (!(w.el.hidden = !c.when())) sync(); }; w.sync(); return w; // shown only when it makes a difference
   } catch (x) { console.warn(`control ${c.key || c.label}:`, x); return null; }
 }
 

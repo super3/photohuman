@@ -1,5 +1,5 @@
 // Lighting environments: RGBE equirect -> filtered cubemap, spherical harmonics, compact key lights, and importance sampling for photo mode.
-import { Program, fullscreen, FULL_VS, imageTexture, sampling, freeTex } from './gl.js';
+import { Program, fullscreen, FULL_VS, imageTexture, sampling, freeTex, download } from './gl.js';
 import { fetchBytes } from './human.js';
 import { loadModel, freeModel } from './room.js';
 const N = 256, MIPS = 6, KEEP = 2;          // cube size, roughness levels, places whose pictures stay on the graphics chip (up to 45 MB each)
@@ -14,12 +14,13 @@ void main(){vec3 n=fdir(vUV); if(uRough<.01){o=vec4(textureLod(tEq,uvOf(n),0.).r
   if(nl>0.){float d=(ct*a*a-ct)*ct+1.,pdf=a*a/(PI*d*d)*.25;float om=1./(float(S)*pdf+1e-5),op=4.*PI/(512.*256.*.6);float lod=max(0.,.5*log2(om/op)+.6);c+=min(textureLod(tEq,uvOf(l),lod).rgb,vec3(400))*nl;w+=nl;}}
  o=vec4(c/w,1);}`;
 export class Environment {
-  constructor(gl, base) { this.gl = gl; this.url = base + 'env/'; this.pPre = new Program(gl, 'prefilter', FULL_VS, PRE_FS); this.cache = {}; this.used = []; this.yaw = 0; this.version = 0; }
-  async load() { this.index = await (await fetch(this.url + 'index.json')).json(); this.list = this.index.envs; }
+  constructor(gl, base) { this.gl = gl; this.url = base + 'env/'; this.pPre = new Program(gl, 'prefilter', FULL_VS, PRE_FS); this.cache = {}; this.used = []; this.yaw = 0; this.version = 0; this.hold = null; /* a promise while a photo is made: what has arrived meanwhile waits for its end */ }
+  async load() { this.index = await download(this.url + 'index.json', r => r.json()); this.list = this.index.envs; }
   /** Loads and activates an environment. Resolves once it is on the GPU. */
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
-    if (this.wanted !== m.id) return this.cur; this.cur = c; this.version++; this.used = [m.id, ...this.used.filter(x => x !== m.id)]; for (const x of this.used.splice(KEEP)) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return c;
+    while (this.hold) await this.hold; const late = this.wanted !== m.id; if (!late) { this.cur = c; this.version++; } this.used = [...new Set(late ? [...this.used, m.id] : [m.id, ...this.used])]; // a place that somebody has already clicked away from is the first to go
+    const keep = this.used.filter((x, i) => i < KEEP || x === this.wanted), out = this.used.filter(x => !keep.includes(x)); this.used = keep; for (const x of out) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return this.cur;
   }
   async _load(m) {
     const gl = this.gl, [bin, model] = await Promise.all([fetchBytes(this.url + m.id + '.bin'), loadModel(gl, this.url + m.id, m.room)]);
@@ -32,7 +33,7 @@ export class Environment {
     gl.deleteFramebuffer(fb); freeTex(gl, eq); return { meta: m, cube, model, f, cdf: cdf(lum, w, h), w, h };
   }
   /** The floor seen from above, only fetched once somebody looks at the whole person. Resolves when it is on the GPU. */
-  floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(t => c.floor = t).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
+  floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(async t => { while (this.hold) await this.hold; return c.floor = t; }).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
   get maxMip() { return MIPS - 1; }
   /** cos/sin of the rotation that turns world directions into environment directions; extra = user rotation in radians */
   rot() { const t = -((this.cur.meta.behind - .5) * 2 * Math.PI + this.yaw); return [Math.cos(t), Math.sin(t)]; }

@@ -4,7 +4,7 @@
 // Ported from three-drape by Serdar Öztürk and NeDO by Jingyu Zhou et al. (both Apache 2.0, see docs/CREDITS.md). What is different here: fragment passes that write
 // up to four textures instead of compute shaders, one pass for the whole slope and one for nearly the whole network, bends that rest at an angle, vertices that are only
 // partly held, contact planes that move within a step. Cloth does not feel itself.
-import { texture, Program, fullscreen, freeTex, FULL_VS } from '../core/gl.js';
+import { texture, Program, fullscreen, freeTex, FULL_VS, download } from '../core/gl.js';
 const W = 64, Q = 12, NONE = 0xffffffff;      // texels per row; the network's 48 numbers per vertex in groups of four
 /** Material in N/m, kg and seconds. fold: how much harder sharp folds get, the force grows by 1 + fold * angle²; above 0 cloth cannot be folded flat, which nothing here would undo again. thickness: how far cloth stays off a surface (m); slide: speed below which it sticks (m/s); hold: how fast half-held vertices return (rad/s); smooth: 0..1, evens out neighbours' speeds; damping: how
  *  fast speed is lost (1/s); follow: how far the first guess goes along with the body instead of flying on (needs `home`): 0 swings a little too far when rounds are few, 1 much too little. */
@@ -126,7 +126,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); pos=vec4(0,0,0,fBad.x); speed=slip=
 export class Nedo {
   /** weights: 'uniform' or 'texture'; left out, the better one for this chip: some load a constant once for all pixels they work on, Apple's and phones' load it for every pixel, which textures do faster (and software renderers compile for a minute with uniforms). */
   static async load(gl, url = 'assets/', { weights } = {}) {
-    const s = new Nedo(); s.gl = gl; const r = await fetch(url + 'cloth/nedo.bin'); if (!r.ok) throw new Error(`${r.status} nedo.bin`); s._weights(await r.arrayBuffer(), weights); s._programs();
+    const s = new Nedo(); s.gl = gl; s._weights(await download(url + 'cloth/nedo.bin'), weights); s._programs();
     const X = gl.getExtension('KHR_parallel_shader_compile'); if (X) while (Object.values(s.p).some(p => !gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR))) { if (gl.isContextLost()) throw new Error('context lost'); await new Promise(f => setTimeout(f, 30)); }
     for (const p of Object.values(s.p)) { p.finish(); p.names = Object.keys({ ...p.s, ...p.u }); ['Net', 'Wide0', 'Wide1'].forEach((n, k) => { const b = gl.getUniformBlockIndex(p.p, n); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.p, b, k + 1); }); } return s;
   }
@@ -160,7 +160,7 @@ export class Nedo {
   /** New shape at rest for the same sheet, e.g. after a slider. */
   setRest(x) {
     const { gl, sheet: { use, fans, bend, H, D } } = this, F = new Float32Array(W * D * H * 4), A = new Float32Array(F.length), len = [], v = (a, b) => [x[3 * b] - x[3 * a], x[3 * b + 1] - x[3 * a + 1], x[3 * b + 2] - x[3 * a + 2]];
-    use.forEach((i, k) => fans[i].forEach((s, q, all) => {
+    use.forEach((i, k) => fans[i].forEach((s, q) => {
       const o = ((k >> 6) * W * D + (k & 63) + W * q) * 4, b = s.next, p = s.prev;
       if (b >= 0) { const e = v(i, s.a), f = v(i, b), l = Math.hypot(...e), c = cross(e, f), w = Math.hypot(...c), h = w / l; len.push(l); if (w > 1e-12) F.set([1 / l, -dot(e, f) / l / w, 1 / h, w / 2], o); }
       const hinge = (p0, p1, e0, e1, z) => { const e = v(e0, e1), l = Math.hypot(...e), n = cross(v(p0, e0), v(p0, e1)), m = cross(v(p1, e1), v(p1, e0)); A[o + z] = l * (bend ? (bend[p0] + bend[p1] + bend[e0] + bend[e1]) / 4 : 1); A[o + z + 1] = Math.atan2(dot(e, cross(n, m)) / l, dot(n, m)); };
@@ -171,7 +171,7 @@ export class Nedo {
   }
   /** Puts the whole sheet onto the target, at rest. */
   reset(to) {
-    const { gl, sheet: { N, H, rows } } = this; this._state(); this.at = this.it = 0; fullscreen(gl, this.p.reset, this.f.end[0], { ...this.t, uN: N, tTo: to });
+    const { gl, sheet: { N } } = this; this._state(); this.at = this.it = 0; fullscreen(gl, this.p.reset, this.f.end[0], { ...this.t, uN: N, tTo: to });
     for (let k = 0; k < 2; k++) fullscreen(gl, this.p.out, this.f.out[k], { tM: this.t.tM, tX: this.t.X0, tTo: to });
   }
   /** One frame of dt seconds in `substeps` parts with `iterations` rounds each. target, targetPrev: what holds the cloth, at the end of this frame and of the one before; home: [now, before], where the

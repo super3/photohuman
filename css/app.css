@@ -38,10 +38,10 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 
 /* picture */
 #stage{position:absolute;inset:0 var(--panel) 0 0;background:#0b0b0b}
-#view{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab;outline:none}
+#view{position:absolute;left:0;top:0;display:block;object-fit:cover;touch-action:none;cursor:grab;outline:none}
 #view.drag{cursor:grabbing}
 .plate{position:absolute;background:#0f0f0fd1;border-radius:12px}
-#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:36px;display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
+#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
 #brand strong{font-size:14px;font-weight:620;letter-spacing:-.005em}
 #fps{color:#bebdb7;font-variant-numeric:tabular-nums}
 #fps:empty{display:none}
@@ -59,6 +59,8 @@ claude-share:not(:defined){display:none}
 #bar button[aria-pressed=true]{background:var(--on)}
 #bar button.square{padding:0;width:max(34px,var(--row))}
 .narrow #bar .motions,.mid #bar .whole{display:none}
+/* hardly any picture beside the panel: name and Render photo, View and Life must not cover each other */
+.slim #fps{display:none}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
 #photo{right:calc(12px + var(--sar));top:calc(56px + var(--sat));width:min(292px,calc(100% - 24px));max-height:calc(100% - 70px - var(--sat));overflow:auto;padding:14px;display:grid;gap:12px}
 #photo>div{display:grid;gap:12px}
@@ -182,7 +184,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 
 /* a person from a photo */
-#add{position:absolute;inset:0;z-index:6;background:#0b0b0b;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,27vw);gap:clamp(20px,3.4vw,56px);padding:calc(clamp(16px,3vw,44px) + var(--sat)) calc(clamp(16px,3.4vw,56px) + var(--sar)) calc(clamp(16px,3vw,44px) + var(--sab)) calc(clamp(16px,3vw,44px) + var(--sal));transition:opacity .4s}
+#add{position:absolute;inset:0;z-index:6;background:#0b0b0b;display:grid;grid-template-columns:minmax(0,1fr) minmax(min(300px,78vw),27vw);gap:clamp(20px,3.4vw,56px);padding:calc(clamp(16px,3vw,44px) + var(--sat)) calc(clamp(16px,3.4vw,56px) + var(--sar)) calc(clamp(16px,3vw,44px) + var(--sab)) calc(clamp(16px,3vw,44px) + var(--sal));transition:opacity .4s}
 #add.gone{opacity:0;pointer-events:none}
 #add .pic{position:relative;min-height:0}
 #add canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -240,6 +242,8 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 #app:not(.x) #toast{translate:calc(var(--panel) / -2) 0}
 #toast.on{opacity:1;transform:none}
 #toast.act{display:flex;align-items:center;gap:14px;padding:5px 6px 5px 15px;pointer-events:auto}
+/* above the photo dialog, where nothing is written */
+#app:has(>#add:not([hidden],.gone)) #toast{z-index:8;top:calc(16px + var(--sat));bottom:auto;translate:none;background:var(--raise2)}
 #toast button{border-color:transparent;background:#ffffff1f}#toast button:hover{background:#ffffff3a}
 
 /* loading and errors */

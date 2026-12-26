@@ -18,14 +18,14 @@ float lipVis(vec3 p,vec3 d,float w){float o=lipOut(p);if(d.z<.04)return o;float 
 /* share of the sky seen through the opening from p, for a surface that faces it */
 float lipSky(vec3 p){vec4 a=lipAt(p.x);float z=max(a.z-p.z,.5),u=a.x-p.y,l=p.y-a.y,r=uLipX.y-p.x,m=p.x-uLipX.x;float v=.5*(u/sqrt(u*u+z*z)+l/sqrt(l*l+z*z)),h=.5*(r/sqrt(r*r+z*z)+m/sqrt(m*m+z*z));return mix(saturate(v)*saturate(h),1.,lipOut(p));}
 `;
-const VS = `${LIPS}layout(location=0) in uvec2 aId;/* number of the tooth (30, 31 gums, 99 tongue), vertex of the tongue */layout(location=1) in vec2 aUV;layout(location=2) in vec3 aP;layout(location=3) in vec4 aN;layout(location=4) in vec4 aA;uniform vec3 uJaw[40];/* two rows now, two rows last frame */uniform float uTuck;
+const VS = `${LIPS}layout(location=0) in uvec2 aId;/* number of the tooth (30, 31 gums, 99 tongue), vertex of the tongue */layout(location=1) in vec2 aUV;layout(location=2) in vec3 aP;layout(location=3) in vec4 aN;layout(location=4) in vec4 aA;uniform vec3 uJaw[40];/* two rows now, two rows last frame */uniform float uTuck;uniform vec2 uBack[3];/* how far the upper row stands back, how much further its edges lean back, how far the lower row stands back: in the middle, and more with the square of the place along the row */
 out vec3 vT0,vRest;flat out vec3 vT1;out float vAO;
 vec3 bend(int o,vec3 q){return uJaw[o]+uJaw[o+1]*q.x+uJaw[o+2]*q.y+uJaw[o+3]*q.z+uJaw[o+4]*q.x*q.x+uJaw[o+5]*q.z*q.z+uJaw[o+6]*q.x*q.z+uJaw[o+7]*q.x*q.y+uJaw[o+8]*q.y*q.z+uJaw[o+9]*q.y*q.y;}
 void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){uv=aUV;vAO=aA.z;
  if(aId.x>90u){uint g=aId.y;P=geoPos(g);N=geoNrm(g);Q=geoPrev(g);vRest=geoRest(g);vT0=vec3(0);vT1=vec3(1,0,2);vAO=1.;return;}
- float id=float(aId.x);bool gum=id>29.;int o=id>30.5||(id>13.5&&!gum)?10:0;vec3 q=aP;vRest=bend(o,q);vec3 old=bend(o+20,q),X=uJaw[o+1]+2.*uJaw[o+4]*q.x+uJaw[o+6]*q.z+uJaw[o+7]*q.y,Y=uJaw[o+2]+uJaw[o+7]*q.x+uJaw[o+8]*q.z+2.*uJaw[o+9]*q.y,Z=uJaw[o+3]+2.*uJaw[o+5]*q.z+uJaw[o+6]*q.x+uJaw[o+8]*q.y;
+ float id=float(aId.x);bool gum=id>29.;int o=id>30.5||(id>13.5&&!gum)?10:0;vec3 q=aP;vec2 k=(o<10?uBack[0]:uBack[2])*uTuck,e=(o<10?uBack[1]:vec2(0))*uTuck,x2=vec2(1,q.x*q.x);float t=saturate(q.y*2.),s=1.-t*t*(3.-2.*t);vec3 back=vec3(0,0,dot(k+e*s,x2));vRest=bend(o,q)-back;vec3 old=bend(o+20,q)-back,X=vec3(0,0,-2.*q.x*(k.y+e.y*s))+uJaw[o+1]+2.*uJaw[o+4]*q.x+uJaw[o+6]*q.z+uJaw[o+7]*q.y,Y=vec3(0,0,12.*t*(1.-t)*dot(e,x2))+uJaw[o+2]+uJaw[o+7]*q.x+uJaw[o+8]*q.z+2.*uJaw[o+9]*q.y,Z=uJaw[o+3]+2.*uJaw[o+5]*q.z+uJaw[o+6]*q.x+uJaw[o+8]*q.y;
  N=normalize(mat3(uHeadM)*(cross(Y,Z)*aN.x+cross(Z,X)*aN.y+cross(X,Y)*aN.z));vT0=vec3(aA.x*12.75,aA.y,aN.w);vT1=vec3(0,id,gum?0.:1.);
- /* what lips or chin cover is pulled inwards, so strong expressions never push it through the skin. uTuck 0 leaves that out: a 3D file adds expressions up, and these shifts would add up too */
+ /* what lips or chin cover is pulled inwards, so strong expressions never push it through the skin. uTuck 0 leaves that and uBack out: a 3D file adds expressions up, and these shifts would add up too */
  vec3 p=(vRest-uLipO.xyz)*1e3;vec4 a=lipAt(p.x);float low=a.y-p.y;vec3 d=normalize(vec3(-p.x,0,-25))*.001*uTuck*max(4.5*smoothstep(1.,6.,max(low,p.y-a.x)),clamp((p.z-a.w+1.)*1.4,0.,6.)*smoothstep(0.,.8,low));P=(uHeadM*vec4(vRest+d,1)).xyz;Q=(uPrevHeadM*vec4(old+d,1)).xyz;}`;
 const FS = `in vec3 vT0,vRest;flat in vec3 vT1;in float vAO;uniform sampler2D tDetail;uniform float uWhite;uniform vec3 uGum;
 ${CLAY}${LIPS}
@@ -79,6 +79,20 @@ export async function createMouth(engine, data) {
   /** Where somebody's lower front teeth stand higher than the edges of the upper ones, they belong behind them, and not too high. Leaves the overlap in human.bite (metres, below 0 = apart) for the jaw (acting/face.js). */
   const settle = () => { const b = new Float32Array(60), edge = (o, y, z) => [1, 2].map(c => { const g = k => b[(o + k) * 3 + c]; return g(0) + g(2) * y + g(3) * z + g(5) * z * z + g(8) * y * z + g(9) * y * y; }); rows(H.rest, 3, b); const [yu, zu] = edge(0, ...UP), [yl, zl] = edge(10, ...LOW), over = yl - yu; set[0] = Math.max(0, over - .0011); set[1] = Math.max(0, zl - zu + .0026) * smooth(-.0003, .0009, over); H.bite = over - set[0]; };
   const bend = () => { if (sized !== H.shapeVersion) { sized = H.shapeVersion; settle(); } rows(H.cur, 4, jaw); jaw[31] -= set[0]; jaw[32] -= set[1]; if (!held || engine.photo) { jaw.copyWithin(60, 0, 60); held = true; } };
+  // both rows seen from above: the foremost point of the crowns in every 2 mm, as stored, from the person's right to their left
+  const outline = [0, 1].map(j => { const m = new Map(); for (let i = 0; i < nT; i++) { const id = U16[i * 16], p = [...F.subarray(i * 8 + 3, i * 8 + 6)], k = Math.round(p[0] * 10); if (id < 28 && id > 13 === !!j && !(m.get(k)?.[2] >= p[2])) m.set(k, p); } return [...m.values()].sort((p, q) => p[0] - q[0]); }), back = new Float32Array(6);
+  /** A strong smile, above all of a narrow mouth, draws the lips back past the teeth. Then the rows give way, in the middle and more towards the sides, until they lie behind the line again where the lips would touch.
+   *  For the upper lip the whole row steps back. For the lower lip, as far as it covers the upper teeth, only their edges lean back: the gum stays close to the upper lip. */
+  const giveWay = (c, line, io) => {
+    let a = 0, b = 0; const behind = (j, from, to, edges) => {
+      const at = (x, y, z, c) => { const g = k => jaw[(j * 10 + k) * 3 + c]; return g(0) + g(1) * x + g(2) * y + g(3) * z + g(4) * x * x + g(5) * z * z + g(6) * x * z + g(7) * x * y + g(8) * y * z + g(9) * y * y; }, P = outline[j].map(([x, y, z]) => [x, at(x, y, z, 0), at(x, UP[0], z, 1), at(x, y, z, 2)]), D = [];
+      for (let k = from + 1; k < to - 1; k++) {   // how far the row stands in front of each point of the line; the corners of the mouth do not count
+        const v = line[k] * 4, n = P.findIndex(p => p[1] > c[v]); if (n < 1) continue; const p = P[n - 1], q = P[n], t = (c[v] - p[1]) / (q[1] - p[1]), m = i => p[i] + (q[i] - p[i]) * t, x = m(0), d = (m(3) - c[v + 2] - (edges ? a + b * x * x : 0)) * smooth(0, 3, Math.min(k - from, to - 1 - k)) * (edges ? smooth(-.0015, .001, c[v + 1] - m(2)) : 1); if (d > 0) D.push([x, d]);
+      }
+      let A = edges ? 0 : a, B = edges ? 0 : b; for (const [x, d] of D) A = Math.max(A, d * (1 - smooth(.25, .5, Math.abs(x)))); for (const [x, d] of D) if (d > A) B = Math.max(B, (d - A) / (x * x)); return [A, B];
+    };
+    [a, b] = behind(0, 0, io); const [e, f] = behind(0, io, line.length, true); back.set([a, b, e, f]); a += e; b += f; back.set(behind(1, io, line.length), 4);   // the lower row never gives way less than the edges of the upper one, or they would meet
+  };
   // opening of the lips from the current vertices
   const lip = new Float32Array((NL + 1) * 4), rings = data.lips.loop, io = data.lips.outer; let U = null, dirty = true, ver = -1;
   const refresh = () => {
@@ -89,7 +103,7 @@ export async function createMouth(engine, data) {
       for (const R of rings) for (let k = 0; k < m; k++) { const p = R[k] * 4, q = R[(k + 1) % m] * 4, xa = (c[p] - ox) * 1e3, xb = (c[q] - ox) * 1e3; if ((xa - x) * (xb - x) > 0 || xa === xb) continue; const t = (x - xa) / (xb - xa), y = (c[p + 1] + (c[q + 1] - c[p + 1]) * t - oy) * 1e3, zz = (c[p + 2] + (c[q + 2] - c[p + 2]) * t - oz) * 1e3; if (k < io) { if (y < u) { u = y; z = Math.max(z, zz); } } else if (y > l) { l = y; zl = zz; } }
       if (u > 1e8) u = 0; if (l < -1e8) l = 0; if (z < -1e8) z = 0; if (u < l) u = l = .5 * (u + l); open = Math.max(open, u - l); lip.set([u, l, z, zl], i * 4);
     }
-    return U = { uJaw: jaw, uTuck: 1, uLip: lip, uLipX: [x0, x1, 0, open], uLipO: [ox, oy, oz, 0] };
+    giveWay(c, rings[2], io); return U = { uJaw: jaw, uBack: back, uTuck: 1, uLip: lip, uLipX: [x0, x1, 0, open], uLipO: [ox, oy, oz, 0] };
   };
   const self = {
     /** Uniforms that go with the LIPS shader chunk, for any other material that lines the mouth. */

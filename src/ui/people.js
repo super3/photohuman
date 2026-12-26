@@ -1,6 +1,7 @@
 // The People tab's grid: the tile that adds a photo, people made from photos (rename, delete with undo) and the cast.
 import { h, icon, toast } from './dom.js';
 import { group } from './widgets.js';
+import { load } from './store.js';
 import { CONSENT } from './add.js';
 export function createPeople({ engine: E, store: S, app }) {
   const P = E.people; let grid, cards = new Map(), row, on, key; /* S.going: who is on the way */
@@ -8,7 +9,7 @@ export function createPeople({ engine: E, store: S, app }) {
   const list = () => { const a = P?.list || []; return [...a.filter(p => p.local).reverse(), ...a.filter(p => !p.local)]; };
   const thumb = p => P.thumb ? P.thumb(p) : `${E.base}people/${p.thumb}`;
   async function pick(p) {
-    if (p.id === (S.going || P.current?.id)) return; const job = S.person(p.id); sync(); try { await job; E.reset = true; } catch (e) { console.warn(e); toast(p.local ? `${p.name} could not be opened.` : `${p.name} could not be loaded. Check the connection and try again.`); } sync();
+    if (p.id === (S.going || P.current?.id)) return; const job = S.person(p.id); sync(); try { await job; E.reset = true; } catch (e) { console.warn(e); if (p.local) toast(`${p.name} could not be opened.`, 12000, { label: 'Delete', run: () => discard(p) }); else toast(`${p.name} could not be loaded. Check the connection and try again.`); } sync();
   }
   const letter = p => h('b', null, (p.name || '?')[0]), card = p => { const name = h('span.name', null, p.name), b = h('button.person', { 'aria-pressed': 'false', onclick: () => pick(p) }, h('span.pic', null, thumb(p) ? h('img', { src: thumb(p), alt: '', draggable: false, onerror: e => e.target.replaceWith(letter(p)) }) : letter(p), h('i.busy')), name); return { p, el: b, src: thumb(p), label: p.name }; };
   const tile = () => h('button.person.addphoto', { onclick: () => app.add.pick() }, h('span.pic', null, icon('face')), h('span.words', null, h('strong', null, 'Add a photo'), h('span', { id: 'consent' }, CONSENT)));
@@ -21,7 +22,7 @@ export function createPeople({ engine: E, store: S, app }) {
     if (at >= 0 && cur === who && !row.contains(document.activeElement)) { const f = row.querySelectorAll('input,button')[at]; f?.focus({ preventScroll: true }); if (typed) f.value = typed; }
   }
   /** What the photo did not show, as sentences. */
-  const remarks = p => [...new Set((p.notes || []).map(n => ({ 'small face': 'The face is small in the photo, so fine detail is missing.', 'hard light': 'Hard light hides some detail of the skin.', 'little clear skin': 'Little bare skin could be seen, so part of it is filled in.' })[n] || (/^[A-Z].*\.$/.test(n) ? n : '')).filter(Boolean))];
+  const remarks = p => { const L = p.notes || [], weak = p.quality < .3 && !L.some(n => /^(small face|hard light|little clear skin)$|^The photo /.test(n)); return [...new Set([...L, ...(weak ? ['Only part of the face can be seen clearly in the photo, so the rest is filled in.'] : [])].map(n => ({ 'small face': 'The face is small in the photo, so fine detail is missing.', 'hard light': 'Hard light hides some detail of the skin.', 'shiny skin': 'The skin shines in the photo, so its color there is partly a guess.', 'little clear skin': 'Little bare skin could be seen, so part of it is filled in.' })[n] || (/^[A-Z].*\.$/.test(n) ? n : '')).filter(Boolean))]; };
   /** Name and delete for a person made from a photo. */
   function own(p) {
     const name = h('input.text', { type: 'text', value: p.name, maxLength: 40, id: 'personname', 'aria-label': 'Name', autocomplete: 'off', spellcheck: false, onkeydown: e => { if (e.key === 'Enter') name.blur(); else if (e.key === 'Escape') { name.value = p.name; name.blur(); } }, onchange: async () => { const v = name.value.trim(); if (!v) { name.value = p.name; return; } try { await P.rename(p.id, v); p.name = v; refresh(); } catch (e) { console.warn(e); name.value = p.name; toast('The new name could not be saved.'); } } });
@@ -33,9 +34,20 @@ export function createPeople({ engine: E, store: S, app }) {
     if (removing > performance.now()) return; removing = Infinity; try { await drop(p); } finally { removing = performance.now() + 700; }
   }
   async function drop(p) {
-    const past = S.past.findLast?.(s => s.person && s.person !== p.id && P.list.some(x => x.id === s.person))?.person, next = P.list.find(x => x.id === past) || P.list.find(x => !x.local); S.mark(); const job = S.person(next.id, { history: false }); sync(); job.catch(() => {});
-    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } try { await P.remove(p.id); } catch (e) { console.warn(e); } refresh(); toast(`${p.name} was deleted.`, 12000, { label: 'Undo', run: () => S.undo() });
+    const next = after(p); S.mark(); S.leave(next.id); const off = P.unkeep(p.id), job = S.person(next.id, { history: false }), turn = S.swaps; sync(); job.catch(() => {}); // off the device at once: whoever presses Delete and closes the page does not wait for the next one
+    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); S.leave(); await off; await P.keep(p.id); S.save(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } S.leave(); await off; if (S.swaps !== turn && P.current?.id === p.id) { if (!S.going) return void P.keep(p.id).then(() => S.save()); /* undone before the next one was there */ await S.idle(); /* somebody else was picked meanwhile */ } if (!await gone(p)) return; S.emit(); S.save(); /* now, not when the hair of the next one is there: what is stored still names p */ if (!p.data) S.forget(p.id); /* their data could not be read any more, so nothing can bring them back */ toast(`${p.name} was deleted.`, 12000, p.data && { label: 'Undo', run: () => S.undo() });
   }
+  /** Who is shown once p is gone: the last one before, or the first of the cast. */
+  const after = p => { const past = S.past.findLast?.(s => s.person && s.person !== p.id && P.list.some(x => x.id === s.person))?.person; return P.list.find(x => x.id === past) || P.list.find(x => !x.local); };
+  /** Takes p off the device; says so if that did not work. */
+  async function gone(p) { await P.remove(p.id); refresh(); if (!P.list.includes(p)) return true; toast(`${p.name} could not be deleted, because the browser’s storage does not answer. Reload the page and try again.`, 12000); }
+  /** Somebody who cannot be opened is not on screen and has no Delete button, only the one in the message. */
+  async function discard(p) { if (!await gone(p)) return; if (E.failed?.person?.id === p.id) S.guard = false; /* what is saved is theirs */ S.forget(p.id); toast(`${p.name} was deleted.`, 12000, p.data && { label: 'Undo', run: () => P.restore(p.id) }); /* they may only have failed to open this time */ }
+  /** Another tab has deleted p: they go here too, as soon as nothing else is going on and somebody looks. */
+  if (P) P.lost = async p => {
+    while (document.hidden || app.build?.active || app.photo?.busy || app.add?.active) await new Promise(r => setTimeout(r, 500)); await S.idle(); if (!P.list.includes(p) || await P.has(p.id)) return; // brought back there in the meantime
+    const mixed = P.blended?.id === p.id, had = S.unsaved; if (P.current?.id === p.id) await S.person(after(p).id, { history: false }); await P.remove(p.id, { there: true }); if ([...S.past, ...S.future].some(s => s.person === p.id || s.blend?.id === p.id)) S.forget(p.id); else if (mixed) S.save(); const kept = load(); if (!had && kept.person !== p.id && kept.blend?.id !== p.id) S.still(); /* what was saved in the other tab since then stays */ refresh(); toast(`${p.name} was deleted in another tab.`, 6000);
+  };
   const refresh = () => { on = undefined; sync(); app.panel?.sync(); }; P?.on?.(refresh);
   return { build, sync, list, refresh, welcome(p) { document.getElementById('tabbody').focus({ preventScroll: true }); toast(`${p?.name || 'The person'} is ready.`); } };
 }

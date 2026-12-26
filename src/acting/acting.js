@@ -32,7 +32,7 @@ export class Acting {
     const keep = { lip_corner_puller: .5, cheek_raiser: .85, lip_corner_depressor: .55, jaw_drop: .1, upper_lip_raiser: .3, lower_lip_depressor: .25, dimpler: .4, nose_wrinkler: .8, lip_stretcher: .5, mouth: .5, lip_pressor: 0, lip_tightener: .1, chin_raiser: .15 }; this.talkKeep = H.meta.expressions.map((n, i) => Z[i] === 'brow' || Z[i] === 'lid' ? 1 : (Object.entries(keep).find(([k]) => n.startsWith(k)) || [0, 0])[1]);
     this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.body = new Body(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
-    this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
+    this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.holds = new Set(); this.run = 0; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
     this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
     this.talk = new Talk(this); this.video = new FaceVideo(this);
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
@@ -53,25 +53,29 @@ export class Acting {
   onStatus(cb) { this.cbs.add(cb); cb(this._status); return () => this.cbs.delete(cb); }
   report(p) { this._status = { ...this._status, busy: false, progress: null, error: null, ...p }; for (const f of this.cbs) try { f(this._status); } catch (e) { console.warn(e); } }
   /** Speaks a text. Resolves when the person has finished (or was stopped). */
-  say(text, { voice } = {}) { this._quit(); this.playing = null; return this.talk.say(text, voice || this.engine.params.acting.voice); }
+  say(text, { voice } = {}) { this._quit(); return this.talk.say(text, voice || this.engine.params.acting.voice); }
   /** Gets the voice ready while somebody is still typing. */
-  fetchVoice(voice) { this.warmed ||= this.talk.warm(voice || this.engine.params.acting.voice).then(ok => { if (!ok) this.warmed = null; }); }
+  fetchVoice(voice) { this.talk.warm(voice || this.engine.params.acting.voice); }
   /** 'speech' | 'feelings' | 'range' | 'stop' (labels work too). */
   play(name) {
-    const k = String(name).toLowerCase(), id = /range/.test(k) ? 'range' : /feel/.test(k) ? 'feelings' : /speech|talk/.test(k) ? 'speech' : null; this._quit(); if (!id) return this.stop(); this.playing = id;
-    if (id === 'speech') return this.talk.monologue(this.engine.params.acting.voice).catch(e => { console.warn(e); this.report({ state: 'error', error: 'speech', text: 'The recorded speech could not be loaded.' }); }).finally(() => { if (this.playing === 'speech') this.playing = null; });
+    const k = String(name).toLowerCase(), id = /range/.test(k) ? 'range' : /feel/.test(k) ? 'feelings' : /speech|talk/.test(k) ? 'speech' : null; this._quit(); if (!id) return this.stop(); this.playing = id; const run = this.run;
+    if (id === 'speech') return this.talk.monologue(this.engine.params.acting.voice).catch(e => { console.warn(e); this.report({ state: 'error', error: 'speech', text: 'The recorded speech could not be loaded.' }); }).finally(() => { if (this.run === run) this.playing = null; });
     const c = this.clip = this.clips[id], C = this.clipOut; c.done = -1; this.clipT = 0; this.mix = this.clipW > 0 ? { ...C, e: C.e.slice(), h: C.h.slice(), k: 1 } : null; /* flow on from the pose of the last one */ this.report({ state: 'playing', text: '' }); return new Promise(r => { this.clipEnd = r; });
   }
   motion(name) { const k = String(name).toLowerCase(), id = /shake|no\b/.test(k) ? 'shake' : /nod|yes/.test(k) ? 'nod' : /flip|hair|toss/.test(k) ? 'flip' : /twist/.test(k) ? 'twist' : /turn/.test(k) ? 'turn' : /raise|arm|stretch/.test(k) ? 'raise' : null; if (!id || id === 'turn' && this.moves.some(m => m.id === id)) return; /* nobody stops half way round */ this.flipSide = -this.flipSide; for (const m of this.moves) if ((m.t > .25 || m.id === id) && m.id !== 'turn') m.end = true; this.moves.push({ id, m: MOTIONS[id], t: 0, k: 1, s: this.flipSide, e: this.set(MOTIONS[id].face || {}) }); }
-  useVideo(file) { this._quit(); this.playing = 'video'; return this.video.use(file).finally(() => { if (this.playing === 'video') this.playing = null; }); }
-  _quit() { this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
+  useVideo(file) { this._quit(); this.playing = 'video'; const run = this.run; return this.video.use(file).finally(() => { if (this.run === run) this.playing = null; }); }
+  /** Ends whatever is played. run: which one is on; an earlier one that ends late must not clear what the next has set. */
+  _quit() { this.run++; this.playing = null; this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
-  /** A new person gets a fitting voice, unless the visitor has chosen one. */
-  setPerson(p) { if (!p || p.id === this.who?.id) return; this.who = p; this.blinker.wake(); this.fitVoice(); }
+  /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
+  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
   fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice === (this.given || VOICES[0].id)) a.voice = v; this.given = v; }
-  /** Holds still (sound included) while a photo is rendered. */
-  pause(on = true) { if (on && !this.paused && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; } /* never caught in the middle of a blink */ this.paused = on; this.talk.pause(on); this.video.pause(on); }
+  /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
+  pause(on = true, why = 'photo') {
+    this.holds[on ? 'add' : 'delete'](why); on = this.holds.size > 0; if (on === this.paused) return;
+    if (on && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; } /* never caught in the middle of a blink */ this.paused = on; this.talk.pause(on); this.video.pause(on);
+  }
 
   update(engine, dt) {
     if (this.off || this.paused) return; dt = clamp(dt, 0, .12); this.t += dt; this.fitVoice(); const P = engine.params.acting, H = this.h, X = this.X, t = this.t, w = this.w, G = this.gazer, d1st = this.begun ? dt : 9; w.fill(0); this.begun = true; // the first picture starts settled
@@ -122,9 +126,9 @@ export class Acting {
     const hm = J[5], Y = B.frame, fwd = [Math.atan2(hm[8] * Y[0] + hm[10] * Y[2], hm[8] * Y[8] + hm[10] * Y[10]), -Math.asin(clamp(hm[9], -1, 1))]; let gb = base; if (C.gaze && this.clip) gb = [fwd[0] + C.gaze[0], fwd[1] + C.gaze[1]]; else if (mode !== 'viewer') gb = [fwd[0] * .7, fwd[1] * .4]; const lk2 = F.look; if (lk2 && !this.clip) gb = [gb[0] + lk2[0] * S * alone, gb[1] + lk2[1] * S * alone];
     if (talk.look && tw > .5) { G.look(talk.look[0], talk.look[1], talk.look[2]); talk.look = null; } const dir = G.update(dt, gb, mode, life > .5 && vw < .5 && !(this.clip && C.gaze), tw > .5);
     const mid = xform(hm, eyeMid), dist = this.far += ((mode === 'viewer' && !G.away ? clamp(Math.hypot(cam[0] - mid[0], cam[1] - mid[1], cam[2] - mid[2]), .35, 4) : 2.2) - this.far) * (1 - Math.exp(-d1st * 16)), ch = Math.cos(dir[1]); const dy = dir[0] + B.yaw, tgt = [mid[0] + dist * Math.sin(dy) * ch, mid[1] - dist * Math.sin(dir[1]), mid[2] + dist * Math.cos(dy) * ch];
-    const bl = this.blinker.update(dt, (F.blink ?? 1) * (tw > .5 ? 1.1 : 1) * (1 - still), life > .5 && vw < .5), shut = this.awake ? [0, 0] : [Math.max(bl[0], mlid), Math.max(bl[1], mlid)]; this.eyeDir = [];
+    const bl = this.blinker.update(dt, (F.blink ?? 1) * (tw > .5 ? 1.1 : 1) * (1 - still), life > .5 && vw < .5), shut = this.awake ? [0, 0] : [Math.max(bl[0], mlid), Math.max(bl[1], mlid)];
     for (let e = 0; e < 2; e++) {
-      let [y, d] = aim(hm, xform(hm, H.eyes[e]), tgt); if (vw > 0) { y = y * (1 - vw) + vid.eye[e][0] * vw; d = d * (1 - vw) + vid.eye[e][1] * vw; } y = soft(y, 36 * DEG); d = soft(d, d < 0 ? UPMAX : 36 * DEG); this.eyeDir.push([y, d]); // [to their left, down]
+      let [y, d] = aim(hm, xform(hm, H.eyes[e]), tgt); if (vw > 0) { y = y * (1 - vw) + vid.eye[e][0] * vw; d = d * (1 - vw) + vid.eye[e][1] * vw; } y = soft(y, 36 * DEG); d = soft(d, d < 0 ? UPMAX : 36 * DEG); // to their left, down
       const dn = d + .045 * shut[e]; const r = turn(y - (e ? -1 : 1) * .02 * shut[e], dn), o = (6 + e) * 3; p[o] = r[0]; p[o + 1] = r[1]; p[o + 2] = r[2]; const s = e; w[X.eyes_look_down_l + s] += Math.max(0, d) / UPDOWN[0]; w[X.eyes_look_up_l + s] += Math.max(0, -d) / UPDOWN[1]; w[X.upper_lid_raiser_l + s] += .95 * Math.max(0, -d) / UPDOWN[1]; w[X.lid_tightener_l + s] += .3 * Math.max(0, -d) / UPDOWN[1]; w[X.eyes_closed_l + s] += .12 * Math.max(0, d) / UPDOWN[0]; /* the lids travel with the iris */ w[X.eyes_look_left_l + s] += Math.max(0, y) / UPDOWN[2]; w[X.eyes_look_right_l + s] += Math.max(0, -y) / UPDOWN[2];
       const b = shut[e]; w[X.brow_lowerer_l + s] += .05 * b; w[X.cheek_raiser_l + s] += .1 * b; w[X.lid_tightener_l + s] += .06 * b; w[X.outer_brow_raiser_l + s] += .12 * Math.max(0, -d) / UPDOWN[1];
     }

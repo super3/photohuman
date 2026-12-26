@@ -12,6 +12,8 @@ const SAY = {
   'too-small': ['The face is too small', 'There are too few pixels to work with. Use a photo taken from closer, or the original instead of a shrunken copy.'],
   'too-turned': ['The face is turned too far', 'Use a photo where the person looks towards the camera and both eyes can be seen.'],
   covered: ['Part of the face is covered', 'Sunglasses, a mask, a hand or hair over the face hide its shape. Use a photo with the face in the clear.'],
+  'cut-off': ['Part of the face is outside the picture', 'Use a photo that shows the whole face, with some room around it.'],
+  memory: ['This device ran out of memory', 'Making a person needs a lot of it for a moment. Close other tabs and apps, then try again.'],
   model: ['The face reader did not load', 'A part of Photohuman that reads faces could not be downloaded or started. Check the connection, then try again.'],
 };
 const isImage = f => f && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|heic|heif)$/i.test(f.name || ''));
@@ -21,16 +23,18 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   const cv = h('canvas', { 'aria-hidden': 'true' }), faces = h('div.faces'), title = h('h2', { id: 'addtitle', tabIndex: -1 }), text = h('p.text'), list = h('ol.steps'), count = h('span.count', { 'aria-hidden': 'true' }), bar = h('div.bar', { role: 'progressbar', 'aria-label': 'Progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), prog = h('div.prog', null, bar, count), say = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), btns = h('div.btns'), fine = h('p.note', null, 'The photo stays on this device. Only the finished person is kept, and you can delete it.');
   el.append(h('div.pic', null, cv, faces), h('div.side', null, title, text, list, prog, btns, fine, say)); root.append(el, zone);
   const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, id: 'photofile', 'aria-label': 'Photo', onchange: () => { const f = input.files[0]; input.value = ''; if (f) start(f); } }); root.append(input);
-  let run = null, scan = null; const can = () => typeof E.people?.fromPhoto === 'function', free = () => !run && !build.active && !app.photo?.busy && !document.querySelector('dialog[open]');
+  let run = null, scan = null; const can = () => typeof E.people?.fromPhoto === 'function', failed = () => !!run && el.classList.contains('error'), free = () => (!run || failed()) && !build.active && !app.photo?.busy && !document.querySelector('dialog[open]');
   // nobody guesses from a face what body belongs to it: the visitor can say so while the photo is being read, or later in the Body tab
   const figure = choice(S, { label: 'Body', options: [{ value: -1, label: 'Woman' }, { value: 0, label: 'Neutral' }, { value: 1, label: 'Man' }], get: () => run?.figure || 0, set: v => { if (run) run.figure = v; } }); btns.before(figure.el);
 
   // somebody from a photo is first seen in the light the likeness shows best in; the cast keeps the light it was made for, and light the visitor has chosen is left alone
   let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
 
+  S.own = p => p?.local && S.get('env') === S.scene.env ? LIGHT : null; S.rebase(); // Reset leads back to that light
+
   const buttons = (...b) => btns.replaceChildren(...b.filter(Boolean).map(([l, f, main]) => h(main ? 'button.main' : 'button', { onclick: f }, l)));
   function open(file) {
-    app.closeAll?.(); const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
+    app.closeAll?.(); E.acting?.stop(); /* behind this screen nobody moves */ const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
     const r = run, loop = now => { if (run !== r) return; requestAnimationFrame(loop); scan.draw(now); r.tick?.(); }; requestAnimationFrame(loop);
     r.preview = createImageBitmap(file, { imageOrientation: 'from-image' }).then(b => { if (run === r && !scan.src) scan.photo(b, b.width, b.height); }, () => {}); working();
   }
@@ -57,7 +61,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     });
   }
   function trouble(e) {
-    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || e.code === 'model'; if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
+    const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || /^(model|memory)$/.test(e.code); if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
     buttons(again && ['Try again', () => restart(r.file), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file)], ['Choose another photo', () => { close(); pick(); }, !again], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
   }
   const restart = f => { const { back, figure: body } = run; close(false); start(f); if (run) { Object.assign(run, { back, figure: body }); figure.sync(); } };
@@ -65,21 +69,21 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
 
   async function start(file) {
     if (!free()) return toast(run ? 'One photo at a time. Cancel this one first.' : 'Close what is open first, then add the photo.'); if (!can()) return toast('Making a person from a photo is not available here.');
-    open(file); el.setAttribute('role', 'dialog'); const r = run, signal = r.ctl.signal, stop = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })))), before = S.state(); stop.catch(() => {}); let job, person;
+    const back = failed() && run.back; if (back) close(false); open(file); if (back) run.back = back; /* a photo that did not work makes way for the next one */ el.setAttribute('role', 'dialog'); const r = run, signal = r.ctl.signal, stop = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })))), before = S.state(); stop.catch(() => {}); let job, person;
     try {
       person = await S.adopt(() => Promise.race([job = E.people.fromPhoto(file, { signal, figure: () => r.figure, onStep: (n, i) => { if (run === r) onStep(n, i); }, choose: (f, p) => run === r ? choose(f, p) : Promise.reject(new Error('cancelled')) }), stop]));
       if (run === r) { step('done', 0); await Promise.race([scan.settled(), stop]); }
     } catch (e) {
       // a job stopped at the very end may already have put its person on screen: whoever was there before comes back
-      const tidy = Promise.resolve(job).catch(() => null).then(async p => { if (p?.id) { await E.people.remove?.(p.id); S.forget(p.id); } if (E.people.current?.id !== before.person) await S.apply(before); app.people?.refresh(); }).catch(console.warn);
+      const tidy = Promise.resolve(job).catch(() => null).then(async p => { if (p?.id) { if (await E.people.remove?.(p.id)) S.forget(p.id); } if (E.people.current?.id !== before.person) await S.apply(before); app.people?.refresh(); }).catch(console.warn);
       if (signal.aborted || e?.code === 'cancelled') { if (run === r) close(); return; } await tidy; if (run === r) trouble(e); return;
     }
-    if (S.get('body:figure') !== (r.figure || 0)) { S.base.body.figure = r.figure || 0; S.raw('body:figure', r.figure || 0); S.save(); }   // chosen only after the person was put together; still their own body, which Reset keeps
+    if (S.get('body:figure') !== (r.figure || 0)) { S.base.body.figure = r.figure || 0; if (person?.params) person.params = { ...person.params, body: { ...person.params.body, figure: r.figure || 0 } }; S.raw('body:figure', r.figure || 0); E.people.remember?.(); S.save(); }   // chosen only after the person was put together; still their own body, which Reset keeps
     app.paused = false; app.people?.refresh(); app.panel.show('People'); rig.setView('face', { instant: true, front: true }); await new Promise(f => setTimeout(f, 30)); app.afterDemo = () => { app.sheet?.nudge?.(); app.people?.welcome?.(person); }; await build.play(0, { short: true, picture: scan.portrait() }); close(false); if (!build.active) app.demoDone();
   }
   const pick = () => { if (!can()) return toast('Making a person from a photo is not available here.'); input.click(); warm(); };
   /** Fetches the face reader while the visitor is still choosing a photo. */
-  let warmed = false; const warm = () => { if (warmed || app.photo?.busy) return; warmed = true; import('../photo/detect.js').then(m => m.warm?.({ base: E.base })).catch(() => { warmed = false; }); };
+  let warmed = 0; const warm = () => { if (run || app.photo?.busy || performance.now() < warmed) return; warmed = performance.now() + 6e4 /* they are let go again after a while */; import('../photo/detect.js').then(m => m.warm?.({ base: E.base })).catch(() => { warmed = 0; }); };
 
   el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.classList.contains('error') ? close() : cancel(); } else if (e.key === 'Tab') { const b = [...el.querySelectorAll('button')].filter(x => x.offsetWidth), i = b.indexOf(document.activeElement); if (b.length && (e.shiftKey ? i <= 0 : i === b.length - 1)) { e.preventDefault(); b[e.shiftKey ? b.length - 1 : 0].focus(); } } });
   // a picture dropped anywhere on the page; without this the browser would open the file and leave the page

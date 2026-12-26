@@ -1,5 +1,5 @@
 // Finds the faces in a photo: BlazeFace over the whole picture and over tiles of it, then one look with the landmark network at each candidate, which throws out false alarms and gives the exact box and the turn of the head.
-import { Nets, crop, around, iou, photoError } from './glr.js';
+import { around, iou, photoError } from './glr.js';
 /** Faces below this size (photo pixels, side of an equal square) cannot be modelled; turned further than this (degrees) they show too little; blind = share of the face that is covered or outside the picture. A face has a median sigma of 1 to 9 (in 448ths of the square), anything else more than 60. */
 export const LIMITS = { size: 80, yaw: 66, pitch: 48, sigma: 15, blind: .3 };
 
@@ -12,20 +12,22 @@ const start = () => W ||= (async () => {
       w.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; if ('at' in d) return j.tell(d.at); jobs.delete(d.id); d.code ? j.no(photoError(d.code, d.text && new Error(d.text))) : j.ok(d.out); }; w.onerror = e => { e.preventDefault?.(); stop(new Error(e.message || 'worker')); }; return w; } catch (e) { w?.terminate(); console.info('photo worker:', e.message); }
   } return null;
 })();
-const stop = e => { const old = W; W = null; lastSent = null; old?.then(w => w?.terminate()); for (const j of jobs.values()) j.no(photoError('model', e)); jobs.clear(); };
+const stop = e => { const old = W; W = null; lastSent = null; old?.then(w => w?.terminate()); for (const j of jobs.values()) j.no(photoError('failed', e)); jobs.clear(); };
 /** op: 'find' | 'fit' | 'warm'. Rejects with .code from docs/PHOTO.md. */
 export async function run(op, photo, args, { base, signal, onProgress = () => {} } = {}) {
   base = new URL(base ?? 'assets/', globalThis.document?.baseURI || 'file:///').href; const gone = () => photoError('cancelled'); if (signal?.aborted) throw gone(); clearTimeout(idle); const w = await start(); if (signal?.aborted) throw gone();
   const rest = () => { if (jobs.size) return; clearTimeout(idle); idle = setTimeout(() => jobs.size || (w ? stop() : import('./fit.worker.js').then(m => m.drop())), 90000); };   // the networks take 150 MB: let go when no more photos come
   if (!w) { const job = {}; jobs.set(job, { no() {} }); const p = tail.then(async () => { if (signal?.aborted) throw gone(); return (await import('./fit.worker.js')).work(op, photo, args, base, onProgress, () => signal?.aborted); }).finally(() => { jobs.delete(job); rest(); }); tail = p.catch(() => {}); return p; }
   const id = ++seq; if (photo && !ids.has(photo)) ids.set(photo, id); const key = photo ? ids.get(photo) : 0, send = photo && lastSent !== key; lastSent = op === 'fit' ? null : key || lastSent;
-  let cut; return new Promise((ok, no) => { cut = () => { jobs.delete(id); w.postMessage({ cancel: id }); no(gone()); }; jobs.set(id, { ok, no, tell: onProgress }); signal?.addEventListener('abort', cut, { once: true }); w.postMessage({ id, op, key, photo: send ? { width: photo.width, height: photo.height, data: photo.data } : null, args, base }); })
+  let cut; return new Promise((ok, no) => { cut = () => { jobs.delete(id); w.postMessage({ cancel: id }); no(gone()); }; jobs.set(id, { ok, no, tell: onProgress }); signal?.addEventListener('abort', cut, { once: true }); w.postMessage({ id, op, key, photo: send ? { width: photo.width, height: photo.height, data: photo.data, of: photo.of } : null, args, base }); })
     .finally(() => { signal?.removeEventListener('abort', cut); rest(); });
 }
 /** Photo -> [{ box: [x, y, w, h], score, yaw }], largest first. Every face also carries `points`, so that fitFace does not have to look again. */
 export const findFaces = (photo, opts = {}) => run('find', photo, null, opts);
 /** Downloads and starts the networks ahead of time. */
 export const warm = opts => run('warm', null, null, opts);
+/** Lets go of the networks at once, for work that needs the memory more. The next photo starts them again. */
+export const release = () => { if (!jobs.size && W) { clearTimeout(idle); W.then(w => { if (!jobs.size) w ? stop() : import('./fit.worker.js').then(m => m.drop()); }); } };
 
 // ---- the work itself ----
 /** Head pose from points under weak perspective: rows of the rotation (x right, y down, z away). */

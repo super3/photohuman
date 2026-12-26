@@ -2,7 +2,7 @@
 // plus a small mesh rebuilt from the lid vertices: the tear line along both lids and the pink inner corner. Also creates the mouth material.
 // All lengths inside the shader are millimetres for an eyeball of 14.5 mm; other sizes are scaled to that. Textures come from tools/bake_eyes.py.
 import { MeshMaterial } from '../core/renderer.js';
-import { imageTexture } from '../core/gl.js';
+import { imageTexture, download } from '../core/gl.js';
 import { CLAY } from './clay.js';
 import { createMouth } from './mouth.js';
 const RS = 14.6, RC = 7.95, ZC = 8.27;            // same numbers as in tools/bake_eyes.py
@@ -11,7 +11,7 @@ const NS = 16;                                     // lid curve segments
 export const IRIS = {
   darkbrown: { label: 'Dark brown', c: ['#2c1b12', '#372217', '#5a3d29'] }, brown: { label: 'Brown', c: ['#40291c', '#4c301d', '#775235'] }, amber: { label: 'Amber', c: ['#7a5a34', '#80592c', '#b08f5a'] },
   hazel: { label: 'Hazel', c: ['#5f5c40', '#77562f', '#a39466'] }, green: { label: 'Green', c: ['#5f6b61', '#80714c', '#9ca69a'] }, blue: { label: 'Blue', c: ['#5a6d7d', '#767b77', '#a4b3bd'] },
-  greyblue: { label: 'Grey blue', c: ['#5c6f7c', '#757873', '#abb9c1'] }, grey: { label: 'Grey', c: ['#707474', '#7a766c', '#b8bab8'] },
+  greyblue: { label: 'Gray blue', c: ['#5c6f7c', '#757873', '#abb9c1'] }, grey: { label: 'Gray', c: ['#707474', '#7a766c', '#b8bab8'] },
 };
 const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
 export const hexLin = h => { const n = parseInt(String(h).replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(x => lin(x / 255)); };
@@ -115,7 +115,7 @@ function eyeballMesh(seg = 72) {
   const th = [0]; for (let i = 1; i <= 24; i++) th.push(i * 1.25); for (let t = 33; t <= 118; t += 5) th.push(t); const v = [], x = [];
   for (const t of th) for (let k = 0; k <= seg; k++) { const a = k / seg * 2 * Math.PI, s = Math.sin(t * Math.PI / 180), c = Math.cos(t * Math.PI / 180), d = [s * Math.cos(a), s * Math.sin(a), c], r = eyeRadius(c); v.push(d[0] * r, d[1] * r, d[2] * r, ...d, 0, 0); }
   // true normals from the profile, for the prepass and ambient occlusion
-  const W = seg + 1; for (let i = 0; i < th.length; i++) for (let k = 0; k <= seg; k++) { const o = (i * W + k) * 8, p = v.slice(o, o + 3), rho = Math.hypot(p[0], p[1]), l = vlen(p), q = [p[0], p[1], p[2] - ZC], lc = vlen(q), m = p[2] > 0 ? Math.min(1, Math.max(0, (l - RS - lc + RC + .28) / .56)) : 0, n = vnorm(vmix(vnorm(p), vnorm(q), m * m * (3 - 2 * m))); v[o + 3] = n[0]; v[o + 4] = n[1]; v[o + 5] = n[2]; }
+  const W = seg + 1; for (let i = 0; i < th.length; i++) for (let k = 0; k <= seg; k++) { const o = (i * W + k) * 8, p = v.slice(o, o + 3), l = vlen(p), q = [p[0], p[1], p[2] - ZC], lc = vlen(q), m = p[2] > 0 ? Math.min(1, Math.max(0, (l - RS - lc + RC + .28) / .56)) : 0, n = vnorm(vmix(vnorm(p), vnorm(q), m * m * (3 - 2 * m))); v[o + 3] = n[0]; v[o + 4] = n[1]; v[o + 5] = n[2]; }
   for (let i = 0; i + 1 < th.length; i++) for (let k = 0; k < seg; k++) { const a = i * W + k, b = a + W; x.push(a, b, b + 1, a, b + 1, a + 1); }
   return { v: new Float32Array(v), x: new Uint16Array(x) };
 }
@@ -183,7 +183,7 @@ function horizon(H, e, out) {
 // ------------------------------------------------------------------ module
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, T = engine.base + 'tex/'; engine.addDefaults({ eyes: { color: 'brown', ring: .45, pupil: .38, irisSize: 1, redness: .22, wetness: .7, catchlight: .6, lids: 0, teeth: .5 } });
-  const [tIris, tSclera, tLight, data] = await Promise.all([imageTexture(gl, T + 'eye_iris.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_sclera.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_light.png', { aniso: 0, filter: 'linear' }), fetch(T + 'eye_data.json').then(r => { if (!r.ok) throw new Error('eye_data.json'); return r.json(); })]);
+  const [tIris, tSclera, tLight, data] = await Promise.all([imageTexture(gl, T + 'eye_iris.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_sclera.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_light.png', { aniso: 0, filter: 'linear' }), download(T + 'eye_data.json', r => r.json())]);
   const mkVao = (v, x, dyn) => { const a = gl.createVertexArray(); gl.bindVertexArray(a); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, v, dyn ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); const i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, x, gl.STATIC_DRAW); gl.bindVertexArray(null); return { a, b, n: x.length }; };
   const ball = eyeballMesh(), vBall = mkVao(ball.v, ball.x), lids = [data.lidL, data.lidR], E = [0, 1].map(e => { const n = lids[e].loop[0].length, v = new Float32Array((n * SUB * CROSS + CG[0] * CG[1]) * 8); return { v, vao: mkVao(v, rimIndices(n), true), lid: new Float32Array((NS + 1) * 4), hor: new Float32Array(32).fill(-1), x: [-10, 10], can: [0, 0, 0, 0], prev: H.J[6 + e].slice(), now: H.J[6 + e].slice() }; });
   let dirty = true, seated = -1, shapeV = -1, pupil = null, look = null; const lidFit = { src: [null, null], off: [null, null] };
@@ -193,8 +193,8 @@ export async function create(engine) {
     /** Skin tone (linear) used for bounce light in the wet surface and the colour of the inner corner. */
     setPerson(person) { const s = person?.params?.skin; look = s && typeof s.tone === 'string' && s.tone[0] === '#' ? hexLin(s.tone) : null; pupil = null; },
     controls: [
-      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Colour', type: 'choice', options: Object.entries(IRIS).map(([value, i]) => ({ value, label: i.label, swatch: i.c[0] })) },
-      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Custom colour', type: 'color' },
+      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Color', type: 'choice', options: Object.entries(IRIS).map(([value, i]) => ({ value, label: i.label, swatch: i.c[0] })) },
+      { tab: 'Eyes', group: 'Iris', key: 'eyes.color', label: 'Custom color', type: 'color' },
       { tab: 'Eyes', group: 'Iris', key: 'eyes.ring', label: 'Dark ring', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'Iris', key: 'eyes.pupil', label: 'Pupil', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'Iris', key: 'eyes.irisSize', label: 'Iris size', type: 'range', min: .88, max: 1.14, step: .01 },
       { tab: 'Eyes', group: 'Lids', key: 'eyes.lids', label: 'Lowered', type: 'range', min: -.4, max: .5, step: .01 },
       { tab: 'Eyes', group: 'White of the eye', key: 'eyes.redness', label: 'Redness', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'White of the eye', key: 'eyes.wetness', label: 'Wetness', type: 'range', min: 0, max: 1, step: .01 }, { tab: 'Eyes', group: 'White of the eye', key: 'eyes.catchlight', label: 'Catchlight', type: 'range', min: 0, max: 1, step: .01 },
