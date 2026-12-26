@@ -1,5 +1,5 @@
 // Boot and main loop: loading screen, engine, panel, bar over the picture, saving, errors.
-import { h, icon, toast, modal, typing, calm, clamp } from './dom.js';
+import { h, icon, toast, modal, typing, calm, clamp, quarters } from './dom.js';
 import { Store, flat, load } from './store.js';
 import { CameraRig } from './camera.js';
 import { Quality } from './quality.js';
@@ -29,7 +29,7 @@ function strayed(E, id) { const P = E.people; return !/^my-/.test(id || '') || !
 
 async function start(data = {}) {
   const saved = { ...(Q.has('fresh') ? {} : load()), ...data }, canvas = $('view'), app = { saved: { line: saved.line, voice: saved.voice, photo: saved.photo, sheet: Q.get('sheet') || saved.sheet } }, fixed = parseFloat(Q.get('scale')) || 0;
-  const pbar = $('loadbar').firstElementChild, text = t => { $('loadtext').textContent = t; }; let shown = 0; const progress = f => { shown = Math.max(shown, f); pbar.style.transform = `scaleX(${shown})`; }; doc.classList.toggle('solo', !!saved.solo); doc.classList.toggle('sheet', matchMedia(SHEET).matches);
+  const pbar = $('loadbar').firstElementChild, text = t => { $('loadtext').textContent = t; }; let shown = 0; const say = quarters($('loadsay')), progress = f => { shown = Math.max(shown, f); pbar.style.transform = `scaleX(${shown})`; say(shown, shown < .25 ? 'Loading' : shown < 1 ? `Loading, ${Math.floor(shown * 4) * 25} percent` : 'Ready'); }; doc.classList.toggle('solo', !!saved.solo); doc.classList.toggle('sheet', matchMedia(SHEET).matches);
   let E, S, stopped = false; app.stop = () => { stopped = true; };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stopped = true; S?.flush(); fail('The picture was interrupted', 'The graphics driver restarted or ran out of memory. Your settings are kept. Reload the page to carry on.'); });
   let Core; try { const [r, a] = await Promise.all([import('../core/renderer.js'), import('../assemble.js')]); Core = { ...r, ...a }; } catch (e) { return report(e); }

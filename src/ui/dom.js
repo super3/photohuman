@@ -23,4 +23,6 @@ export function modal(title, body, { wide = false, onclose } = {}) {
   const d = h('dialog', { className: wide ? 'wide' : '', 'aria-label': title }, h('header', null, h('h2', null, title), h('button.plain', { 'aria-label': 'Close', onclick: () => d.close() }, icon('close'))), h('div.body', null, body));
   d.addEventListener('close', () => { d.remove(); onclose?.(); }); d.addEventListener('pointerdown', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
 }
+/** Progress for people who listen: a live region that speaks at the start and at every quarter. The numbers people see change far too often to be read out. */
+export const quarters = el => { let q = -1; return (f, text) => { const n = Math.floor(clamp(f) * 4); if (n === q) return; q = n; el.textContent = text; }; };
 export const typing = e => /^(TEXTAREA|SELECT)$/.test(e?.tagName) || (e?.tagName === 'INPUT' && !/range|checkbox|button|color|file/.test(e.type));
