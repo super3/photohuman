@@ -299,7 +299,10 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 /* on its side: beside the panel no notch cuts into the picture, and the panel keeps its width beside the notch */
 #stage{--sar:0px}:is(.solo,.sheet,.demo) #stage{--sar:env(safe-area-inset-right,0px)}
 @media (max-height:480px){:root{--panel:calc(288px + var(--sar))}#photo{width:min(460px,calc(100% - 24px - var(--sal) - var(--sar)))}}
-@media (max-height:480px) and (max-width:760px){#photo .field:nth-child(2) .grid{--cols:2!important}#photo>div:first-child .field:first-child{grid-row:span 1}}
+@media (max-height:480px) and (max-width:760px){#photo .field:nth-child(2) .grid{--cols:2!important}#photo>div:first-child .field:first-child{grid-row:span 1}#photo .field:nth-child(3){grid-column:1/-1}}
+/* the smallest phones: short labels stay inside their buttons */
+@media (max-width:340px),(max-height:480px) and (max-width:600px){#bar button{padding-inline:7px}#bar>div+div{margin-inline-start:2px;padding-inline-start:3px}}
+@media (max-height:480px) and (max-width:600px){#fps{display:none}#bar button{padding-inline:4px}#photo>div:first-child{grid-template-columns:1fr}}
 /* while the on-screen keyboard is open (device.js) the text box and its button get all the room there is */
 .typing #panelfoot,.typing #brand,.typing #actions,.typing #bar{display:none}
 .typing #tabbody{padding-bottom:6px}
