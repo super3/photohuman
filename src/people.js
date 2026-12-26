@@ -71,7 +71,7 @@ export async function create(engine) {
     async _blend({ id, amount }) {
       const A = self.current; if (!A) return; const wanted = () => self.current === A && !queued, e = id && id !== A.id && list.find(x => x.id === id); if (!e) { if (self.blended) { self.blended = null; H.setPerson(A); await tell(A, wanted); self.trim(); } return; }
       const B = await get(e); if (self.current !== A) return; self.blended = { id, amount }; dress();
-      const p = { ...A, base: lerp(A.base, B.base, amount), joints: lerp(A.joints, B.joints, amount), eyes: A.eyes.map((x, i) => x.map((v, k) => v + (B.eyes[i][k] - v) * amount)), tex: mixTex(A.tex, B.tex, amount), blend: { id, amount } };
+      const p = { ...A, base: lerp(A.base, B.base, amount), joints: lerp(A.joints, B.joints, amount), eyes: A.eyes.map((x, i) => x.map((v, k) => v + (B.eyes[i][k] - v) * amount)), tex: mixTex(A.tex, B.tex, amount), folds: A.local || B.local, blend: { id, amount } };
       H.setPerson(p); await tell(p, wanted); if (!queued) self.trim(); await new Promise(r => setTimeout(r));
     },
     thumb: e => e.local ? e.thumbURL || '' : base + e.thumb,

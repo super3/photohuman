@@ -28,15 +28,17 @@ export function* solveFolds(s0, w0, gu0, gv0, W0, H0, { valley = .5, prior = .05
 }
 
 /**
- * Where the skin has real creases, per texel of a k x k picture: dark lines at least half a centimetre long with brighter skin on both sides. The edge of a shadow has one bright side, spots and stubble are not long.
- * where: 0..1, what a line counts here; level: 0..1, how far only lines that run across count (upright ones on a forehead are strands of hair).
+ * Where the skin has real creases, for a k x k picture: dark lines a centimetre long with brighter skin on both sides. The edge of a shadow has one bright side, spots and stubble are not long.
+ * where: 0..1, what a line counts here; level: 0..1, how far only lines that run across count (upright ones on a forehead are strands of hair); noise: how much darker than its sides a line has to be.
+ * @returns [near a line, how many lines there are around]
  */
-export function creases(s, w, where, level, k) {
-  const n = k * k, b = F32(n), W1 = blur(w, k, k, 1.1), W4 = blur(w, k, k, 4), R = F32(n), V = [0, 1, 2, 3].map(() => F32(n)), m = 16, L = [0, 0, 0, 0]; for (let i = 0; i < n; i++) b[i] = s[i] * w[i]; blur(b, k, k, 1.1, b); for (let i = 0; i < n; i++) b[i] /= W1[i] + 1e-3;
+export function creases(s, w, where, level, k, noise) {
+  const n = k * k, b = F32(n), W1 = blur(w, k, k, 1.1), W4 = blur(w, k, k, 4), R = F32(n), V = [0, 1, 2, 3].map(() => F32(n)), m = 19, L = [0, 0, 0, 0], t = F32(7); for (let i = 0; i < n; i++) b[i] = s[i] * w[i]; blur(b, k, k, 1.1, b); for (let i = 0; i < n; i++) b[i] /= W1[i] + 1e-3;
+  const mid = () => { for (let a = 1; a < 7; a++) { const v = t[a]; let j = a - 1; while (j >= 0 && t[j] > v) { t[j + 1] = t[j]; j--; } t[j + 1] = v; } return t[3]; }; // the middle one of seven places along the line: a mole is dark at two or three of them, a crease at most
   for (const d of [3, 6]) {
-    const q = Math.round(d * .707), across = [d, d * k, q * k + q, q * k - q], along = [3, 6, 9].map(e => { const r = Math.round(.7 * e); return [e * k, e, r * k - r, r * k + r]; });
+    const q = Math.round(d * .707), across = [d, d * k, q * k + q, q * k - q], along = [4, 8, 12].map(e => { const r = Math.round(.7 * e); return [e * k, e, r * k - r, r * k + r]; });
     for (let y = 7; y < k - 7; y++) for (let i = y * k + 7, e = i + k - 14; i < e; i++) if (W4[i]) for (let a = 0; a < 4; a++) V[a][i] = Math.max(-.1, Math.min(b[i + across[a]], b[i - across[a]]) - b[i]);
-    for (let y = m; y < k - m; y++) for (let i = y * k + m, e = i + k - 2 * m; i < e; i++) { if (W4[i] <= .6 || !(w[i] * where[i])) continue; for (let a = 0; a < 4; a++) { const v = V[a]; let t = v[i]; for (const o of along) t += v[i + o[a]] + v[i - o[a]]; L[a] = t / 7; } for (let a = 0; a < 4; a++) { const v = (L[a] - Math.max(0, L[a ^ 1])) * (a === 1 ? 1 : 1 - level[i]); if (v > R[i]) R[i] = v; } }
+    for (let y = m; y < k - m; y++) for (let i = y * k + m, e = i + k - 2 * m; i < e; i++) { if (W4[i] <= .6 || !(w[i] * where[i])) continue; for (let a = 0; a < 4; a++) { const v = V[a]; t[0] = v[i]; let j = 1; for (const o of along) { t[j++] = v[i + o[a]]; t[j++] = v[i - o[a]]; } L[a] = mid(); } for (let a = 0; a < 4; a++) { const v = (L[a] - Math.max(0, L[a ^ 1])) * (a === 1 ? 1 : 1 - level[i]); if (v > R[i]) R[i] = v; } }
   }
-  for (let i = 0; i < n; i++) R[i] = Math.max(0, R[i] - .015) * w[i] * where[i]; const E = blur(R, k, k, 12), W = blur(w, k, k, 12); for (let i = 0; i < n; i++) E[i] /= W[i] + .05; return E;
+  for (let i = 0; i < n; i++) R[i] = Math.max(0, R[i] - noise[i]) * w[i] * where[i]; return [6, 12].map(p => { const E = blur(R, k, k, p), W = blur(w, k, k, p); for (let i = 0; i < n; i++) E[i] /= W[i] + .05; return E; });
 }
