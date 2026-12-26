@@ -4,7 +4,7 @@
 // Ported from three-drape by Serdar Öztürk and NeDO by Jingyu Zhou et al. (both Apache 2.0, see docs/CREDITS.md). What is different here: fragment passes that write
 // up to four textures instead of compute shaders, one pass for the whole slope and one for nearly the whole network, bends that rest at an angle, vertices that are only
 // partly held, contact planes that move within a step. Cloth does not feel itself.
-import { texture, Program, fullscreen, freeTex, FULL_VS } from '../core/gl.js';
+import { texture, Program, fullscreen, freeTex, FULL_VS, download } from '../core/gl.js';
 const W = 64, Q = 12, NONE = 0xffffffff;      // texels per row; the network's 48 numbers per vertex in groups of four
 /** Material in N/m, kg and seconds. fold: how much harder sharp folds get, the force grows by 1 + fold * angle²; above 0 cloth cannot be folded flat, which nothing here would undo again. thickness: how far cloth stays off a surface (m); slide: speed below which it sticks (m/s); hold: how fast half-held vertices return (rad/s); smooth: 0..1, evens out neighbours' speeds; damping: how
  *  fast speed is lost (1/s); follow: how far the first guess goes along with the body instead of flying on (needs `home`): 0 swings a little too far when rounds are few, 1 much too little. */
@@ -126,7 +126,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); pos=vec4(0,0,0,fBad.x); speed=slip=
 export class Nedo {
   /** weights: 'uniform' or 'texture'; left out, the better one for this chip: some load a constant once for all pixels they work on, Apple's and phones' load it for every pixel, which textures do faster (and software renderers compile for a minute with uniforms). */
   static async load(gl, url = 'assets/', { weights } = {}) {
-    const s = new Nedo(); s.gl = gl; const r = await fetch(url + 'cloth/nedo.bin'); if (!r.ok) throw new Error(`${r.status} nedo.bin`); s._weights(await r.arrayBuffer(), weights); s._programs();
+    const s = new Nedo(); s.gl = gl; s._weights(await download(url + 'cloth/nedo.bin'), weights); s._programs();
     const X = gl.getExtension('KHR_parallel_shader_compile'); if (X) while (Object.values(s.p).some(p => !gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR))) { if (gl.isContextLost()) throw new Error('context lost'); await new Promise(f => setTimeout(f, 30)); }
     for (const p of Object.values(s.p)) { p.finish(); p.names = Object.keys({ ...p.s, ...p.u }); ['Net', 'Wide0', 'Wide1'].forEach((n, k) => { const b = gl.getUniformBlockIndex(p.p, n); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.p, b, k + 1); }); } return s;
   }
