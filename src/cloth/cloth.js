@@ -1,5 +1,5 @@
 // Moving cloth: lets the top swing, fold and lag behind the body. The solver (nedo.js) moves a coarse sheet; what is kept is only how far each sheet vertex has moved from the place the
-// skeleton gives it, turned back into the rest pose. human.js adds that before the skeleton moves the garment, so without any movement the picture is exactly that of the resting drape.
+// skeleton gives it, turned back into the rest pose. human.js adds that, turned with the body as it stands now, to the garment the skeleton has moved, so without any movement the picture is exactly that of the resting drape.
 // It wakes when the body moves, sleeps soon after it has stopped (the folds stay as they are and cost next to nothing), and starts afresh whenever person, build or garment change.
 import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } from '../core/gl.js';
 import { clamp, smooth, xform } from '../core/math.js';

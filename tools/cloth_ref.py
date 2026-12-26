@@ -93,8 +93,8 @@ class Sim:
                 if r < low: low, best = r, x
                 x = x + m
                 if s.trace is not None: s.trace.append(dict(g=g, h=s.solve.h, dir=s.solve.dir, x=x))
-            steep = (st.o['stretch'] + st.o['area']) * c.edge; q = r / steep
-            if s.guard and not r <= max(3 * low, .03 * steep): x = best; s.solve.forget(c.n)
+            steep = (st.o['stretch'] + st.o['area']) * c.edge; q = min(r, norm(g).sum() / max(1, (~c.held).sum()) / 1.732) / steep
+            if s.guard and not r <= max(3 * low, .03 * steep): x, q = best, low / steep; s.solve.forget(c.n)
             if s.o.get('home'): q = np.clip((q - .3) / .9, 0, 1); s.saved = q = q * q * (3 - 2 * q); x = x + q * (st.to - x)
         go = x - s.x; lim = st.o['slide'] * dt; s.slid = np.zeros_like(x)
         if st.o['lift']:

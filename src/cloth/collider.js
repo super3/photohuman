@@ -4,7 +4,7 @@ import { W } from '../core/human.js';
 import { texture, target, fullscreen, freeTarget, freeTex, Program, FULL_VS } from '../core/gl.js';
 import { SW } from './sheet.js';
 const { hypot, min, max, exp } = Math, TRUNK = 1, LEFT = 2, RIGHT = 4, SOFT = 6.4e-5; // SOFT: how far the planes of neighbouring body vertices blend, 2 * distance² in m²
-const NEAREST = 5e-3, BESIDE = .012;         // cloth keeps the distance it was draped at, but no more than this: from the body it covers, from the other part
+const NEAREST = 5e-3, BESIDE = .012, PUSH = .004;         // cloth keeps the distance it was draped at, but no more than this: from the body it covers, from the other part; PUSH: how far the other part moves it in one step besides its own way
 
 const COMMON = `uniform sampler2D tX,tPos,tPosP,tSkin,tGap;uniform usampler2D tRing;uniform float uF;
 ivec2 at(uint i){return ivec2(int(i&511u),int(i>>9));}
@@ -18,12 +18,14 @@ void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=
 /** Contact planes (normal, offset) and how far the body has slid there during the step. The planes of the vertices around are blended, so nothing jumps when the nearest one changes.
  *  Cloth that slides over the trousers gets up to 3 mm more room there: what lay close below the belt would not clear it.
  *  Where trunk or arm ends, so does the plane: beside the last skin vertex it sinks away. And where the skeleton itself puts the
- *  cloth deep into the other part (a sleeve in the armpit), there is no use in keeping them apart: the cloth would be caught on the wrong side. */
+ *  cloth deep into the other part (a sleeve in the armpit), there is no use in keeping them apart: the cloth would be caught on the wrong side.
+ *  Cloth that an arm squeezes against the trunk cannot please both. It stays in front of what it covers, and the other part pushes it only a little further with each step, not at all straight against the first: a few such vertices would keep the solver from ever coming to rest, and make the whole sheet jump. */
 const FS_PLANES = COMMON + `uniform sampler2D tNear,tNrm,tHome;uniform float uD,uThick;layout(location=0)out vec4 oA;layout(location=1)out vec4 oB;layout(location=2)out vec4 oC;layout(location=3)out vec4 oD;
 void plane(float from,float part,float keep,float reach,vec3 x,out vec4 P,out vec4 S){P=vec4(0,1,0,-1e3);S=vec4(0);if(part<.5)return;uint b=uint(from);vec3 q=x-body(b,uF),q0=q;float d0=dot(q,q);if(d0>reach*reach)return;vec3 n=vec3(0),s=vec3(0);float f=0.,w=0.,rim=0.,c=0.;
  for(int k=-1;k<8;k++){uint j=k<0?b:near(b,k);vec4 a=texelFetch(tSkin,at(j),0);if((int(a.x)&int(part))==0){rim=1.;continue;}vec3 p=body(j,uF),m=texelFetch(tNrm,at(j),0).xyz;q=x-p;float u=exp((d0-dot(q,q))/${SOFT});n+=u*m;f+=u*(dot(m,q)-a.y);s+=u*(p-body(j,uF-uD));w+=u;if(a.y>0.)c+=u;}
  float l=length(n);if(l<.3*w)return;n/=l;keep+=c/w*min(.003,.1*length(x-texelFetch(tHome,ivec2(gl_FragCoord.xy),0).xyz));P=vec4(n,dot(n,x)-f/w+keep-uThick-rim*1.5*max(0.,length(q0-n*dot(n,q0))-.006));S=vec4(s/w,1);}
-void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);plane(n.x,g.z,g.x,.09,x,oA,oC);plane(n.y,g.w,g.y,.045,x,oB,oD);if(oB.w>-999.)oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,texelFetch(tHome,t,0).xyz));}`;
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);plane(n.x,g.z,g.x,.09,x,oA,oC);plane(n.y,g.w,g.y,.045,x,oB,oD);if(oB.w<-999.)return;oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,texelFetch(tHome,t,0).xyz));
+ vec3 y=x;float r=1.;if(oA.w>-999.){y+=oA.xyz*max(0.,oA.w+uThick-dot(oA.xyz,x));r+=min(0.,dot(oA.xyz,oB.xyz));}oB.w=min(oB.w,dot(oB.xyz,y)-uThick+r*(${PUSH}+max(0.,dot(oD.xyz,oB.xyz))));}`;
 
 export class Collider {
   constructor(gl, human) {

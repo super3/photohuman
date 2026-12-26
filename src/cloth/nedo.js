@@ -62,7 +62,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); o=vec4(0); if(nobody(p)) return; ve
   if(h.z>0.){ vec3 E=at3(far)-x, u=D-C, m=cross(D-E,C-E); w=turn(nc,m,u,h.zw); g-=w*length(u)*nc/dot(nc,nc); }                 // the edge across
   B=C; C=D; nb=nc; }
  o=vec4(g,0.); }`;
-const SUM = COMMON + `uniform sampler2D tR; out vec4 o; void main(){ ivec2 b=ivec2(gl_FragCoord.xy)*8; float s=0.; for(int k=0;k<64;k+=4){ ivec2 q=b+ivec2(k&7,k>>3); vec3 g=T(tR,q).xyz, h=T(tR,q+ivec2(1,0)).xyz, i=T(tR,q+ivec2(2,0)).xyz, j=T(tR,q+ivec2(3,0)).xyz; s+=dot(g,g)+dot(h,h)+dot(i,i)+dot(j,j); } o=vec4(s); }`;
+const SUM = COMMON + `uniform sampler2D tR; out vec4 o; void main(){ ivec2 b=ivec2(gl_FragCoord.xy)*8; vec2 s=vec2(0); for(int k=0;k<64;k+=4){ ivec2 q=b+ivec2(k&7,k>>3); vec3 g=T(tR,q).xyz, h=T(tR,q+ivec2(1,0)).xyz, i=T(tR,q+ivec2(2,0)).xyz, j=T(tR,q+ivec2(3,0)).xyz; vec4 d=vec4(dot(g,g),dot(h,h),dot(i,i),dot(j,j)); s+=vec2(dot(d,vec4(1)),dot(sqrt(d),vec4(1))); } o=vec4(s,0,0); }`; // squares and lengths
 
 // ---------------------------------------------------------------- the network
 const ACT = `vec3 squash(vec3 v){ return tanh(clamp(v,-20.,20.)); } vec4 silu(vec4 v){ return v/(1.+exp(-v)); }
@@ -110,8 +110,10 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec3 x=T(tC,p).xyz; cand=vec4(x,fS.
 
 // End of a substep. If the last slope is much steeper than the gentlest one, and as steep as if the whole sheet were stretched by some percent, the network has run away: go back to the
 // gentlest place and start with small steps again. (three-drape only compares the two, which also stops a sheet that has just begun to fall.) A sheet that is torn far apart, for instance by a
-// body that jumps, is more than a few rounds can mend: the steeper the slope still is, the more of the way it is taken home.
-const END_VS = RMS + `uniform sampler2D tZ; uniform float uSteep; flat out vec2 fBad; void main(){ ${TRI} float r=rms(); fBad=vec2(r<=max(.03*uSteep,3.*texelFetch(tZ,ivec2(0),0).w)? 0. : 1.,smoothstep(.3,1.2,r/uSteep)); }`;
+// body that jumps, is more than a few rounds can mend: the steeper the slope still is at the place taken, the more
+// of the way it is taken home. That goes by the mean length of the slope, not by its square: a few squeezed vertices are no torn sheet.
+const END_VS = RMS + `uniform sampler2D tZ; uniform float uSteep; flat out vec2 fBad; void main(){ ${TRI} float r=rms(),z=texelFetch(tZ,ivec2(0),0).w,m=0.; for(int y=0;y<uCells;y++) for(int x=0;x<8;x++) m+=texelFetch(tSum,ivec2(x,y),0).y;
+ bool bad=!(r<=max(.03*uSteep,3.*z)); fBad=vec2(bad,smoothstep(.3,1.2,(bad? z : min(r,m/(1.732*uFree)))/uSteep)); }`;
 const END = COMMON + PLANE + `uniform sampler2D tV,tX,tS,tK,tC,tZ,tTo,tHome,tHomeP; uniform vec4 uG,uDt; uniform vec3 uHold; uniform bool uHome; flat in vec2 fBad; layout(location=0) out vec4 pos; layout(location=1) out vec4 speed; layout(location=2) out vec4 slip;
 void side(inout vec3 go,vec3 x,vec3 y,vec4 a,vec3 l){ if(a.w>-999.&&gap(y,a,l)<uHold.y) go-=max(dot(go-l*uWay.x,a.xyz),0.)*a.xyz; } // pushed out of the body is no speed of its own
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); pos=vec4(0,0,0,fBad.x); speed=slip=vec4(0); if(nobody(p)) return; vec4 v=T(tV,p), s=T(tS,p), a=T(tA,p), b=T(tB,p); vec3 x=T(tX,p).xyz, z=T(tC,p).xyz;
