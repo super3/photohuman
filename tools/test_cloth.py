@@ -13,7 +13,7 @@ Needs numpy, scipy and node with Playwright; `sweatshirt` and `count` also asset
 import base64, json, os, subprocess, sys, tempfile
 import numpy as np
 from scipy.spatial import cKDTree
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from cloth_ref import Sheet, Net, Sim, norm
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig; from cloth_ref import Sheet, Net, Sim, norm
 FOLLOW = .25                                  # as `follow` in CLOTH
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ASSETS = os.environ.get('CLOTH_ASSETS', ROOT + '/assets'); BIN = ROOT + '/assets/cloth/nedo.bin'; PICTURES, CACHE = os.environ.get('CLOTH_PICTURES'), os.environ.get('CLOTH_CACHE')
 
