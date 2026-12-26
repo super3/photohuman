@@ -1,6 +1,6 @@
 // The wardrobe: loads simulated garments (assets/garments, made by tools/bake_garments.py), fits them to the current body and colours them.
 import { unpack, fetchBytes } from './core/human.js';
-import { imageTexture, sampling } from './core/gl.js';
+import { imageTexture, sampling, freeTex } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 import { Cloth } from './cloth/cloth.js';
 
@@ -20,6 +20,7 @@ const FAB = {
 const GAIN = { jersey: 1.1, rib: 1.2, wool: 1.12, denim: 1.08, twill: 1.03, leather: 1.03, poplin: 1.02, fleece: 1.04 };
 /** Cloth the main pieces of a top can be cut from, whatever its pattern. */
 const FABRICS = { heavy: 'Sweatshirt jersey', jersey: 'Light jersey', wool: 'Wool knit', fleece: 'Fleece', poplin: 'Cotton poplin', twill: 'Brushed twill', denim: 'Denim' };
+const SPARE = 2;   // garments no longer worn that stay ready for a change back; the folds of each take 11 MB of graphics memory
 /** Garments: file, menu, per-slot fabrics. A slot colour that is missing uses the garment's own colour; `mix` moves it towards `to` (a light grey if not given). */
 export const GARMENTS = {
   sweatshirt: { kind: 'top', label: 'Sweatshirt', slots: ['heavy', 'rib'], stitch: .35, fuzz: .0009 },
@@ -31,6 +32,8 @@ export const GARMENTS = {
   chinos: { kind: 'bottom', label: 'Chinos', slots: ['twill', 'twill'], stitch: .5 },
   sneakers: { kind: 'shoes', label: 'Sneakers', slots: ['leather', { fab: 'mesh', mix: .12, to: '#8b8f90' }, { fab: 'rubber', color: '#e6e3da' }, { fab: 'lace', color: '#eeede8' }, { fab: 'leather', mix: .6, to: '#59635f' }, { fab: 'rubber', color: '#b9ab94' }, { fab: 'finerib', color: '#d5d5d1' }, { fab: 'metal', color: '#8f9092' }, { fab: 'suede', dim: .7, mix: .1, to: '#7e8183' }], threadMix: [.4, '#8a8a84'], stitch: .8 },
 };
+/** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
+const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
 const hexLin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => lin(v / 255)); };
 const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), ALL = Object.fromEntries(Object.entries({ ...COLORS, ...BOTTOM_COLORS, ...SHOE_COLORS, Cream: '#e4dcc8', Grey: '#8d9092', Gray: '#8d9092', Red: '#8e2f2b', Blue: '#3c5a86', Green: '#4d6b4f', Brown: '#6a4b36', Denim: '#4a6484' }).map(([k, v]) => [plain(k), v]));
 /** Accepts '#rrggbb', a preset name, or [r,g,b] in 0..1 sRGB. */
@@ -39,27 +42,32 @@ export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.mi
 export async function create(engine) {
   const { gl, human } = engine, base = engine.base + 'garments/', index = await (await fetch(base + 'index.json')).json(), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
   engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
-  const motion = human.cloth = new Cloth(engine), tiles = await loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
+  const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
     if (!cache.has(id)) cache.set(id, (async () => {
-      const m = index[id], [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), m.map ? imageTexture(gl, base + m.map, { aniso: 8 }) : engine.flatFold ||= flat(gl)]), a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
+      const m = index[id], [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), m.map ? imageTexture(gl, base + m.map, { aniso: 8 }) : engine.flatFold ||= flat(gl), tiles.load(tilesOf(GARMENTS[id]))]), a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
       const wg = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) wg[i] = a.bindWgt[i] / 65535;
       if (carry) { const s = human.meta.bodySliders.indexOf('figure') * human.nBody * 3, d = human.a.bodyDelta; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = wg[i * 4 + c], b = s + a.bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) carry[i * 3 + k] += w * d[b + k]; } }   // how the skin below moves with the figure slider: already part of the two simulations
       const carryM = carry?.slice(); if (carry) (human.meta.bodyMix || []).forEach((q, s) => { if (!m.mixed?.includes(q.name)) return; const { mixIdx: I, mixDelta: d } = human.a, z = new Float32Array(human.nBody); for (let i = 0; i < I.length; i++) z[I[i]] = d[s * I.length + i]; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) carryM[i * 3 + 2] += wg[i * 4 + c] * z[a.bindIdx[i * 4 + c]]; });   // and on the man's side so is the chest every man has (tools/bodymix.py), if the one it was draped on had it
-      const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
+      const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
-      const eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
+      const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, eb, count: a.idx.length, size: m.size, fold, afterShape: fit };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
+  }
+  /** Frees what has not been worn for longest, except the last few pieces. */
+  function tidy() {
+    for (const { id } of worn) { const p = cache.get(id); cache.delete(id); if (p) cache.set(id, p); } const off = [...cache.keys()].filter(id => !worn.some(g => g.id === id));
+    for (const id of off.slice(0, -SPARE)) { cache.get(id).then(g => { gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); if (g.fold !== engine.flatFold) freeTex(gl, g.fold); }, () => { }); cache.delete(id); }
   }
   /** Puts on a set of garments, all at once. */
   async function wear(ids) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; return job = (async () => {
-      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (wantKey !== key) return job;
+      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (cut()) await tiles.load([cut()]).catch(() => { }); if (wantKey !== key) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (wantKey !== key) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); engine.reset = true;
+      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
@@ -89,10 +97,10 @@ export async function create(engine) {
   }
   let tintKey = '';
   function tint(force) {
-    const c = engine.params.clothes, k = JSON.stringify(c); if (!force && k === tintKey) return; tintKey = k;
+    const c = engine.params.clothes, own = cut(), have = own ? tiles.need(own) : 1, k = JSON.stringify(c) + have; if (!force && (k === tintKey || !have)) return; tintKey = k;   /* a fabric on its way: everything stays as it is until it has arrived; one that cannot be had: as made */
     for (const g of worn) {
       const main = hexLin(toHex(g.def.kind === 'top' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
-      for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && FABRICS[c.fabric] ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLin(s.to) : [.8, .8, .8], col = s.color ? hexLin(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
+      for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && own && have > 0 ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLin(s.to) : [.8, .8, .8], col = s.color ? hexLin(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
       const tm = g.def.threadMix, tc = tm && hexLin(tm[1]), th = g.def.thread ? hexLin(g.def.thread) : tm ? main.map((v, k) => v + (tc[k] - v) * tm[0]) : main.map(v => v * 1.08 + .01); g.uThread = [...th, g.def.stitch ?? .5];
     }
   }
@@ -218,7 +226,7 @@ export async function create(engine) {
 
   const wanted = () => { const c = engine.params.clothes; return [pick('bottom', c.bottom), pick('top', c.top), pick('shoes', c.shoes)].filter(Boolean); };
   const self = {
-    garments: GARMENTS, colors: COLORS, get worn() { return worn; }, wear, fit, busy: () => job,
+    garments: GARMENTS, colors: COLORS, get worn() { return worn; }, wear, fit, busy: () => cut() && !tiles.need(cut()) ? Promise.all([job, tiles.load([cut()]).catch(() => { })]) : job,
     /** Colours from people files may be preset names; the menu compares hex values. */
     normalise() { const c = engine.params.clothes; for (const k of ['topColor', 'bottomColor', 'shoeColor']) { const h = toHex(c[k]); if (h !== c[k]) c[k] = h; } },
     async setPerson(p) { local = p?.local === true; self.normalise(); await wear(wanted()); },
@@ -231,10 +239,14 @@ export async function create(engine) {
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
 }
 function flat(gl) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); const o = { tex: t, target: gl.TEXTURE_2D, w: 1, h: 1 }; sampling(gl, o, { filter: 'nearest' }); return o; }
-/** All fabric tiles in one mipmapped array texture. */
-async function loadTiles(engine) {
-  const { gl } = engine, S = 512, n = Object.keys(TILES).length, tex = gl.createTexture(), o = { tex, target: gl.TEXTURE_2D_ARRAY, w: S, h: S };
-  const img = await Promise.all(Object.keys(TILES).map(async k => { const r = await fetch(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }));
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, S, S, n);
-  Object.values(TILES).forEach(([l], i) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img[i]); img[i].close(); }); sampling(gl, o, { filter: 'mip', wrap: 'repeat', aniso: 8 }); return o;
+/** All fabric tiles in one mipmapped array texture. Each is fetched when something first needs it: load(names) waits for them, need(name) says 1 there, 0 on its way, -1 not to be had (after some seconds it is asked for again). */
+function loadTiles(engine) {
+  const { gl } = engine, S = 512, n = Object.keys(TILES).length, tex = gl.createTexture(), o = { tex, target: gl.TEXTURE_2D_ARRAY, w: S, h: S }, jobs = new Map(), got = {}; let stale = true;
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, S, S, n);
+  const fetchTile = async k => {
+    const r = await fetch(`${engine.base}tex/cloth_${k}.png`); if (!r.ok) throw new Error(`${r.status} cloth_${k}.png`); const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, TILES[k][0], S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); img.close(); got[k] = 1; stale = true;
+  };
+  const one = k => { if (!jobs.has(k)) { got[k] = 0; jobs.set(k, fetchTile(k)); jobs.get(k).catch(() => { got[k] = -1; setTimeout(() => jobs.delete(k), 5000); }); } return jobs.get(k); }, mips = () => { if (stale) sampling(gl, o, { filter: 'mip', wrap: 'repeat', aniso: 8 }); stale = false; };
+  o.load = names => Promise.all(names.map(one)).then(mips); o.need = k => { if (!jobs.has(k)) o.load([k]).catch(() => { }); if (got[k] > 0) mips(); return got[k]; }; return o;
 }
