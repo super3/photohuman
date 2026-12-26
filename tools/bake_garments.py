@@ -976,7 +976,7 @@ def make_sneakers(B,a):
         if (f*np.broadcast_to(nref,P.shape).reshape(-1,3)[t[:,0]]).sum()<0: t=t[:,::-1]
         k=len(parts); T.append(t+nu); nu+=ny*nx; Tp.append(np.full(len(t),k)); inn=np.repeat(np.arange(ny-1)>=ny-1-inner,nx-1); Tin.append(np.r_[inn,inn]); U.append(np.asarray(uv,float).reshape(-1,2)); Ug.append(ids.ravel()); Up.append(np.full(ny*nx,k)); Us.append(np.where(np.repeat(np.arange(ny)>=ny-inner,nx),-1,1)); lines.append(list(li)); parts.append(part); pst.append(style); tag.append(name); return ids
     arc=lambda Q,ax:np.concatenate([np.zeros_like(Q.take([0],ax)[...,0]),np.cumsum(np.linalg.norm(np.diff(Q,axis=ax),axis=-1),ax)],ax)
-    fp=B.P[B.used]; cp_,cn_=B.samples(B.P)
+    fp=B.P[B.used]; cp_,cn_,_=B.samples(B.P)
     for sd in (1,-1):
         foot=fp[(fp[:,0]*sd>0)&(fp[:,1]<.25)]*[sd,1,1]; low=foot[foot[:,1]<.05][:,[0,2]]; c0=low.mean(0); d=np.linalg.svd(low-c0)[2][0]; d*=np.sign(d[1]); R=np.array([[d[1],-d[0]],[d[0],d[1]]]); loc=lambda P:np.c_[(P[:,[0,2]]-c0)@R.T,P[:,1]]
         def wld(L): L=np.asarray(L); w=L[...,:2]@R+c0; return np.stack([w[...,0]*sd,L[...,2],w[...,1]],-1)
