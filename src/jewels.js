@@ -1,5 +1,5 @@
 // Earrings as shapes: styles and metals, the small meshes built from them and where the lobe of a head is pierced. Pure functions of plain numbers, also used by the photo reader and in node.
-const { hypot, min, max, abs, sqrt, PI, sin, cos, tan, sign } = Math;
+const { hypot, min, max, abs, PI, sin, cos, tan, sign } = Math;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = a => { const l = hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Styles, in millimetres at size 1. ring: radius of a hoop to the middle of its wire, wire: [half width, half thickness, roundness of the corners (2 = round wire)], reach: how far something hangs below its pivot, swing: length of the pendulum. */
@@ -30,6 +30,7 @@ class Mesh {
   }
   /** Something turned on a lathe: profile = [radius, height] from one end to the other along `axis` ('y' or 'z') from c. */
   lathe(P, c, axis, m, part, n = 20) {
+    if (P[P.length - 1][1] < P[0][1]) P = P.slice().reverse(); // the normals point outwards only on the way up
     const N = P.map((_, i) => { const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return i === 0 && !P[0][0] ? [0, -1] : i === P.length - 1 && !P[i][0] ? [0, 1] : [(b[1] - a[1]) / l, (a[0] - b[0]) / l]; });
     const put = (r, h, x, y) => axis === 'z' ? [r * x, r * y, h] : [r * x, h, r * y]; this.grid(P.length, n, (i, j) => { const t = j / n * 2 * PI, x = cos(t), y = sin(t); return [add(c, put(P[i][0], P[i][1], x, y)), norm(put(N[i][0], N[i][1], x, y))]; }, m, part);
   }

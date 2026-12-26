@@ -1,5 +1,5 @@
 // Glasses as shapes: styles and colours, lens outlines, the small meshes built from them and how a pair is fitted to a head. Pure functions of plain numbers, also used by the photo reader and in node.
-const { hypot, min, max, abs, sqrt, PI, sin, cos, tan, atan2, sign, round, floor, ceil } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const { hypot, min, max, abs, sqrt, PI, sin, cos, atan2, sign, round, floor, ceil } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = a => { const l = hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Styles, in millimetres. lens: corners [x, y, radius] of the left lens seen from the front, x towards the temple, or [half width, half height] of an ellipse. gap = between the lenses.
