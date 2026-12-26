@@ -2,6 +2,8 @@
 import { h, toast } from './dom.js';
 import { group, choice, action, fromControl } from './widgets.js';
 const MAX = 2000, label = x => typeof x === 'string' ? x[0].toUpperCase() + x.slice(1) : x.label || x.name || x.id, val = x => typeof x === 'string' ? x : x.id ?? x.value ?? x.name;
+/** Cuts what was typed or pasted into this box down to MAX characters, and says so. */
+export function fit(box) { const t = box.value; if (t.length <= MAX) return; const c = t.slice(0, MAX), e = Math.max(...['. ', '! ', '? ', '\n'].map(x => c.lastIndexOf(x))); box.value = c.slice(0, e > MAX * .6 ? e + 1 : MAX); toast(`Up to ${MAX.toLocaleString('en')} characters at a time. The rest was left out.`, 6000); }
 /** What the acting module can do, whatever it calls it. */
 export function actingApi(E) {
   const A = E.acting; if (!A) return null; const f = (...n) => { const k = n.find(k => typeof A[k] === 'function'); return k ? (...a) => A[k](...a) : null; };
@@ -13,7 +15,7 @@ export function actingTab({ engine: E, store: S, app, auto, used, controls }) {
   if (api.say) {
     const box = h('textarea', { id: 'line', rows: 3, placeholder: 'Type what they should say, in English', 'aria-label': 'What they should say', value: app.saved.line || '', oninput: () => { shorten(); app.saved.line = box.value; S.save(); sync(); } }), st = h('p.note.status', { role: 'status', 'aria-live': 'polite' }), prog = h('div.bar', { hidden: true }, h('i')); let running = false;
     /** The voice reads a page at most; longer text ends with the last whole sentence that fits. */
-    const shorten = () => { const t = box.value; if (t.length <= MAX) return; const c = t.slice(0, MAX), e = Math.max(...['. ', '! ', '? ', '\n'].map(x => c.lastIndexOf(x))); box.value = c.slice(0, e > MAX * .6 ? e + 1 : MAX); toast(`Up to ${MAX.toLocaleString('en')} characters at a time. The rest was left out.`, 6000); };
+    const shorten = () => fit(box);
     const vc = controls.find(c => /voice/i.test(c.key || '')); let voice; if (vc) { used.add(vc); voice = fromControl(S, E, { ...vc, label: '', name: 'Voice' }); } else if (api.voices.length) { app.saved.voice ??= val(api.voices[0]); voice = choice(S, { name: 'Voice', options: api.voices.map(v => ({ value: val(v), label: label(v), hint: v.hint })), get: () => app.saved.voice, set: v => { app.saved.voice = v; S.save(); }, cols: 3 }); }
     const go = h('button.wide', { onclick: async () => { if (running) { api.stop?.(); return; } const t = box.value.trim(); if (!t) { box.focus(); toast('Type something for them to say first.'); return; } running = true; sync(); try { await api.say(t, { voice: vc ? S.get(vc.key) : app.saved.voice }); } catch (e) { if (e?.name !== 'AbortError') { console.warn(e); st.textContent = 'That could not be spoken. Try a shorter line or another voice.'; err = true; } } finally { running = false; sync(); } } }, 'Say it'); let err = false;
     box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go.click(); } });

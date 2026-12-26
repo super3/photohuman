@@ -2,7 +2,7 @@
 // Tape   WebCodecs: every picture is encoded as soon as it is drawn and gets its time from its number, so it does not matter how long it took. Gives an MP4.
 // Reel   no WebCodecs: the pictures are kept as JPEGs, and at the end they are shown at the right speed to a MediaRecorder. Gives whatever that one makes, mostly WebM.
 import { Program, target, freeTarget, fullscreen, FULL_VS } from '../core/gl.js';
-import { mp4 } from './mp4.js';
+import { mp4, remark } from './mp4.js';
 import { aac, CONFIG, PRIMING } from './aac.js';
 import { RATE } from './sound.js';
 /** Lets the page breathe. Not a timer, because browsers slow those down in a tab that is not in front. */
@@ -49,7 +49,7 @@ class Tape {
   }
   async add(i) { this.put(this.planes.read(), i); do await breathe(); while (this.enc.encodeQueueSize > 3 && !this.error && (await pause(4), true)); if (this.error) throw this.error; }
   async finish({ sound, note, onProgress }) {
-    onProgress(0); await this.enc.flush(); if (this.error) throw this.error; const { width: w, height: h, framerate: fps, codec } = this.config; await breathe(); const frames = sound && aac(sound); return { ext: 'mp4', blob: mp4({ video: { w, h, fps, codec, config: this.head?.config, colour: this.head?.colour?.matrix ? this.head.colour : COLOUR, frames: this.frames }, sound: sound && { frames, config: CONFIG, rate: RATE, priming: PRIMING, length: sound.length }, note }) };
+    onProgress(0); await this.enc.flush(); if (this.error) throw this.error; const { width: w, height: h, framerate: fps, codec } = this.config; await breathe(); const frames = sound && aac(sound); return { ext: 'mp4', vp9: codec[0] === 'v', blob: mp4({ video: { w, h, fps, codec, config: this.head?.config, colour: this.head?.colour?.matrix ? this.head.colour : COLOUR, frames: this.frames }, sound: sound && { frames, config: CONFIG, rate: RATE, priming: PRIMING, length: sound.length }, note }) };
   }
 }
 
@@ -72,7 +72,7 @@ class Reel {
       rec.start(500); t0 = now(); if (src) src.start(s0 = ctx.currentTime + .02); hide(); // at once: some recorders say only seconds later that they have started, though they take everything from here on
       // the pictures follow the clock of the sound card, so where a busy computer lets the sound stop for a moment they wait for it
       for (;;) { if (signal.aborted) return null; if (bad) throw bad; const t = ctx ? ctx.currentTime - s0 - .035 /* that much later than the pictures the sound reaches a recorder */ : (away ?? now()) - t0; if (t >= seconds) break; fill().catch(e => { bad = e; }); show(Math.min(n - 1, Math.max(0, Math.floor(t * fps + .25)))); onProgress(Math.max(0, t / seconds)); await new Promise(r => setTimeout(r, 4)); }
-      const long = now() - t0; await new Promise(r => { rec.onstop = r; rec.stop(); }); const blob = new Blob(parts, { type: this.type.split(';')[0] }), webm = /webm/.test(this.type); return { ext: webm ? 'webm' : 'mp4', rough: long > seconds * 1.08 + .25 || drawn < n * .85, blob: webm ? await label(blob, long, note) : blob };
+      const long = now() - t0; await new Promise(r => { rec.onstop = r; rec.stop(); }); const blob = new Blob(parts, { type: this.type.split(';')[0] }), webm = /webm/.test(this.type); return { ext: webm ? 'webm' : 'mp4', vp9: /vp0?9/i.test(rec.mimeType), rough: long > seconds * 1.08 + .25 || drawn < n * .85, blob: await (webm ? label(blob, long, note) : remark(blob, note)) };
     } finally { document.removeEventListener('visibilitychange', hide); if (rec.state !== 'inactive') rec.stop(); track.stop(); for (const b of ready.values()) b?.close(); }
   }
   close() { this.frames = []; this.ctx?.close().catch(() => {}); this.ctx = null; }

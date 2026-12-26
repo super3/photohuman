@@ -1,13 +1,23 @@
 // "Render photo": size and quality, progress with time left, then the finished picture with save and copy.
 import { h, icon, toast, clamp } from './dom.js';
 import { choice } from './widgets.js';
-const time = s => s < 55 ? `about ${Math.max(5, Math.round(s / 5) * 5)} seconds left` : s < 90 ? 'about a minute left' : `about ${Math.round(s / 60)} minutes left`;
+// What is exported here besides createPhoto is shared with film.js.
+export { time as timeLeft };
+const time = s => s < 55 ? `about ${Math.max(5, Math.round(s / 5) * 5)} seconds left` : s < 90 ? 'about a minute left' : s < 5400 ? `about ${Math.round(s / 60)} minutes left` : `about ${Math.round(s / 3600)} hours left`;
 export const downloads = (() => { let p; return () => p ??= globalThis.window?.claude?.use ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : Promise.resolve(undefined); })(); // undefined = not hosted, null = hosted but refused
-const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
+export const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
 /** 'saved' | 'started' | 'unsure' (a frame may block downloads without telling anybody) | 'declined' | 'failed' */
 export async function saveFile(blob, filename) {
   const d = await Promise.race([downloads(), new Promise(r => setTimeout(r, 8000, null))]); if (d) { try { await d.save({ filename, data: blob }); return 'saved'; } catch (e) { return /denied|declin|abort|cancel|user/i.test(`${e?.code || ''} ${e?.name || ''} ${e?.message || ''}`) ? 'declined' : 'failed'; } } if (d === null) return 'failed';
   const u = URL.createObjectURL(blob), a = h('a', { href: u, download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); return framed ? 'unsure' : 'started';
+}
+/** Is somebody made from a photo in the picture, whole or blended in? Their files carry NOTE. */
+export const fromPhoto = E => { const P = E.people, local = x => P?.list.find(p => p.id === x?.id)?.local; return !!(P?.current?.local || local(P?.blended)); };
+export const NOTE = '3D render made with Photohuman', fileName = (E, w, h, ext) => `photohuman-${(E.people?.current?.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${w}x${h}.${ext}`;
+/** Shows a finished file and offers to save it. `way`: how to save it by hand where a button cannot; more(note): further buttons; back: what gets the focus afterwards. */
+export function finished({ what, label, note, media, url, blob, name, way, more = () => [], back }) {
+  const msg = h('p.note', { role: 'status', 'aria-live': 'polite' }, note), save = h('button.main', { onclick: async () => { save.disabled = true; msg.textContent = 'Saving…'; const r = await saveFile(blob, name); save.disabled = false; msg.textContent = { saved: 'Saved.', started: 'The download has started.', unsure: `If no download appears, ${way}.`, declined: 'Not saved.', failed: `Saving is not available here. ${way[0].toUpperCase()}${way.slice(1)}.` }[r]; } }, `Save ${what}`);
+  const d = h('dialog', { className: 'result', 'aria-label': label }, media, h('footer', null, msg, h('div', null, save, more(msg), h('button', { onclick: () => d.close() }, 'Close')))); d.addEventListener('close', () => { d.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); back.focus(); }); document.body.append(d); d.showModal(); save.focus();
 }
 /** Adds a line of text to a PNG file, right after its header. */
 export async function pngNote(blob, text, key = 'Description') {
@@ -39,9 +49,9 @@ export function createPhoto({ engine: E, store: S, rig, app }) {
     if (err) toast('The picture could not be finished. Try a smaller size.'); else if (im) await result(im);
   }
   async function result(im) {
-    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').putImageData(new ImageData(im.data, im.width, im.height), 0, 0); let blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) return toast('The picture could not be saved. Try a smaller size.'); const P = E.people, local = x => P?.list.find(p => p.id === x?.id)?.local; if (P?.current?.local || local(P?.blended)) blob = await pngNote(blob, '3D render made with Photohuman'); const url = URL.createObjectURL(blob), who = (E.people?.current?.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-'), name = `photohuman-${who}-${im.width}x${im.height}.png`, msg = h('p.note', { role: 'status', 'aria-live': 'polite' }, `${im.width} × ${im.height}. You can also press and hold the picture, or right-click it, to save it.`);
-    const save = h('button.main', { onclick: async () => { save.disabled = true; msg.textContent = 'Saving…'; const r = await saveFile(blob, name); save.disabled = false; msg.textContent = { saved: 'Saved.', started: 'The download has started.', unsure: 'If no download appears, press and hold the picture, or right-click it, and choose save.', declined: 'Not saved.', failed: 'Saving is not available here. Press and hold the picture, or right-click it, and choose save.' }[r]; } }, 'Save picture'), copy = h('button', { onclick: async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); msg.textContent = 'Copied. Paste it anywhere.'; } catch { msg.textContent = 'Copying is not allowed here. Press and hold the picture, or right-click it, and choose copy.'; } } }, 'Copy picture');
-    const d = h('dialog', { className: 'result', 'aria-label': 'Finished picture' }, h('img', { src: url, alt: `Rendered picture of ${E.people?.current?.name || 'the person'}` }), h('footer', null, msg, h('div', null, save, copy, h('button', { onclick: () => d.close() }, 'Close')))); d.addEventListener('close', () => { d.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); btn.focus(); }); document.body.append(d); d.showModal(); save.focus();
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').putImageData(new ImageData(im.data, im.width, im.height), 0, 0); let blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) return toast('The picture could not be saved. Try a smaller size.'); if (fromPhoto(E)) blob = await pngNote(blob, NOTE); const url = URL.createObjectURL(blob);
+    finished({ what: 'picture', label: 'Finished picture', url, blob, name: fileName(E, im.width, im.height, 'png'), back: btn, way: 'press and hold the picture, or right-click it, and choose save', note: `${im.width} × ${im.height}. You can also press and hold the picture, or right-click it, to save it.`, media: h('img', { src: url, alt: `Rendered picture of ${E.people?.current?.name || 'the person'}` }),
+      more: msg => h('button', { onclick: async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); msg.textContent = 'Copied. Paste it anywhere.'; } catch { msg.textContent = 'Copying is not allowed here. Press and hold the picture, or right-click it, and choose copy.'; } } }, 'Copy picture') });
   }
   return { get busy() { return !!ctl; }, close: () => show(false), shoot };
 }

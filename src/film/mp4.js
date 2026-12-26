@@ -8,6 +8,13 @@ const COLOUR = { bt709: 1, smpte170m: 6, 'iec61966-2-1': 13, bt470bg: 5, rgb: 0 
 /** Equal neighbours as [how many, value] pairs. */
 const runs = a => { const o = []; for (const v of a) { const l = o.at(-1); l && l[1] === v ? l[0]++ : o.push([1, v]); } return o; };
 
+/** The box that holds a line of text about the film. */
+const about = note => full('meta', 0, 0, full('hdlr', 0, 0, u32(0), four('mdirappl'), u32(0, 0), u8(0)), box('ilst', box('\xa9cmt', box('data', u32(1, 0), text(note)))));
+/** Adds that line to an MP4 made by somebody else, at the very end, where it moves nothing. A file whose parts cannot be followed to the end stays as it is. */
+export async function remark(blob, note) {
+  if (!note) return blob; let k = 0; while (k < blob.size) { const v = new DataView(await blob.slice(k, k + 16).arrayBuffer()); if (v.byteLength < 8) return blob; let n = v.getUint32(0); if (n === 1 && v.byteLength === 16) n = v.getUint32(8) * 2 ** 32 + v.getUint32(12); if (n < 8) return blob; k += n; } return k === blob.size ? new Blob([blob, box('udta', about(note))], { type: blob.type }) : blob;
+}
+
 /** video: { w, h, fps, codec 'avc1.…' | 'vp09.…', config (avcC contents, H.264 only), colour (VideoColorSpace), frames: [{ data, key, n }] in decoding order, n = place in the film }
  *  sound: { frames, config, rate, priming, length } or null; note: a line of text about the file. Returns a Blob. */
 export function mp4({ video: V, sound: A, note }) {
@@ -21,7 +28,7 @@ export function mp4({ video: V, sound: A, note }) {
   const moov = start => box('moov', full('mvhd', 0, 0, u32(now, now, T, long, 65536), u16(256, 0), u32(0, 0), UNIT, u32(0, 0, 0, 0, 0, 0, 3)),
     track(1, 'vide', 'Picture', V.fps * 1000, count * 1000, long, full('vmhd', 0, 1, u16(0, 0, 0, 0)), entryV, [full('stts', 0, 0, u32(1, count, 1000)), late.some(Boolean) && full('ctts', 1, 0, (r => u32(r.length, ...r.flatMap(([n, v]) => [n, v >>> 0])))(runs(late))), keys.length < count && full('stss', 0, 0, u32(keys.length, ...keys))], tracks[0], start),
     A && track(2, 'soun', 'Sound', A.rate, A.frames.length * 1024, Math.round(A.length / A.rate * T), full('smhd', 0, 0, u32(0)), box('mp4a', u8(0, 0, 0, 0, 0, 0), u16(1, 0, 0, 0, 0, 1, 16, 0, 0, A.rate, 0), full('esds', 0, 0, u8(3, 23 + A.config.length, 0, 2, 0, 4, 15 + A.config.length, 0x40, 0x15, 0, 3, 0), u32(256000, 128000), u8(5, A.config.length), A.config, u8(6, 1, 2))), full('stts', 0, 0, u32(1, A.frames.length, 1024)), tracks[1], start, box('edts', full('elst', 0, 0, u32(1, Math.round(A.length / A.rate * T), A.priming, 65536)))),
-    note && box('udta', full('meta', 0, 0, full('hdlr', 0, 0, u32(0), four('mdirappl'), u32(0, 0), u8(0)), box('ilst', box('\xa9cmt', box('data', u32(1, 0), text(note)))))));
+    note && box('udta', about(note)));
   const head = box('ftyp', four('isom'), u32(512), four('isomiso2' + (avc ? 'avc1' : 'vp09') + 'mp41')), size = order.reduce((n, c) => n + c.size, 0), start = head.length + moov(0).length + 8;
   return new Blob([head, moov(start), u32(size + 8), four('mdat'), ...order.flatMap(c => c.L)], { type: 'video/mp4' });
 }
