@@ -1,0 +1,33 @@
+// Do skin, mouth lining and teeth stay apart, whatever the face does? Runs the app's own code without a browser (tools/lib/headless_face.mjs), for every person, in under a minute.
+// node tools/test_face.mjs [person,person...] [--mixes FOLDER] [--more N] [--compare]      --mixes: other shapes than assets/mixes.*; --more: also N random mixes of up to five controls; --compare: also what the plain sum of the shapes gives, without src/core/flesh.js (twice the time)
+// Ends with 1 if anything is out of bounds.
+import { open, pairs, speaking, sweeps } from './lib/headless_face.mjs';
+const A = process.argv.slice(2), opt = n => { const i = A.indexOf(n); return i < 0 ? null : A.splice(i, 2)[1]; }, mixes = opt('--mixes'), more = +opt('--more') || 0, both = A.includes('--compare') && !!A.splice(A.indexOf('--compare'), 1), t0 = performance.now();
+const HOLE = 1, BACK = 5, STEP = 1.5, APART = .2;       // mm2 through the skin in one pose, mm2 of lips that show their back (not drawn, so a dark notch), mm a point of the skin may move in 1/40 of a control's way, mm between lips that shall be closed
+const S = await open(null, { mixes: mixes || undefined }), { H, face } = S, F = H.flesh, R = H.a.region, n = H.nMove; await F.ready(); F.mixes.pairs(face.lip); let bad = 0; const fail = (id, what) => { bad++; console.log(`  FAILED ${id}: ${what}`); }, mm = x => (x * 1e3).toFixed(2);
+console.log(`shapes of several controls together: ${F.mixes.list.map(s => s.name).join(', ') || 'none (assets/mixes.json is missing or made for another human.bin)'}`);
+const jobs = { pairs: pairs(), 'feelings and speech': await speaking(S) }, skin = []; for (let v = 0; v < n; v++) if (R[v * 8 + 7] > 127 || R[v * 8] > 127) skin.push(v);
+if (more) { let r = 12345; const rnd = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648, C = [...F.contact.act].map(s => H.meta.expressions[s]); jobs.random = Array.from({ length: more }, () => { const set = {}; for (let k = 2 + rnd() * 4 | 0; k; k--) { const c = C[rnd() * C.length | 0]; set[rnd() < .7 ? c.replace(/_[lr]$/, '') : c] = .3 + rnd() * .8; } if (rnd() < .5) set.jaw_drop = rnd() * .8; return [Object.entries(set).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' '), { set }]; }); }
+for (const id of A[0] ? A[0].split(',') : S.people) {
+  S.who(id); const rest = [false, true].map(on => { F.on = on; return S.pose({ raw: true, set: { lip_corner_puller: .015, lips_toward: .02 } }).slice(0, n * 4); }); let far = 0; for (let i = 0; i < n * 4; i++) far = Math.max(far, Math.abs(rest[0][i] - rest[1][i])); if (far) fail(id, `the resting face moves by ${mm(far)} mm`);
+  const say = [`rest moved by ${mm(far)} mm`]; let apart = 0;
+  for (const k in jobs) {
+    const sum = [0, 0]; let worst = 0, notch = 0, whose = ''; for (const [name, job] of jobs[k]) for (const on of both ? [false, true] : [true]) {
+      F.on = on; const c = S.pose(job), t = S.through(), hole = t[0] + t[1]; sum[+on] += hole + t[2] + t[3]; if (!on) continue; worst = Math.max(worst, hole, t[2]); if (t[3] > notch) { notch = t[3]; whose = name; } if (hole >= HOLE) fail(id, `${name}: ${t[0].toFixed(1)} mm2 of teeth, ${t[1].toFixed(1)} mm2 of lining through the skin`); if (t[2] >= HOLE) fail(id, `${name}: ${t[2].toFixed(1)} mm2 of skin lie in the teeth, which have to step back`); if (t[3] >= BACK) fail(id, `${name}: ${t[3].toFixed(1)} mm2 of the lips show their back`);
+      if (job.seal) for (const [u, l] of face.lip) { const g = c[u * 4 + 1] - c[l * 4 + 1]; apart = Math.max(apart, g); if (g * 1e3 > APART) { fail(id, `${name}: lips ${mm(g)} mm apart`); break; } }
+    } say.push(`${jobs[k].length} ${k}: at most ${worst.toFixed(1)} mm2 through the skin, ${notch.toFixed(1)} mm2 turned round${notch >= HOLE ? ` (${whose})` : ''}${both ? `, all together ${sum[0].toFixed(0)} -> ${sum[1].toFixed(0)}` : ''}`);
+  } say.push(`closed lips at most ${mm(Math.max(0, apart))} mm apart`);
+  let most = 0, where = ''; F.on = true; for (const [name, f] of sweeps()) { let old = null; for (let i = 0; i <= 40; i++) { const c = S.pose({ set: f(i / 40) }).slice(0, n * 4); if (old) for (const v of skin) { const q = Math.hypot(c[v * 4] - old[v * 4], c[v * 4 + 1] - old[v * 4 + 1], c[v * 4 + 2] - old[v * 4 + 2]); if (q > most) { most = q; where = `${name}, at ${(i / 40).toFixed(2)}`; } } old = c; } } if (most * 1e3 >= STEP) fail(id, `a point of the skin jumps by ${mm(most)} mm (${where})`); say.push(`largest step ${mm(most)} mm (${where})`);
+  console.log(`${id}: ${say.join('; ')}`);
+}
+// shapes that are missing, cut off or made for another head are left alone, and the face goes on without them
+if (F.mixes.list.length) {
+  const get = globalThis.fetch, { Mixes } = await S.use('core/flesh.js'), warn = console.warn; console.warn = () => { }; const bent = async f => { globalThis.fetch = async u => { const r = await get(u); return f(u, r); }; const m = new Mixes(H); await m.ready(); m.apply(H.cur, H.expr); return m.list.length; }, json = (r, d) => ({ ...r, json: async () => ({ ...await r.json(), ...d }) }), is = (u, x) => u.endsWith(x);
+  for (const [what, f] of [['missing', (u, r) => /mixes/.test(u) ? { ok: false, status: 404 } : r], ['made for another number of points', (u, r) => is(u, 'mixes.json') ? json(r, { nMove: n - 1 }) : r], ['made from other shapes', (u, r) => is(u, 'mixes.json') ? json(r, { entries: 5 }) : r], ['cut off', (u, r) => is(u, 'mixes.bin') ? { ...r, arrayBuffer: async () => (await r.arrayBuffer()).slice(0, 5000) } : r]]) { let k; try { k = await bent(f); } catch (e) { k = e.message; } if (k !== 0) fail('mixes', `files that are ${what} are used all the same (${k})`); }
+  globalThis.fetch = get; console.warn = warn;
+}
+// what it costs in every frame of somebody who talks and smiles
+const cpu = f => { for (let i = 0; i < 200; i++) f(); let b = 9; for (let k = 0; k < 10; k++) { const c = process.cpuUsage(); for (let i = 0; i < 60; i++) f(); b = Math.min(b, process.cpuUsage(c).user / 6e4); } return b.toFixed(3); };
+S.pose({ set: { jaw_drop: .3, lip_corner_puller: .5, lip_stretcher: .2, lower_lip_depressor: .2, upper_lip_raiser: .1, cheek_raiser: .4, inner_brow_raiser: .2, outer_brow_raiser: .2, eyes_look_down: .2, lid_tightener: .1, tongue_down: .2, brow_lowerer: .05 } }); F.on = false; const plain = cpu(() => H._express()); F.on = true;
+console.log(`processor time per frame: sum of the shapes ${plain} ms, shapes of several controls ${cpu(() => F.mixes.apply(H.cur, H.expr))} ms, contact ${cpu(() => F.contact.apply(H.cur, H.expr))} ms`);
+console.log(`${bad ? bad + ' FAILED' : 'all good'}, ${((performance.now() - t0) / 1e3).toFixed(0)} s`); process.exit(bad ? 1 : 0);
