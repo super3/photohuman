@@ -11,7 +11,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | Folder | What | From |
 |---|---|---|
 | `models/gnm/` | `gnm_head.npz`, `gnm_body.npz`, `gnm_openxr_head.npz` | [google/gnm-v4](https://huggingface.co/google/gnm-v4/tree/main/v4_0) |
-| `models/GNM/` | a checkout of the code (one list of landmarks is read from it). On macOS and Windows that would be the same folder as `models/gnm/`: put it elsewhere and set `HE_GNM_SRC` to it | [google/GNM](https://github.com/google/GNM) |
+| `models/GNM/` | a checkout of the code (one list of landmarks is read from it, and for `bake_mixes.py` the sampler of expressions, `gnm/shape/data/semantic_sampler/`). On macOS and Windows that would be the same folder as `models/gnm/`: put it elsewhere and set `HE_GNM_SRC` to it | [google/GNM](https://github.com/google/GNM) |
 | `models/pred/ck/glr_large/` | `model.tflite`, `metadata.json` | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_large) |
 | `models/pred/ck/gmr/` | `model.tflite`, `metadata.json` | [google/gmr-v4](https://huggingface.co/google/gmr-v4/tree/main/v4_0/tflite/gmr_head) |
 | `models/hdri/` | `<name>.hdr`, 2K | [Poly Haven](https://polyhaven.com), names in `../docs/CREDITS.md` |
@@ -30,6 +30,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
+| `bake_mixes.py`, `mixes.json` | `assets/mixes.*`: what the face does when several controls act together (below). Needs only numpy and takes seconds |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
@@ -47,6 +48,15 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
 
 `head_to_body.npy` says which vertex of GNM's body model matches which vertex of its head model.
+
+## Expressions that work together
+
+The app adds up the shapes of the single controls. For some pairs that gives a face nobody makes: a smile with an open jaw had a straight upper lip and hard folds beside the mouth. `mixes.json` lists such pairs, and `bake_mixes.py` asks the sampler of expressions that comes with GNM, trained on scans, how a face looks that has its chin and the corners of the mouth in the same places. The difference goes into `assets/mixes.bin`, and `src/core/flesh.js` adds as much of it as the controls ask for. The top of the script explains the entries of a recipe.
+
+- `--check` measures how far our faces are from the likely ones, without and with the mixes. A new mix should at least halve that where it acts, but numbers are not enough: look at it from the front and from the side on several people, thin and full lips, also at half strength and while the face moves. Keep it only if it is clearly better.
+- What is not held in place gets lost. Holding only chin and corners flattened the frown, opened the lips of puffed cheeks and smoothed the wrinkled nose; hence `gap`, `upper` and `spare`.
+- Tried and left out: puffed cheeks with pursed lips (no clear gain, the cheeks look less full), smile with a wrinkled nose (already good enough).
+- Run it again when `bake_geometry.py` has changed the expressions or the order of the vertices. The app ignores files that do not match `human.json` and shows the plain sum.
 
 ## The rooms
 

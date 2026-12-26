@@ -7,6 +7,7 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | What | Source | Licence | How it is used |
 |---|---|---|---|
 | Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
+| How faces look when several expressions work together | The expression sampler of [Google GNM](https://github.com/google/GNM), trained by its authors on scans, and GNM's own expression directions | Apache 2.0 | `assets/mixes.*`: only differences between likely faces and our sum of expressions, computed by `tools/bake_mixes.py`. The sampler itself is not included |
 | Photo-to-mesh fitting | [Google GNM Prediction](https://github.com/google/GNM) (GLR v4, GMR v4) | Apache 2.0 | Offline only, `tools/people/fit.py` |
 | Head points in visitors' photos | GNM Landmark Regressor (GLR small) from [Google GNM Prediction](https://github.com/google/GNM) | Apache 2.0 | `assets/photo/glr.*`: the published network rebuilt as ONNX with 12-bit weights by `tools/photo/convert_glr.py`; runs on the device |
 | Finding faces in photos | BlazeFace (short range) by Google, taken from the MediaPipe Face Landmarker model in `vendor/mediapipe/` | Apache 2.0 | `assets/photo/faces.onnx`, converted by `tools/photo/convert_glr.py`; runs on the device |
