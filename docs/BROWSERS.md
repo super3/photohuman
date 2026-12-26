@@ -11,11 +11,11 @@ Software rendering on Linux, December 2026: 1 to 3 frames a second, so nothing h
 | Start, everything loaded, no graphics error | yes | yes | yes, also on 320 x 454 |
 | Other people | yes | yes, without drawing | covered by the button check |
 | Hair, clothes, glasses | yes | yes | covered by the button check |
-| A photo becomes a person, still there after a reload | yes, without drawing | yes, without drawing | no |
+| A photo becomes a person, still there after a reload | yes, without drawing | yes, without drawing | yes, without drawing (a sideways JPEG of 11 megapixels) |
 | Photos stored sideways, all 8 kinds | yes | yes | no |
 | Speech: sound recorded, mouth moves | yes | yes | "Say it" only |
 | Render a picture, copy, save | yes | yes | render only |
-| Messages in the console | only a missing `favicon.ico` | the same, and notices of the face finder | none |
+| Messages in the console | none | notices of the face finder | none |
 
 *Phone screens* are the sizes 390 x 664 and 320 x 454 in Chromium, upright and on the side, with touch, notch and home bar, an on-screen keyboard of both kinds, and without the graphics extensions phones often lack. All nine tabs were searched for buttons that are hidden, covered or off the screen. One finger turns, two fingers zoom, the sheet follows its grip, the page itself stays put.
 
@@ -30,15 +30,16 @@ Software rendering on Linux, December 2026: 1 to 3 frames a second, so nothing h
 | What went wrong | Where | Now |
 |---|---|---|
 | Eyebrows missing, skin waxy with hard edges. Skin, fabric and vertex maps use the alpha channel of a PNG as a fourth number. WebKit multiplies the colours by it in `createImageBitmap`, whatever options are given. On average `skin_verts.png` arrived 47 of 255 off, `skin_micro.png` 35, `skin_masks2.png` 29. No error is reported. By their source all Safari branches read below do the same; only WebKit's `main` is repaired. | WebKitGTK, measured | A test with one pixel; browsers that fail it load these files through an `<img>`. All PNGs arrive exactly (`picture()` in `src/core/gl.js`). |
+| For a moment a small black ring or dot in the hair. A hair thinner than a pixel is often read a little beside its own edge, and there its colour ran on below zero: in every one of 25 frames looked at, once dark enough to show. | WebKitGTK and Chromium, so probably every browser | Hair colours stop at zero (`hair.glsl.js`), and so does the finished picture (`post.glsl.js`). In 45 frames in WebKitGTK and 25 in Chromium after that nothing was below zero. |
 | The whole page froze for good when somebody was about to speak, in 2 of 7 visits with a sound card. The app asks for `AudioContext.outputLatency` in every frame; Firefox holds the lock of its sound graph while it waits for the sound process, and there PulseAudio waits for the callback that wants the same lock (`MediaTrackGraph.cpp`, `cubeb-pulse-rs`; seen in the stacks of the frozen process). | Firefox on Linux | There a fixed 40 ms are used and nothing is asked (`talk.js`). In 44 visits after that one more stopped around the same point; its cause was not found. |
 | The bar at the start did not move and showed no megabytes while the 9.7 MB of the body arrived, 22 s at 4 Mbit/s: one number format was missing from a table, so the total was not a number. | every browser | It moves from the first second (`main.js`). |
 | With the on-screen keyboard open the text box and "Say it" were both out of sight. | phone screens | While somebody types on a phone the panel makes room and both stay visible (`device.js`, class `typing`). |
 | Safari moves the visible part of the page down to the text box; the app did not follow, so its top was cut off and a strip below stayed empty. | phone screens, WebKit's source | The app follows the visible part. |
-| On its side with a camera notch the panel lost the width of the notch: sliders were stubs, the box "Render photo" was cut off on the left. On the smallest screens words stuck out of their buttons. | phone screens | The panel is wider by the notch, the small screens have tighter rules (end of `app.css`). |
-| After another app had been in front, the graphics memory was gone and a message asked to reload. | phone screens (loss forced) | The page loads again by itself, once in two minutes at most, and not while an unsaved person would be lost. In view the message stays. |
+| On its side with a camera notch the panel lost the width of the notch: sliders were stubs, the box "Render photo" was cut off on the left. The bar over the picture reached under the notch and into the home bar, the box "Render photo" down to the edge of the screen. On the smallest screens words stuck out of their buttons. | phone screens | The panel is wider by the notch, the bar, its menu and the box keep clear of both, "Render" stays in sight where the box has to scroll, the small screens have tighter rules (end of `app.css`). |
+| After another app had been in front, the graphics memory was gone and a message asked to reload. | phone screens (loss forced) | The page loads again by itself, once in two minutes at most. The message stays when that would lose something: somebody made from a photo who could not be stored, a picture that is being made or is open and not yet saved, anything else that is open on top. It also stays when the graphics memory goes in full view. |
 | Speech was silent on an iPhone with the ringer switched off. | read only | See "Silent switch" below. |
 | The keyboard for numbers had no minus sign on an iPhone. | read only | Fields that may go below zero ask for the full keyboard. |
-| Photos of 24 or 48 megapixels were opened twice at the same time, up to 200 MB each. | read only | On touch screens a large one is opened once. |
+| Photos of 24 or 48 megapixels were opened twice at the same time, up to 200 MB each. | read only | On touch screens anything above 1.5 MB and every HEIC is opened once. |
 | In Safari 16.4 to 16.6 the photo reader's cut-out failed on the page itself: `OffscreenCanvas` exists there without WebGL. | read only | On the page an ordinary canvas is used. |
 | A long press on the picture marked text around it. | read only | Switched off for the picture. |
 
@@ -64,7 +65,7 @@ Each line was checked in the source of WebKit (branches `safari-7618` = Safari 1
 
 Open the app's address in Safari (iPhone) and in Chrome (Android). Write down the phone, its system version and the number of the first step that goes wrong, with a screenshot.
 
-1. **Start** (1 min). The bar fills, a face appears. *Wrong:* grey clay instead of skin, black or pink patches, a skin that looks flat or blotchy on lips, nose and ears, a message.
+1. **Start** (1 min). The bar fills, a face appears. *Wrong:* grey clay instead of skin, black or pink patches, small black dots or rings, a skin that looks flat or blotchy on lips, nose and ears, a message.
 2. **Look** (30 s). One finger turns the person, two fingers zoom and move, a double tap goes closer. The page itself must not zoom or scroll. Press "Whole body". Note the frames a second at the top.
 3. **Panel** (30 s). Pull the panel up and down by its grip. Move a slider under Face with a finger on its knob; tap beside the knob: it jumps there. Tap the number and type `-0.5`: the keyboard needs a minus sign.
 4. **People, hair, clothes** (45 s). Tap two other people, a long hair style, a hoodie, round glasses.

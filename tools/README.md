@@ -31,8 +31,8 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `people/*` | `assets/people/*`: the built-in people |
-| `shot.mjs` | a still of the app without a window, for tests |
 | `visit.mjs` | a visit to the app in Firefox or WebKitGTK with real clicks, for tests (needs Xvfb and that browser; `../docs/BROWSERS.md`) |
+| `shot.mjs` | a still of the app without a window, for tests |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
 

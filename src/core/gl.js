@@ -31,7 +31,7 @@ const exact = gl => keeps ||= (async () => {
   } catch { return false; }
 })();
 /** The file's own numbers go into the texture: not flipped, not multiplied by alpha, no colour profile. */
-export const plainPixels = gl => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); };
+const plainPixels = gl => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); };
 /** A picture file, ready for texImage2D and with its colours untouched. Call close() afterwards. */
 export async function picture(gl, blob) {
   if (blob.type === 'image/jpeg' || await exact(gl)) return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
