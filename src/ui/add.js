@@ -60,7 +60,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || e.code === 'model'; if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
     buttons(again && ['Try again', () => restart(r.file), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file)], ['Choose another photo', () => { close(); pick(); }, !again], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
   }
-  const restart = f => { const back = run.back; close(false); start(f); if (run) run.back = back; };
+  const restart = f => { const { back, figure: body } = run; close(false); start(f); if (run) { Object.assign(run, { back, figure: body }); figure.sync(); } };
   function cancel() { if (!run) return; run.ctl.abort(); toast('Stopped. Nothing was kept.'); close(); }
 
   async function start(file) {
@@ -74,7 +74,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
       const tidy = Promise.resolve(job).catch(() => null).then(async p => { if (p?.id) { await E.people.remove?.(p.id); S.forget(p.id); } if (E.people.current?.id !== before.person) await S.apply(before); app.people?.refresh(); }).catch(console.warn);
       if (signal.aborted || e?.code === 'cancelled') { if (run === r) close(); return; } await tidy; if (run === r) trouble(e); return;
     }
-    if (S.get('body:figure') !== (r.figure || 0)) { S.raw('body:figure', r.figure || 0); S.save(); }   // chosen only after the person was put together
+    if (S.get('body:figure') !== (r.figure || 0)) { S.base.body.figure = r.figure || 0; S.raw('body:figure', r.figure || 0); S.save(); }   // chosen only after the person was put together; still their own body, which Reset keeps
     app.paused = false; app.people?.refresh(); app.panel.show('People'); rig.setView('face', { instant: true, front: true }); await new Promise(f => setTimeout(f, 30)); app.afterDemo = () => { app.sheet?.nudge?.(); app.people?.welcome?.(person); }; await build.play(0, { short: true, picture: scan.portrait() }); close(false); if (!build.active) app.demoDone();
   }
   const pick = () => { if (!can()) return toast('Making a person from a photo is not available here.'); input.click(); warm(); };
