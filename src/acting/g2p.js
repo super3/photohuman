@@ -49,21 +49,23 @@ function figures(t) {
   R(/[\u2010\u2011]/g, '-'); R(/\s*\u2212\s*(?=[$£€¥₹]?\d)/g, ' minus '); R(/(^|[\s(])-(?=[$£€¥₹]\d)/g, '$1minus ');
   R(/(\d)\s?['\u2032]\s?(\d{1,2})\s?(?:"|''|\u2032\u2032)/g, '$1 foot $2'); R(/(\d\s?(?:ft|feet|foot)\.?\s?\d{1,2})\s?in\b(?:\.(?=\s+[a-z]))?/g, '$1 inches');
   // squares, cubes and other powers; a small number after a word belongs to a footnote
-  { const f = (m, a, u, e, i, s) => `${a.trim()} ${e === '3' ? 'cubic' : 'square'} ${unit(u, !a.trim() || one(i, s))}`; R(/(\d\s?|\b)(km|cm|mm|m|ft|mi)\^([23])(?!\d)/g, f); R(/(\d\s?)(km|cm|mm|m|ft)([23])\b/g, f); R(/(\d)\s?sq\.?\s?(ft|mi|km|m)\b(\.?)/gi, (m, a, u, p, i, s) => f(m, a, u, '2', i, s) + (AFTER.test(s.slice(i + m.length)) ? '' : p)); }
+  R(/\/(?=(?:km|cm|mm|m|ft|mi)\^?[23]\b)/g, ' per '); { const f = (m, a, u, e, i, s) => `${a.trim()} ${e === '3' ? 'cubic' : 'square'} ${unit(u, !a.trim() || one(i, s))}`; R(/(\d\s?|\b)(km|cm|mm|m|ft|mi)\^([23])(?!\d)/g, f); R(/(\d\s?)(km|cm|mm|m|ft)([23])\b/g, f); R(/(\d)\s?sq\.?\s?(ft|mi|km|m)\b(\.?)/gi, (m, a, u, p, i, s) => f(m, a, u, '2', i, s) + (AFTER.test(s.slice(i + m.length)) ? '' : p)); }
   R(/(\p{L}{2}(?!\^[23](?!\d))|[^\d\p{L})])\^-?\d+/gu, '$1'); R(/\^(-?)(\d+)/g, (m, n, e) => e === '1' && !n ? '' : /^[23]$/.test(e) && !n ? e === '2' ? ' squared ' : ' cubed ' : ` to the power of ${n && 'minus '}${cardinal(e)} `);
   // 1/4-1/2 inch, 1 1/2 - 2 cups, 1 1/2 cups, 1/2 kg, 1/2 an hour, 5 dollars a day
   X([`(?:\\b(\\d{1,3})\\s+)?\\b(\\d{1,2})/(\\d{1,2})(\\s?)${D}\\s?(?=(\\d{1,3})(\\s+\\d{1,2}/\\d|/\\d)?(?!\\d))`], (m, w, a, b, gap, z, f) => gap && !f && +z <= (+w || 0) + a / b ? m : `${w ? w + ' ' : ''}${a}/${b} to `);
   R(/(^|[^\d\s/]\s*)1\/2(?=\s+an?\b)/g, '$1half');
   X([`\\b(\\d{1,3})(?:\\s+|-)(\\d{1,2})/(2|3|4|5|6|8|10|12|16|32|64)\\b(?!/)(?:\\s?(${UNITS}|[mgl])\\b)?`, 'gi'], (m, w, a, b, u) => +a < +b ? `${w} and ${part(a, b, true)}${u ? ' ' + unit(u) : ''}` : m);
   X([`\\b(\\d{1,2})/(\\d{1,2})\\s?(${UNITS}|[mgl])\\b(?!/)`, 'gi'], (m, a, b, u) => { const w = unit(u, true); return +a < +b ? `${+a === 1 && +b === 2 ? 'half' : part(a, b) + ' of'} ${/^(ounce|hour)/.test(w) ? 'an' : 'a'} ${w}` : m; });
-  R(/(\d\s?(?:k|m|bn|[€£$])?)\/\s?(second|minute|hour|day|night|week|month|year|person)\b/gi, '$1 per $2');
+  R(/(\d\s?(?:k|m|bn|[€£$])?|[a-z]s)\/\s?(second|minute|hour|hr|day|night|week|month|year|person)\b/gi, (m, a, u) => `${a} per ${/^hr$/i.test(u) ? 'hour' : u}`);
   // days, months, dates
   for (const N of [DAY, MON]) X([`\\b(${N})\\.?\\s?${D}\\s?(${N})\\b`], (m, a, b) => `${whole(a)} to ${whole(b)}`);
+  X([`\\b((?:${MON})\\b\\.?\\s+\\d{1,4}(?:st|nd|rd|th)?(?:,\\s\\d{4})?)\\s?${D}\\s?(?=(?:${MON})\\b\\.?\\s+\\d)`], '$1 to '); X([`\\b(\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MON})\\b)\\s?${D}\\s?(?=\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MON})\\b)`], '$1 to ');
   X([`\\b(${DAY})\\b\\.?(?=,?\\s+(?:(?:${MON})\\b|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MON})\\b|\\d{1,2}(?:[:.]\\d\\d\\b|\\s?[ap]\\.?m\\b)))`], (m, a) => whole(a));
   X([`\\b(${MON})\\b\\.?(?=\\s+(?:\\d{1,2}(?:st|nd|rd|th)?\\b(?![:.]\\d|\\s?[ap]\\.?m\\b|\\s?%)|(?:1[1-9]|20)\\d\\d\\b))`], (m, a) => whole(a)); X([`\\b(\\d{1,2}(?:st|nd|rd|th)?\\s+)(${MON})\\b(?:\\.(?=\\s+\\d))?`], (m, d, a) => d + whole(a));
   // times: 5.30 pm, 1:30:45
   R(/\b((?:at|from|until|till|before|after|around)\s+\d{1,2})\.(00|15|30|45)(?=\s+(?:on|in the|to|today|tonight|tomorrow|this|every|sharp)\b)/gi, '$1:$2'); X([`\\b(\\d{1,2})\\.([0-5]\\d)(?=(?:\\s?${D}\\s?\\d{1,2}(?:[:.][0-5]\\d)?)?\\s?[ap]\\.?\\s?m\\b)`, 'gi'], '$1:$2'); R(/\b(\d{1,2}:[0-5]\d):([0-5]\d)\b(?!:|\s?[ap]\.?\s?m\b)/gi, (m, a, b) => +b ? `${a} and ${+b} second${+b > 1 ? 's' : ''}` : a);
   R(/(\d)\s?[-\u2012\u2013]\s?(?=[$£€¥₹]?\d[\d,.]*\s*=)/g, '$1 minus ');
+  X([`(\\d(?:\\s?[ap]\\.?m\\b\\.?)?)\\s?${D}\\s?(?=(?:12\\s)?(?:noon|midnight)\\b)`, 'gi'], '$1 to '); X([`\\b(noon|midnight)\\s?${D}\\s?(?=\\d)`, 'gi'], '$1 to ');
   // ranges: "to" between two numbers, with the currency said once. A dash with spaces around it may also join two thoughts (5 km - 30 minutes), so there both sides have to be of the same kind
   X([`(\\d[\\d.,]*)\\s?${D}\\s?(\\d[\\d.,]*)\\s?([€£$])(?=[\\s.,!?])`], '$1 to $3$2');
   X([`([$£€¥₹])\\s?(\\d[\\d,]*(?:\\.\\d+)?)(\\s?(?:k|m|bn|b|thousand|million|billion)\\b)?(\\s?)${D}\\s?(\\1?)\\s?(\\d[\\d,]*(?:\\.\\d+)?)(?![\\d/:]|-\\d)`, 'gi'], (m, c, a, x, gap, d, b) => gap && val(b) <= val(a) ? m : x || /\./.test(a + b) ? `${c}${a}${x || ''} to ${c}${b}` : `${a} to ${c}${b}`);
