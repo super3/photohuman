@@ -46,7 +46,7 @@ export async function create(engine) {
 
   function load(id) {
     if (!cache.has(id)) cache.set(id, (async () => {
-      const m = index[id], [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), m.map ? imageTexture(gl, base + m.map, { aniso: 8 }) : engine.flatFold ||= flat(gl), tiles.load(tilesOf(GARMENTS[id]))]), a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
+      const m = index[id], folds = m.map && imageTexture(gl, base + m.map, { aniso: 8 }), [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), folds || (engine.flatFold ||= flat(gl)), tiles.load(tilesOf(GARMENTS[id]))]).catch(e => { folds?.then(t => freeTex(gl, t), () => { }); throw e; }) /* it is tried again and again: without a part of it the folds must not stay behind */, a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
       const wg = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) wg[i] = a.bindWgt[i] / 65535;
       if (carry) { const s = human.meta.bodySliders.indexOf('figure') * human.nBody * 3, d = human.a.bodyDelta; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = wg[i * 4 + c], b = s + a.bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) carry[i * 3 + k] += w * d[b + k]; } }   // how the skin below moves with the figure slider: already part of the two simulations
       const carryM = carry?.slice(); if (carry) (human.meta.bodyMix || []).forEach((q, s) => { if (!m.mixed?.includes(q.name)) return; const { mixIdx: I, mixDelta: d } = human.a, z = new Float32Array(human.nBody); for (let i = 0; i < I.length; i++) z[I[i]] = d[s * I.length + i]; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) carryM[i * 3 + 2] += wg[i * 4 + c] * z[a.bindIdx[i * 4 + c]]; });   // and on the man's side so is the chest every man has (tools/bodymix.py), if the one it was draped on had it
@@ -62,11 +62,12 @@ export async function create(engine) {
     for (const { id } of worn) { const p = cache.get(id); cache.delete(id); if (p) cache.set(id, p); } const off = [...cache.keys()].filter(id => !worn.some(g => g.id === id));
     for (const id of off.slice(0, -SPARE)) { cache.get(id).then(g => { gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); if (g.fold !== engine.flatFold) freeTex(gl, g.fold); }, () => { }); cache.delete(id); }
   }
+  let turns = 0;
   /** Puts on a set of garments, all at once. */
   async function wear(ids) {
-    const key = ids.join(); if (key === wantKey) return job; wantKey = key; return job = (async () => {
-      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (cut()) await tiles.load([cut()]).catch(() => { }); if (wantKey !== key) return job;
-      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (wantKey !== key) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
+    const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
+      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); })))).filter(Boolean); if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
+      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
       masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
