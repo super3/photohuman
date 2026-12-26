@@ -25,7 +25,7 @@ export function* match(job, ms = 24000) {   // counts tries, not time, so that a
   const q = [0, 0, 0], cover = job.cover ? {} : null;
   /** Hair of these settings as the photo's camera would see it: how much of every cell it hides. */
   function* draw(S0) {
-    const st = SCALP[S0.style], K = st.K, dens = K < 9 ? .16 : K < 20 ? .07 : .05, it = G.scalp({ frizz: .5, clump: .5, thinning: 0, fade: .5, ...S0, density: dens }, job.eyes); let r; do { r = it.next(); } while (!r.done); const v = r.value; if (!v) return null; yield; const P = v.world, D = new Float32Array(w * h), k = 1 / (dens * CELL * CELL); let grown = 0;
+    const st = SCALP[S0.style], K = st.K, dens = K < 9 ? .16 : K < 20 ? .07 : .05, it = G.scalp({ frizz: .5, clump: .5, thinning: 0, fade: .5, ...S0, density: dens, outline: true }, job.eyes); let r; do { r = it.next(); } while (!r.done); const v = r.value; if (!v) return null; yield; const P = v.world, D = new Float32Array(w * h), k = 1 / (dens * CELL * CELL); let grown = 0;
     for (let i = 0, o = 0; i < v.n; i++) for (let e = 0; e < v.K; e++, o += 3) { cam(P, o, q, 0); const X = floor(q[0]), Y = floor(q[1]); let l = 0; if (e) l = hypot(P[o] - P[o - 3], P[o + 1] - P[o - 2], P[o + 2] - P[o - 1]); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (q[2] > zb[j] + .005 * s) continue; D[j] += l * v.wid[i] * k; grown++; }
     for (let j = 0; j < D.length; j++) D[j] = 1 - exp(-D[j]); return blur3(D, w, h);
   }

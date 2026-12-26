@@ -25,8 +25,8 @@ export class Store {
   }
   params() { const p = flat(this.e.params); for (const k in this.virtual) p[k] = this.virtual[k].get(); return p; }
   state() { const S = this.e.human.sliders; return { person: this.e.people?.current?.id ?? null, blend: this.blendState?.() ?? null, p: this.params(), face: { ...S.face }, body: { ...S.body } }; }
-  /** Remembers the present state; call before a change. Changes to one key during one gesture become one step. */
-  mark(key) { const now = performance.now(); if (key && this.last && this.last.key === key && (this.last.gesture === this.gesture || now - this.last.t < 700) && !this.future.length) { this.last.t = now; return; } this.last = { key, gesture: this.gesture, t: now }; this.past.push(this.state()); if (this.past.length > 120) this.past.shift(); this.future.length = 0; }
+  /** Remembers the present state; call before a change, or give it the state from before. Changes to one key during one gesture become one step. */
+  mark(key, was) { const now = performance.now(); if (key && this.last && this.last.key === key && (this.last.gesture === this.gesture || now - this.last.t < 700) && !this.future.length) { this.last.t = now; return; } this.last = { key, gesture: this.gesture, t: now }; this.past.push(was || this.state()); if (this.past.length > 120) this.past.shift(); this.future.length = 0; }
   edit(k, v) { if (same(this.get(k), v)) return; this.mark(k); this.raw(k, v); this.emit(k); this.save(); }
   /** Several changes as one step. */
   batch(changes) { this.mark(); for (const [k, v] of Object.entries(changes)) this.raw(k, v); this.emit(); this.save(); }
