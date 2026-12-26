@@ -10,10 +10,10 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 
 ## What it does
 
-- **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows and glasses are matched to the picture. It all happens on the device; the photo is never uploaded.
-- **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, draped clothes. Everyone has their own build, with height in feet and inches.
-- **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it, with matching lips.
-- **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, and ten places to stand in, each with its own light.
+- **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture. It all happens on the device; the photo is never uploaded.
+- **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
+- **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
+- **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
 | From a photo | Everyone has their own build |
@@ -42,20 +42,22 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People from photos
 
-**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until they are deleted. The likeness is good but not exact: older people can come out a little too young, wide smiles can show gaps between the teeth, and earrings are left out. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until they are deleted. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: tied-back hair can come out as a short cut, everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
 
 ## How it works
 
 1. **Shape.** The base mesh is Google's GNM head-and-body model. `tools/bake_geometry.py` packs it with 68 facial expressions, 27 face sliders and 12 body sliders. The browser morphs it on the CPU and bends it on the GPU.
 2. **People.** The built-in people are invented. `tools/people/` makes flat-lit portraits with an image model, fits the mesh to them, and writes the shape and the skin maps with the photo's light and shine removed. Photos that visitors add go through the same skin code.
-3. **Light.** Each room is a photographed panorama. `tools/bake_env.py` pulls out the windows and lamps as soft shadow-casting lights; the rest lights the person from every direction.
-4. **Picture.** `src/core/renderer.js` draws shadows, ambient occlusion, materials, skin scattering, hair, lens blur, bloom and a film-like tone curve, and smooths over time.
+3. **Places.** Each place starts as a photographed panorama. `tools/bake_env.py` pulls out the windows and lamps as soft shadow-casting lights; the rest lights the person from every direction. For the camera, `tools/bake_rooms.py` turns the same panorama into a small solid room, so walls and furniture stay put when the view turns.
+4. **Clothes.** Tops are draped once with a cloth simulation. While somebody moves, a small network ([NeDO](https://zhoujingyu.com/nedo/)) works out on the graphics chip how the cloth follows.
+5. **Voice.** [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small speech model, runs on the device. The lips follow the sounds found in the finished audio.
+6. **Picture.** `src/core/renderer.js` draws shadows, ambient occlusion, materials, skin scattering, hair, lens blur, bloom and a film-like tone curve, and smooths over time.
 
 | Folder | What |
 |---|---|
 | `src/` | the app: `core` (renderer), `materials`, `hair`, `acting`, `photo`, `ui` |
 | `assets/` | everything it loads: mesh, people, clothes, rooms, voices |
-| `vendor/` | ONNX Runtime Web and MediaPipe, unchanged apart from one comment |
+| `vendor/` | ONNX Runtime Web, MediaPipe and the voice runtime |
 | `tools/` | the scripts that made the assets, see [`tools/README.md`](tools/README.md) |
 | `docs/` | [design and module contracts](docs/DESIGN.md), [photo to person](docs/PHOTO.md), [credits](docs/CREDITS.md) |
 
