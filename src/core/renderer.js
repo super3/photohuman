@@ -1,11 +1,12 @@
 // The engine: owns the human, environment, lights, camera and every pass. Materials plug in through addMaterial().
-import { Program, Block, target, freeTarget, texture, fullscreen, FULL_VS, solid, F } from './gl.js';
+import { Program, Block, target, freeTarget, texture, freeTex, fullscreen, FULL_VS, solid, F } from './gl.js';
 import * as M from './math.js';
 import { Human } from './human.js';
 import { Environment } from './env.js';
 import { COMMON, VERTEX } from '../shaders/common.glsl.js';
 import * as POST from './post.glsl.js';
 import { Room } from './room.js';
+import { soles, sheet, trace } from './sole.js';
 
 const FRAME_FIELDS = [
   ['uVP', 'mat4'], ['uVPnj', 'mat4'], ['uPrevVP', 'mat4'], ['uView', 'mat4'], ['uInvVP', 'mat4'], // jittered, unjittered, previous unjittered
@@ -138,12 +139,17 @@ export class Engine {
         const c = (l0 + w[0] + l1 - w[1]) / 2, h = Math.max(.02, (l1 - w[1] - l0 - w[0]) / 2); return [X + u * c, Z + v * c, u * h, v * h, w[0], w[1]]; });
       const k = H.sliders.body.weight || 0, hip = J[1], neck = J[13]; G.body = [...G.foot.map((f, i) => [[f[0] - f[2] * .5, y + .09, f[1] - f[3] * .5], .072 + .012 * k, [(i ? -1 : 1) * .088, hip - .03, J[2]]]), [[0, hip, J[2]], .15 + .03 * k, [0, neck - .1, J[14] - .02]], [[0, neck + .1, J[14] + .03], .088, [0, neck + .2, J[14] + .03]]];
     }
-    const E = this.env, m = E.cur.meta, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y + .05, G.y + .5, eye[1]); // the feet are in the picture, or nearly
-    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(W, p), f = E.cur.floor; if (G.seen && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
+    const E = this.env, m = E.cur.meta, W = H.J[0], T = H.stand, X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y + .05, G.y + .5, eye[1]); // the feet are in the picture, or nearly
+    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = (p, m = W) => M.xform(m, p), f = E.cur.floor; if (G.stand) this._soles(); if (G.seen && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
     G.view = { proj, view, eye, turn: [Math.cos(E.yaw), Math.sin(E.yaw)], floor: G.y, ray: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0] };
     const s = 1 / (5.2 * m.height), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
-    G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], uFoot: G.foot.flatMap(f => { const p = at([f[0], G.y, f[1]]); return [p[0], p[2], f[2], f[3], f[4], f[5], 0, 0]; }), uBody: G.body.flatMap(([a, r, b]) => [...at(a), r, ...at(b), 0]),
+    G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], tSole: this.soleTex || this.white, uSole: [T[0], T[8], T[12], T[14], ...(G.sole?.[0] || [9, 9, 1, 1]), ...(G.sole?.[1] || [9, 9, 1, 1])], uBody: G.body.flatMap(([a, r, b], i) => [...at(a, i < 2 ? T : W), r, ...at(b), 0]),
       uKeyD: [0, 1, 2].flatMap(i => key[i] ? [...key[i], Math.tan(Math.max(L[i].rad, SOFT) * 1.5)] : z4), uKeyC: [0, 1, 2].flatMap(i => kc[i] ? [...kc[i], 0] : z4), uAmb: amb, uGndE: amb.map((a, k) => a + kc.reduce((n, c) => n + c[k], 0) + this.lamps.reduce((n, l) => n + l.irr[k] * Math.max(0, l.dir[1]) / Math.PI, 0)) };
+  }
+  /** The dark line where the shoes touch the floor (see sole.js). Made again when the feet have changed and nobody is dragging a slider any more. */
+  _soles() {
+    const H = this.human, G = this.ground, now = performance.now(); if (G.sv !== H.shapeVersion) { G.sv = H.shapeVersion; G.at = now; G.due = true; } if (!G.due || this.soleTex && !this.photo && now - G.at < 150) return; G.due = false; const mark = trace(H); if (mark === G.mark) return; G.mark = mark;
+    const gl = this.gl, S = soles(H, G.y), { w, h, data } = sheet(S); G.sole = S.map(s => s.box); if (this.soleTex) freeTex(gl, this.soleTex); this.soleTex = texture(gl, w, h, 'R8', data, { filter: 'linear' });
   }
   _each(fn) { for (const m of this.materials) if (m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
   _scene(w, h, photo) {                                  // renders one jittered image into rt.c

@@ -2,7 +2,7 @@
  {
   "id": "samuel",
   "name": "Samuel",
-  "blurb": "Age 64",
+  "age": 64,
   "params": {
    "hair": {
     "style": "coils",
@@ -71,7 +71,7 @@
  {
   "id": "ingrid",
   "name": "Ingrid",
-  "blurb": "Age 31",
+  "age": 31,
   "params": {
    "hair": {
     "style": "longwavy",
@@ -126,7 +126,7 @@
  {
   "id": "mei",
   "name": "Mei",
-  "blurb": "Age 27",
+  "age": 27,
   "params": {
    "hair": {
     "style": "bob",
@@ -181,7 +181,7 @@
  {
   "id": "arjun",
   "name": "Arjun",
-  "blurb": "Age 34",
+  "age": 34,
   "params": {
    "hair": {
     "style": "sidepart",
@@ -238,7 +238,7 @@
  {
   "id": "rosa",
   "name": "Rosa",
-  "blurb": "Age 53",
+  "age": 53,
   "params": {
    "hair": {
     "style": "medium",
@@ -287,7 +287,7 @@
  {
   "id": "tomas",
   "name": "Tomas",
-  "blurb": "Age 46",
+  "age": 46,
   "params": {
    "hair": {
     "style": "short",

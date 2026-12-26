@@ -2,7 +2,7 @@
  {
   "id": "samuel",
   "name": "Samuel",
-  "blurb": "Age 64",
+  "age": 64,
   "scale": 5.2135152465739843e-05,
   "thumb": "samuel/thumb.jpg",
   "mesh": "samuel/mesh.bin",
@@ -75,7 +75,7 @@
  {
   "id": "ingrid",
   "name": "Ingrid",
-  "blurb": "Age 31",
+  "age": 31,
   "scale": 5.2092856212035566e-05,
   "thumb": "ingrid/thumb.jpg",
   "mesh": "ingrid/mesh.bin",
@@ -135,7 +135,7 @@
  {
   "id": "mei",
   "name": "Mei",
-  "blurb": "Age 27",
+  "age": 27,
   "scale": 5.2130602752234616e-05,
   "thumb": "mei/thumb.jpg",
   "mesh": "mei/mesh.bin",
@@ -195,7 +195,7 @@
  {
   "id": "arjun",
   "name": "Arjun",
-  "blurb": "Age 34",
+  "age": 34,
   "scale": 5.219247824871552e-05,
   "thumb": "arjun/thumb.jpg",
   "mesh": "arjun/mesh.bin",
@@ -257,7 +257,7 @@
  {
   "id": "rosa",
   "name": "Rosa",
-  "blurb": "Age 53",
+  "age": 53,
   "scale": 5.211903417417149e-05,
   "thumb": "rosa/thumb.jpg",
   "mesh": "rosa/mesh.bin",
@@ -311,7 +311,7 @@
  {
   "id": "tomas",
   "name": "Tomas",
-  "blurb": "Age 46",
+  "age": 46,
   "scale": 5.2182326685047005e-05,
   "thumb": "tomas/thumb.jpg",
   "mesh": "tomas/mesh.bin",

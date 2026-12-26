@@ -8,8 +8,11 @@ export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 const MATS = 70;                            // joints and helpers together, see _rig()
-/** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton. */
-export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}];};\n`;
+/** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton; and how the feet stand.
+ *  Nobody moves the legs yet, so for now stand() keeps the feet where they stand while the hips move; what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights. Gives what to add to the matrix of the joints.
+ *  It works on everything that hangs on hips and legs (`human.isLeg`: joints 0, 16 to 23 and their helpers), as if the legs were straight. Once feet are held by the joints of the legs this has to go, or they would move twice. */
+export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}],uStand;vec4 uLegs;}; vec4 onLegs(uvec4 i){return vec4(equal(i,uvec4(0)))+vec4(greaterThan(i,uvec4(15)))*vec4(lessThan(i,uvec4(24)))+vec4(greaterThan(i,uvec4(53)))*vec4(lessThan((i+2u)&7u,uvec4(4)));}
+mat4 stand(float y,uvec4 i,vec4 w){return (1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,onLegs(i))*(uStand-uJ[0]);}\n`;
 const FS_SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -18,6 +21,7 @@ vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tC
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
  uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
  o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.);
+ o.xyz+=(stand(r.y,i,w)*p).xyz;
 #ifdef CLOTH
  o.xyz+=moved(t);
 #endif
@@ -56,15 +60,15 @@ export class Human {
     this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
     this._static(0, this.nGeo, a.skinIdx, a.skinWgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
-    this.bones = new Block(gl, 'Bones', [['uJ', 'mat4', MATS]]); this.bonesLast = new Block(gl, 'Bones', [['uJ', 'mat4', MATS]]); // now and one frame ago; the second only reaches the graphics chip when somebody uploads it
-    this.J = Array.from({ length: MATS }, (_, j) => { const m = this.bones.get('uJ', j); m.set(ident()); return m; }); this.head = ident(); this.prevHead = ident();
+    const B = [['uJ', 'mat4', MATS], ['uStand', 'mat4'], ['uLegs', 'vec4']]; this.bones = new Block(gl, 'Bones', B); this.bonesLast = new Block(gl, 'Bones', B); // now and one frame ago; the second only reaches the graphics chip when somebody uploads it
+    this.J = Array.from({ length: MATS }, (_, j) => { const m = this.bones.get('uJ', j); m.set(ident()); return m; }); this.stand = this.bones.get('uStand'); this.stand.set(ident()); this.turned = 0; /* the feet: they only turn, about the middle of the body */ this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
   }
   /** Names, parents and numbers of the joints (docs/DESIGN.md, "Skeleton"). The first 16 are what a saved person holds; legs, fingers and the helpers against twisting come after them, from tools/rig.py. */
   _skeleton(m) {
     const { joints, parents, helpers } = m.rig || { joints: [], parents: [], helpers: [] }; this.names = [...m.joints, ...joints]; this.parents = [...m.parents, ...parents]; this.nJ = this.names.length; const I = this.jointIndex = Object.fromEntries(this.names.map((n, i) => [n, i]));
     this.helpers = helpers.map(h => ({ of: I[h.of], by: I[h.by], share: h.share - (h.of === h.by ? 1 : 0), axis: h.axis })); this.main = Uint8Array.from({ length: MATS }, (_, j) => j < this.nJ ? j : this.helpers[j - this.nJ]?.of ?? 0); // the joint a helper belongs to
-    this._arm = Int8Array.from({ length: MATS }, (_, j) => { const q = /^(left|right)_(arm|elbow|hand)/.exec(this.names[this.main[j]]); return q ? q[1] === 'left' ? 1 : -1 : 0; }); this.isArm = Uint8Array.from(this._arm, Math.abs);
+    this._arm = Int8Array.from({ length: MATS }, (_, j) => { const q = /^(left|right)_(arm|elbow|hand)/.exec(this.names[this.main[j]]); return q ? q[1] === 'left' ? 1 : -1 : 0; }); this.isArm = Uint8Array.from(this._arm, Math.abs); this.isLeg = Uint8Array.from({ length: MATS }, (_, j) => j < this.nJ + helpers.length && /^hips$|_(leg|knee|foot|toe_base)$/.test(this.names[this.main[j]]) ? 1 : 0);
   }
   /** Which arm a joint or helper belongs to, fingers included: 1 left, -1 right, 0 none. Ask this and never the number: legs come after the arms. */
   arm(j) { return this._arm[j]; }
@@ -161,7 +165,7 @@ export class Human {
     const { J, parents: N, joints: p, pose: q, root: r } = this; this.prevHead.set(this.head);
     for (let j = 0, o = 0; j < this.nJ; j++, o += 3) if (N[j] >= 0) bend(J[N[j]], q[o], q[o + 1], q[o + 2], p, o, J[j]); else { const m = rotAbout(q.subarray(o, o + 3), p.subarray(o, o + 3), J[j]); m[12] += r[0]; m[13] += r[1]; m[14] += r[2]; }
     for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
-    this.head.set(J[5]);
+    rotAbout([0, this.turned, 0], p.subarray(0, 3), this.stand); this.bones.set('uLegs', [.08, 1 / (p[1] - .08), 0, 0]); this.head.set(J[5]);
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
@@ -175,7 +179,11 @@ export class Human {
   normals(y, rows) { fullscreen(this.gl, this.pNrm, this.rtNrm, { tPos: this.posTex, tRing: this.tRing }, [0, y, W, rows]); }
   get posTex() { return this.rtPos[this.flip].tex[0]; } get prevPosTex() { return this.rtPos[this.flip ^ 1].tex[0]; } get nrmTex() { return this.rtNrm.tex[0]; }
   /** Where a vertex is now, as its joints carry it (expression included, moving cloth not): worked out on the processor, for picking and focus. */
-  posed(i, out = [0, 0, 0]) { const { cur: c, skinI: I, skinW: V, J } = this, o = i * 4, x = c[o], y = c[o + 1], z = c[o + 2]; let a = 0, b = 0, d = 0, s = 0; for (let k = o; k < o + 4; k++) { const w = V[k], m = J[I[k]]; if (!w) continue; s += w; a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); d += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); } out[0] = a / s; out[1] = b / s; out[2] = d / s; return out; }
+  posed(i, out = [0, 0, 0]) {
+    const { cur: c, skinI: I, skinW: V, J } = this, o = i * 4, x = c[o], y = c[o + 1], z = c[o + 2], put = (m, w) => { a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); d += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); }; let a = 0, b = 0, d = 0, s = 0, leg = 0;
+    for (let k = o; k < o + 4; k++) { const w = V[k]; if (!w) continue; s += w; put(J[I[k]], w); if (this.isLeg[I[k]]) leg += w; }
+    if (leg) { const [low, f] = this.bones.get('uLegs'), w = leg * (1 - Math.min(1, Math.max(0, (y - low) * f))); put(this.stand, w); put(J[0], -w); } /* as stand() in the shader */ out[0] = a / s; out[1] = b / s; out[2] = d / s; return out;
+  }
   /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
   restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }
 }
