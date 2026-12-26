@@ -33,15 +33,15 @@ export function createPeople({ engine: E, store: S, app }) {
     if (removing > performance.now()) return; removing = Infinity; try { await drop(p); } finally { removing = performance.now() + 700; }
   }
   async function drop(p) {
-    const next = after(p); S.mark(); const job = S.person(next.id, { history: false }); sync(); job.catch(() => {});
-    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } if (!await gone(p)) return; S.emit(); S.save(); /* now, not when the hair of the next one is there: what is stored still names p */ toast(`${p.name} was deleted.`, 12000, { label: 'Undo', run: () => S.undo() });
+    const next = after(p); S.mark(); S.leave(next.id); const off = P.unkeep(p.id), job = S.person(next.id, { history: false }), turn = S.swaps; sync(); job.catch(() => {}); // off the device at once: whoever presses Delete and closes the page does not wait for the next one
+    try { await Promise.race([job, S.there]); } catch (e) { console.warn(e); S.past.pop(); S.leave(); await off; await P.keep(p.id); S.save(); refresh(); return toast(`${p.name} is still here, because ${next.name} could not be loaded. Check the connection and try again.`); } S.leave(); await off; if (S.swaps !== turn && !S.going && P.current?.id === p.id) return void P.keep(p.id).then(() => S.save()); /* undone before the next one was there */ if (!await gone(p)) return; S.emit(); S.save(); /* now, not when the hair of the next one is there: what is stored still names p */ toast(`${p.name} was deleted.`, 12000, { label: 'Undo', run: () => S.undo() });
   }
   /** Who is shown once p is gone: the last one before, or the first of the cast. */
   const after = p => { const past = S.past.findLast?.(s => s.person && s.person !== p.id && P.list.some(x => x.id === s.person))?.person; return P.list.find(x => x.id === past) || P.list.find(x => !x.local); };
   /** Takes p off the device; says so if that did not work. */
   async function gone(p) { await P.remove(p.id); refresh(); if (!P.list.includes(p)) return true; toast(`${p.name} could not be deleted, because the browser’s storage does not answer. Reload the page and try again.`, 12000); }
   /** Somebody who cannot be opened is not on screen and has no Delete button, only the one in the message. */
-  async function discard(p) { if (await gone(p)) { S.forget(p.id); toast(`${p.name} was deleted.`); } }
+  async function discard(p) { if (!await gone(p)) return; if (E.failed?.person?.id === p.id) S.guard = false; /* what is saved is theirs */ S.forget(p.id); toast(`${p.name} was deleted.`, 12000, p.data && { label: 'Undo', run: () => P.restore(p.id) }); /* they may only have failed to open this time */ }
   /** Another tab has deleted p: they go here too, as soon as nothing else is going on and somebody looks. */
   if (P) P.lost = async p => {
     while (document.hidden || app.build?.active || app.photo?.busy || app.add?.active) await new Promise(r => setTimeout(r, 500)); await S.idle(); if (!P.list.includes(p) || await P.has(p.id)) return; // brought back there in the meantime

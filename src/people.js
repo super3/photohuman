@@ -114,6 +114,8 @@ export async function create(engine) {
       try { if (!there) await shelf.drop(id); } catch (x) { console.warn(x); if (kept && !list.includes(e)) { gone.delete(id); e.saved = true; list.splice(Math.min(at, list.length), 0, e); say(); return null; } } // somebody who was never stored is gone all the same
       if (was && self.current?.id === id) await self.load(list[Math.min(at, list.length - 1)].id); free(id); say(); if (shelf.state === 'full') for (const x of list.filter(x => x.local && !x.saved)) self.keep(x.id); /* there may be room for them now */ return e;
     },
+    /** Takes a local person off the device at once although they are still on screen; keep(id) stores them again. */
+    async unkeep(id) { const e = list.find(x => x.id === id && x.local); if (e?.saved) try { e.data ||= await shelf.body(id); await shelf.drop(id); e.saved = false; } catch (x) { console.warn(x); } },
     async restore(id) { const g = gone.get(id); if (!g) return null; gone.delete(id); list.splice(Math.min(g.at, list.length), 0, g.e); say(); await self.keep(id); return g.e; },
     update() { dress(); },
     controls: [],

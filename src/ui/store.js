@@ -83,6 +83,11 @@ export class Store {
 
   /** Compact form: only what differs from the defaults; the scene also where it differs from the usual one, because the text may go on top of somebody else. */
   export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; if (s.blend) o.blend = s.blend; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k]) || (g === 'p' && k in this.scene && !same(s.p[k], this.scene[k]))) o[g][k] = s[g][k]; return o; }
+  /** The person on screen is being deleted and `id` comes next. Written down at once, with the scene and nothing of the person, because the page may close before the next one is there. leave() ends it. */
+  leave(id) {
+    this.frozen = null; if (!id) return; const { blend, p, ...o } = this.full(), own = this.own?.(this.e.people?.current) || {}, q = {}; for (const k in p) if (!this.personal(k) && !(k in own && same(own[k], p[k]))) q[k] = p[k];
+    this.frozen = { ...o, person: id, p: q, face: {}, body: {} }; if (this.due()) this.flush();
+  }
   /** Applies a saved or pasted form. Unknown keys, unknown choices and values of the wrong kind are ignored. Returns how many were used. */
   import(o) {
     let n = 0; const ok = (a, b) => a == null || (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b)) && Array.isArray(a) === Array.isArray(b) && (!Array.isArray(a) || (a.length === b.length && b.every((v, i) => typeof v === typeof a[i])))); const now = this.params(), R = this.ranges || {}, O = this.options || {};
