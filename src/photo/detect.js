@@ -1,5 +1,5 @@
 // Finds the faces in a photo: BlazeFace over the whole picture and over tiles of it, then one look with the landmark network at each candidate, which throws out false alarms and gives the exact box and the turn of the head.
-import { Nets, crop, around, iou, photoError } from './glr.js';
+import { around, iou, photoError } from './glr.js';
 /** Faces below this size (photo pixels, side of an equal square) cannot be modelled; turned further than this (degrees) they show too little; blind = share of the face that is covered or outside the picture. A face has a median sigma of 1 to 9 (in 448ths of the square), anything else more than 60. */
 export const LIMITS = { size: 80, yaw: 66, pitch: 48, sigma: 15, blind: .3 };
 
