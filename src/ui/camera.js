@@ -4,7 +4,9 @@ import { clamp, lerp, ease, calm } from './dom.js';
 const D = Math.PI / 180, wrap = a => ((a + 540) % 360 + 360) % 360 - 180, copy = s => ({ f: s.f.slice(), yaw: s.yaw, pitch: s.pitch, span: s.span, fov: s.fov });
 export const PITCH = [-32, 62], SPAN = [.075, 2.3];
 export class CameraRig {
-  constructor(engine, el) {
+  /** wheel: false leaves the mouse wheel to the page around the picture. */
+  constructor(engine, el, { wheel = true } = {}) {
+    this.wheel = wheel;
     this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.moved = 0; this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
     this.now = copy({ ...this.viewPose('face'), yaw: 0, pitch: 1.5, fov: 23 }); this.goal = copy(this.now); this._bind();
   }
@@ -87,7 +89,7 @@ export class CameraRig {
     const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) { mode = P.size > 1 ? 'pinch' : 'orbit'; this.vel = [0, 0]; return; } if (performance.now() - (last?.t ?? 0) > 80 || calm.matches || mode !== 'orbit') this.vel = [0, 0]; else this.vel = this.vel.map(v => clamp(v, -260, 260)); mode = this.drag = null; el.classList.remove('drag'); this.settled?.();
       if (e.type === 'pointerup' && e.pointerType !== 'mouse' && this.moved < 12) { const n = performance.now(), q = pos(e); if (n - tap < 340 && Math.hypot(q[0] - tapAt[0], q[1] - tapAt[1]) < 30) { this.refocus(...q); tap = 0; } else { tap = n; tapAt = q; } } };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('dblclick', e => { if (this.enabled && e.pointerType !== 'touch') this.refocus(...pos(e)); }); el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('wheel', e => { e.preventDefault(); if (!this.enabled) return; const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1); this.zoom(Math.exp(clamp(d, -160, 160) * (e.ctrlKey ? .009 : .0014)), ...pos(e)); this.settled?.(); }, { passive: false });
+    if (this.wheel) el.addEventListener('wheel', e => { e.preventDefault(); if (!this.enabled) return; const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1); this.zoom(Math.exp(clamp(d, -160, 160) * (e.ctrlKey ? .009 : .0014)), ...pos(e)); this.settled?.(); }, { passive: false });
     el.addEventListener('keydown', e => { if (!this.enabled || e.ctrlKey || e.metaKey) return; const s = e.shiftKey ? 3 : 1, k = e.key, o = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[k]; if (o) this.orbit(o[0] * s, o[1] * s); else if (k === '+' || k === '=') this.zoom(.86); else if (k === '-' || k === '_') this.zoom(1 / .86); else return; e.preventDefault(); this.settled?.(); });
   }
   save() { const g = this.goal, r = x => Math.round(x * 1e4) / 1e4; return { view: this.view, yaw: r(wrap(g.yaw)), pitch: r(g.pitch), span: r(g.span), fov: r(g.fov), f: g.f.map(r) }; }

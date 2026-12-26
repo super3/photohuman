@@ -52,7 +52,7 @@ async function build(el, wrap, o) {
     if (!E.people?.current || E.failed.person) throw err('network', 'The person could not be downloaded.', E.failed.person || E.failed.people);
 
     // ---- the parts of the app that work without its interface ----
-    const quality = new Quality(E, num(o.quality) ? clamp(o.quality, .1, 3) : 0), rig = new CameraRig(E, o.controls ? canvas : document.createElement('i')), S = new Store(E, scene); X = { E, S, rig, quality };
+    const quality = new Quality(E, num(o.quality) ? clamp(o.quality, .1, 3) : 0), rig = new CameraRig(E, o.controls ? canvas : document.createElement('i'), { wheel: o.controls !== 'turn' }), S = new Store(E, scene); X = { E, S, rig, quality };
     S.muted = true; S.wait = on => { S.hold = on ? performance.now() : 0; }; S.moduleDefaults = first; S.virtual.lens = { get: () => Math.round(12 / Math.tan(rig.goal.fov * D / 2)), set: v => rig.setLens(2 * Math.atan(12 / clamp(v, 14, 200)) / D), def: 59 };
     { const P = E.people; S.blendState = () => P.blended ? { id: P.blended.id, amount: P.blended.amount } : null; S.applyBlend = b => P.blend(b?.id || null, b?.amount ?? 0); } S.rebase(); S.learn();
 
@@ -157,7 +157,7 @@ async function build(el, wrap, o) {
     const [hand, drop] = shell(person);
 
     // ---- first picture ----
-    if (o.controls) { canvas.tabIndex = 0; canvas.setAttribute('role', 'application'); canvas.style.cursor = 'grab'; canvas.style.touchAction = o.controls === 'turn' ? 'pan-y' : 'none'; if (o.controls === 'turn') wrap.addEventListener('wheel', e => e.stopPropagation(), true); /* the page keeps its own scrolling */ } else canvas.setAttribute('role', 'img');
+    if (o.controls) { canvas.tabIndex = 0; canvas.setAttribute('role', 'application'); canvas.style.cursor = 'grab'; canvas.style.touchAction = o.controls === 'turn' ? 'pan-y' : 'none'; } else canvas.setAttribute('role', 'img');
     said(); size(); if (own) inFull(own) ? await S.applyBlend(own.blend || null).then(() => S.import(own)) : await apply(own); if (o.feeling) person.feel(o.feeling); aim({ view: 'face', yaw: 16, ...o.camera }, 0); quality.set(typeof o.quality === 'string' ? o.quality : 'auto');
     await E.settled(20000); still(); for (let i = 0; i < 3 && !gone; i++) frame(1 / 60); if (gone) throw gone; canvas.style.opacity = 1; ro.observe(wrap); io.observe(wrap); raf = requestAnimationFrame(loop); progress(1); return hand;
   } catch (e) { gone ||= e; X?.S.off.abort(); X = null; E?.destroy(); wrap.remove(); throw e; }
