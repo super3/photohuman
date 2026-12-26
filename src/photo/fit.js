@@ -2,7 +2,7 @@
 // The fit is a maximum-a-posteriori Levenberg-Marquardt over identity, expression, head and eye rotation, place, focal length and optical centre (pictures are often cropped). Terms follow the landmark fitter of GNM Prediction
 // (weights from each point's own uncertainty, statistical priors, robust loss); what differs is that the priors are true standard deviations and that the photo itself says how much expression to expect.
 import { get, around, iou, photoError } from './glr.js'; import { run, settle, judge, angles, LIMITS } from './detect.js';
-/** Photo + Face -> Fit, see docs/PHOTO.md. Rejects with .code 'too-small' | 'too-turned' | 'covered' | 'model' | 'cancelled'. */
+/** Photo + Face -> Fit, see docs/PHOTO.md. Rejects with .code 'too-small' | 'too-turned' | 'covered' | 'cut-off' | 'model' | 'failed' | 'cancelled'. */
 export const fitFace = (photo, face, opts = {}) => run('fit', photo, face, opts);
 
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };

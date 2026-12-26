@@ -12,7 +12,7 @@ const start = () => W ||= (async () => {
       w.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; if ('at' in d) return j.tell(d.at); jobs.delete(d.id); d.code ? j.no(photoError(d.code, d.text && new Error(d.text))) : j.ok(d.out); }; w.onerror = e => { e.preventDefault?.(); stop(new Error(e.message || 'worker')); }; return w; } catch (e) { w?.terminate(); console.info('photo worker:', e.message); }
   } return null;
 })();
-const stop = e => { const old = W; W = null; lastSent = null; old?.then(w => w?.terminate()); for (const j of jobs.values()) j.no(photoError('model', e)); jobs.clear(); };
+const stop = e => { const old = W; W = null; lastSent = null; old?.then(w => w?.terminate()); for (const j of jobs.values()) j.no(photoError('failed', e)); jobs.clear(); };
 /** op: 'find' | 'fit' | 'warm'. Rejects with .code from docs/PHOTO.md. */
 export async function run(op, photo, args, { base, signal, onProgress = () => {} } = {}) {
   base = new URL(base ?? 'assets/', globalThis.document?.baseURI || 'file:///').href; const gone = () => photoError('cancelled'); if (signal?.aborted) throw gone(); clearTimeout(idle); const w = await start(); if (signal?.aborted) throw gone();

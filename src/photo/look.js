@@ -252,6 +252,6 @@ function inWorker(job, signal, onProgress) {
   return new Promise((ok, no) => {
     let w, t; const end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }, stop = () => end(no, new Error('cancelled')); signal?.addEventListener('abort', stop);
     try { w = startWorker(new URL('./look.worker.js', import.meta.url).href); } catch (e) { return end(no, e); } t = setTimeout(() => end(no, new Error('no answer')), 8000);
-    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); w.postMessage(job); } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.look); };
+    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); try { w.postMessage(job); } catch (e) { end(no, e); } } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.look); };
   });
 }

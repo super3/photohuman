@@ -402,6 +402,6 @@ function inWorker(job, onProgress, signal) {
   return new Promise((ok, no) => {
     let w, t, began = false; const fail = (text, more) => end(no, Object.assign(new Error(text), { began }, more)), stop = () => end(no, cancelled()), end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }; signal?.addEventListener('abort', stop);
     try { w = startWorker(new URL('./texture.worker.js', import.meta.url).href); } catch (e) { return end(no, e); } t = setTimeout(() => fail('no answer'), 8000);
-    w.onerror = e => { e.preventDefault?.(); fail(e.message || 'blocked'); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); began = true; try { w.postMessage(job); } catch (e) { fail(e.message); } /* no room for a copy of the job */ } else if (d.error) fail(d.error, d.code && { code: d.code }); else if (d.fraction != null) onProgress?.(d.fraction); else end(ok, d.skin); };
+    w.onerror = e => { e.preventDefault?.(); fail(e.message || 'blocked'); }; w.onmessageerror = () => fail('out of memory'); w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); began = true; try { w.postMessage(job); } catch (e) { fail(e.message); } /* no room for a copy of the job */ } else if (d.error) fail(d.error, d.code && { code: d.code }); else if (d.fraction != null) onProgress?.(d.fraction); else end(ok, d.skin); };
   });
 }
