@@ -12,8 +12,8 @@ const VOICE_OF = { samuel: 'hugh', ingrid: 'maeve', mei: 'harper', arjun: 'easto
 /** The voices of earlier versions, as they stand in saved settings. */
 export const OLD = { af_heart: 'delia', af_bella: 'harper', bf_emma: 'maeve', am_michael: 'preston', am_puck: 'easton', bm_george: 'hugh' };
 export const voiceId = v => [v, Object.hasOwn(OLD, v) && OLD[v], VOICES[0].id].find(v => VOICES.some(x => x.id === v));
-/** The voice of somebody the visitor has not chosen one for. For people from photos the body's own setting decides (figure: -1 feminine .. 1 masculine), never the face; a beard counts as masculine. */
-export function suits(p, figure) { const v = p?.params?.acting?.voice || VOICE_OF[p?.id]; if (v) return voiceId(v); const b = p?.params?.beard?.style; return figure > .35 || (b && b !== 'none' && figure > -.35) ? 'easton' : 'harper'; }
+/** The voice of somebody the visitor has not chosen one for. For people from photos only the body that was chosen for them decides (figure: -1 feminine .. 1 masculine), never what the photo shows, a beard included; a neutral body starts with the first voice of the list. */
+export function suits(p, figure) { const v = p?.params?.acting?.voice || VOICE_OF[p?.id]; return v ? voiceId(v) : figure > .35 ? 'easton' : VOICES[0].id; }
 /** Letters the word lists cannot read: every script but the Latin one. */
 const FOREIGN = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u, READABLE = /[\p{Script=Latin}\d]/u;
 const abort = () => Object.assign(new Error('stopped'), { name: 'AbortError' }), LEAD = .035; // the picture is this much ahead: lips move first, and a frame takes time to appear
