@@ -11,13 +11,13 @@ export function colors({ n, out, c, L }) {
   const B = Array.from({ length: 10 }, () => [[], []]); for (let i = 0; i < n; i++) { if (out[i] || L[i] < .012 || L[i] > .85) continue; const b = B[min(9, floor(log(L[i] / .012) * 2.348))]; b[0].push(log(max(c[0][i], 1e-4) / L[i])); b[1].push(log(max(c[2][i], 1e-4) / L[i])); }
   let r = 0, b = 0, w = 0; for (const [u, v] of B) { if (u.length < 50) continue; r += (at(u, .9) - at(u, .1)) * u.length; b += (at(v, .9) - at(v, .1)) * v.length; w += u.length; } return w ? max(r, b * .6) / w : 1;
 }
-/** patch: look.js's patchOf() at a small scale. -> { photo, notes, sure: 0..1 }. */
-export function mend(photo, masks, patch) {
+/** patch: look.js's patchOf() at a small scale. all: the whole picture, when `photo` is only the part of it round the head. -> { photo, notes, sure: 0..1 }. */
+export function mend(photo, masks, patch, all = photo) {
   const { n, w, h, s, box, out, L, M, R } = patch, { width: W, height: H, data: D } = photo, notes = [], pick = (m, q) => { const v = []; for (let i = 0; i < n; i++) if (!out[i] && m[i] > .8 && R[i] < 128) v.push(L[i]); return v.length > 60 ? at(v, q) : 0; }, face = pick(M.face, .5), grey = colors(patch) < .075, top = []; let sure = 1;
-  for (let i = 0, d = 4 * max(1, floor(W * H / 40000)); i < D.length; i += d) top.push(LIN[max(D[i], D[i + 1], D[i + 2])]); const most = at(top, .995), gain = 1 + ss(.45, .3, most) * (min(8, .8 / max(most, .01)) - 1); // nothing in the whole picture is bright: it was exposed too briefly
-  let clip = 0, all = 0; { const [x0, y0] = masks.box; for (let y = 0; y < masks.height; y += 3) for (let x = 0; x < masks.width; x += 3) if (masks.face[y * masks.width + x] > 200) { const i = ((y + y0) * W + x + x0) * 4; all++; if (max(D[i], D[i + 1], D[i + 2]) >= 250) clip++; } }
+  for (let i = 0, A = all.data, d = 4 * max(1, floor(all.width * all.height / 40000)); i < A.length; i += d) top.push(LIN[max(A[i], A[i + 1], A[i + 2])]); const most = at(top, .995), gain = 1 + ss(.45, .2, most) * (min(8, .8 / max(most, .01)) - 1); // nothing in the whole picture is bright: it was exposed too briefly. Only a little at first, because it may also be somebody with dark skin in front of a dark wall
+  let clip = 0, full = 0; { const [x0, y0] = masks.box; for (let y = 0; y < masks.height; y += 3) for (let x = 0; x < masks.width; x += 3) if (masks.face[y * masks.width + x] > 200) { const i = ((y + y0) * W + x + x0) * 4; full++; if (max(D[i], D[i + 1], D[i + 2]) >= 250) clip++; } }
   if (grey) { sure *= .7; notes.push('The photo has no color, so all colors are a guess. You can change them under Skin, Eyes and Hair.'); }
-  if (gain > 2.2 || face * gain < .02) { sure *= .6; if (!grey) notes.push('The photo is very dark, so the skin color is a guess. You can change it under Skin.'); } else if (clip > all * .45) { sure *= .6; if (!grey) notes.push('The photo is very bright, so the skin color is a guess. You can change it under Skin.'); }
+  if (gain > 2.2 || face * gain < .02) { sure *= .6; if (!grey) notes.push('The photo is very dark, so the skin color is a guess. You can change it under Skin.'); } else if (clip > full * .45) { sure *= .6; if (!grey) notes.push('The photo is very bright, so the skin color is a guess. You can change it under Skin.'); }
   if (!grey && gain === 1) return { photo, notes, sure }; const o = new Uint8ClampedArray(D.length), G = LIN.map(v => v * gain);
   if (!grey) { for (let i = 0; i < D.length; i += 4) { o[i] = enc(G[D[i]]); o[i + 1] = enc(G[D[i + 1]]); o[i + 2] = enc(G[D[i + 2]]); o[i + 3] = 255; } return { photo: { ...photo, data: o }, notes, sure }; }
   // without color: brightness as it is, skin, hair, lips and dark eyes in ordinary colors, everything else grey
