@@ -111,7 +111,7 @@ void surface(inout Out o){
   vec3 flesh=uMean*vec3(.80,.66,.62)+vec3(.075,.040,.036);alb=mix(alb,flesh,max(wetLid*.6,socket*.85));alb=mix(alb,uMean*vec3(.62,.44,.40),pit*.9);}
  else alb=mix(alb,alb*vec3(1.05,.96,.95)+vec3(.03,.018,.016),nail);
 #ifdef MAKEUP /* src/materials/makeup.js, compiled only for people who wear any */
- if(head)alb=makeup(alb,max(max(wetLid,socket),max(sock,pit)),inner,oil);
+ if(head)alb=makeup(alb,max(max(wetLid,socket),max(sock,pit)),oil);
 #endif
  vec4 root=head&&uUnder>0.?texture(tUnder,TUV(vUV))*vec4(1,1,1,uUnder):vec4(0);if(root.a>.004)alb=mix(alb,root.rgb,root.a); /* short hair, its roots and their shadow */
  alb*=mix(1.,cavity,.45);alb=clamp(alb,.002,.92);
@@ -119,7 +119,7 @@ void surface(inout Out o){
  float shine=uS0.w,wet=max(wetLid*.9,max(sock,inner*.3));float rough=head?mix(.50,.35,oil):.50;rough=mix(rough,.44,M1.b);rough=mix(rough,.40,lid*.5);rough=mix(rough,mix(.47,.22,uS3.z),lips);rough=mix(rough,.24,wet*.8);rough=mix(rough,.24,nail);rough=mix(rough,.58,root.a*.8);
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
 #ifdef MAKEUP
- makeupRough(rough,Ns,Nd,var,oil);
+ makeupRough(rough,Ns,Ng,var,oil);
 #endif
  float a1=sqrt(min(sq(rough*rough)+var,.55)),a2=sqrt(min(sq(rough*rough*.38)+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=.18+.20*oil+.25*max(lips*.7,wet);float F0=mix(.028,.036,oil)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.);
 #ifdef MAKEUP

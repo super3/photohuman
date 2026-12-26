@@ -16,7 +16,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const empty = t => h('p.note.empty', null, t);
 
   const BUILD = {
-    'Make-up': () => { E.makeup?.warm(); return auto('Make-up'); },
+    'Make-up': () => { E.makeup?.warm(true); return auto('Make-up'); },
     People: () => [app.people.build(), ...auto('People'), mix(), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
     Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders, 'body', BODY), ...auto('Body')],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Light: light, Clothes: () => { const g = glasses(), L = auto('Clothes'); L.splice(1, 0, g); return L.filter(Boolean); /* right after the top: these two show in a portrait */ },
@@ -71,7 +71,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   function show(t) {
     if (!TABS.includes(t)) t = TABS[0]; if (cur) { tabs[cur].top = body.scrollTop; btn[cur].setAttribute('aria-selected', false); btn[cur].tabIndex = -1; tabs[cur].el.hidden = true; }
     cur = t; const b = btn[t]; b.setAttribute('aria-selected', true); b.tabIndex = 0; body.setAttribute('aria-labelledby', b.id);
-    if (!tabs[t]) { let g; try { g = (BUILD[t] || (() => auto(t)))(); } catch (e) { console.warn(`tab ${t}:`, e); g = []; } g = g.filter(Boolean); tabs[t] = { groups: g, el: h('div', null, g.length ? g.map(x => x.el || x) : empty(E.failed?.[t.toLowerCase()] ? `${t} could not be loaded. Reload the page to try again.` : `There is nothing to change here for this person.`)) }; body.append(tabs[t].el); }
+    if (!tabs[t]) { let g; try { g = (BUILD[t] || (() => auto(t)))(); } catch (e) { console.warn(`tab ${t}:`, e); g = []; } g = g.filter(Boolean); tabs[t] = { groups: g, el: h('div', null, g.length ? g.map(x => x.el || x) : empty(E.failed?.[t.toLowerCase().replace('-', '')] ? `${t} could not be loaded. Reload the page to try again.` : `There is nothing to change here for this person.`)) }; body.append(tabs[t].el); }
     tabs[t].el.hidden = false; body.scrollTop = tabs[t].top || 0; if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - bar.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); sync(); app.tabChanged?.(t); S.save();
   }
   function sync() { for (const g of tabs[cur]?.groups || []) g.sync?.(); undo.disabled = !S.past.length; redo.disabled = !S.future.length; const ks = cur ? resetKeys(cur) : []; reset.hidden = !ks.length; reset.disabled = !ks.some(k => S.changed(k)); }

@@ -38,8 +38,8 @@ export const FRAGMENT_PART = `in vec4 vMkA,vMkB;uniform sampler2D tEven;uniform 
 vec4 mkOn=vec4(0);vec3 mkTint=vec3(1); /* lip colour, pearl, gloss, powder (below 0) to glow; colour of the pearl */
 float mkNear(vec3 p,vec3 a,vec3 b,float r){vec3 d=b-a;p-=a;p-=d*saturate(dot(p,d)/dot(d,d));return exp(-dot(p,p)/(r*r));}
 float mkSeg(vec2 p,vec2 a,vec2 b){vec2 d=b-a;p-=a;return length(p-d*saturate(dot(p,d)/dot(d,d)));}
-/* off: where nothing holds (wet edge of the lids, mouth, nostrils); inner: towards the wet inside of the lips */
-vec3 makeup(vec3 alb,float off,float inner,float oil){
+/* off: where nothing holds (wet edge of the lids, mouth, nostrils) */
+vec3 makeup(vec3 alb,float off,float oil){
  vec3 q=vec3(abs(vMkA.x),vMkA.yz);float du=vMkB.z,dl=vMkB.w,ex=vMkB.x,ey=vMkB.y,WD=uMk[0].x,u=ex/WD,on=1.-off;vec2 t=TUV(vUV);
  /* the picture of the skin in three steps: this spot, the skin around it without hair, half the cheek. Their differences in absorbance are what foundation evens out. */
  vec3 raw=log(max(texture(tAlb,t).rgb,.004)),low=log(max(textureLod(tEven,t,0.).rgb,.004)),wide=log(max(textureLod(tEven,t,5.5).rgb,.004)),lf=wide-low,hf=low-raw;
@@ -49,13 +49,15 @@ vec3 makeup(vec3 alb,float off,float inner,float oil){
  float grain=raw.g-log(max(textureLod(tAlb,t,4.5).g,.004)),k=uMk[0].y,prime=uMk[0].z;if(k+prime>0.){
   float e=skin*max(max(k,prime)*smoothstep(17.,9.,du)*smoothstep(-.3,0.,u)*smoothstep(1.7,1.3,u),k*smoothstep(11.,5.,dl)*lidLow);alb*=exp(e*(lf*.95+max(hf,0.)*.85));lf*=1.-.95*e;hf-=max(hf,0.)*.85*e;
   float c=k*skin*max(mkNear(q,vec3(38,23,130),vec3(62,42,104),20.),mkNear(q,vec3(50,5,120),vec3(66,20,95),14.));c=min(c*1.3,1.);alb*=exp(c*lf*.8);lf*=1.-.8*c;
-  /* lips: bare ones absorb about this much more than the skin around them, less so on deep skin. Only what goes beyond the natural range comes off, so bare lips stay as they are. */
-  float m=uS2.w;vec3 D=low-log(max(textureLod(tAlb,t,2.5).rgb,.002)),bare=mix(vec3(.24,.58,.42),vec3(.14,.16,-.10),m);float worn=k*on*smoothstep(0.,.35,max(max(D.g-D.r-mix(.50,.12,m),D.g-mix(.76,.40,m)),D.r-.52));
-  alb*=exp(worn*(lipIn*(D-bare)+(1.-lipIn)*smoothstep(-3.5,-1.,vMkA.w)*max(hf,0.)*.85));}
+  /* lips: the mean colour of each against the clean skin around them tells whether they are painted. Bare ones are redder than pale skin (green against red), hardly redder than deep skin, and never far darker or lighter; a pink lower lip alone is natural too. Bare lips stay as they are; painted ones go to the colour bare ones have on such skin, keeping their fine lines. */
+  float m=0.,worn=1.;for(int j=0;j<2;j++){vec3 L=vec3(0),E=vec3(0);for(int i=0;i<3;i++){vec2 p=vec2(.48+.02*float(i),j==0?.519:.535);vec3 e=log(max(textureLod(tEven,p,0.).rgb,.004));E+=e/3.;L+=(e-log(max(textureLod(tAlb,p,3.).rgb,.002)))/3.;}
+   m=saturate(-.45-.5*log(dot(exp(E),vec3(.2126,.7152,.0722))));float deep=smoothstep(.2,.6,m);worn=min(worn,smoothstep(0.,.16,max(max(L.g-L.r-mix(.52,.16,deep),L.g-mix(.98,.55,deep)),max(L.r-.60,-.30-L.r))));}
+  worn*=k*sqrt(on);
+  if(worn>0.){vec3 D=mix(hf,low-log(max(textureLod(tAlb,t,2.5).rgb,.002)),smoothstep(1.,2.8,vMkA.w));alb*=exp(worn*smoothstep(-3.5,-1.,vMkA.w)*(D-smoothstep(-1.8,1.2,vMkA.w)*mix(vec3(.18,.54,.34),vec3(.15,.20,-.08),smoothstep(0.,.6,m))));}}
  /* ---- concealer: under the eyes, the sides of the nose, and red spots, which lose green and blue but keep their red; freckles darken in all three and stay ---- */
  k=uMk[1].z*skin;if(k>0.){float z=max(smoothstep(.6,3.5,dl)*smoothstep(20.,8.,dl)*lidLow,.7*mkNear(q,vec3(16,12,136),vec3(19,20,133),7.));alb*=exp(k*z*(lf*.85+vec3(.06,.07,.08)));lf*=1.-.85*k*z;float r=k*.75*smoothstep(.05,.16,hf.g-2.2*max(hf.r,0.))*(1.-hair);alb*=exp(hf*r);hf*=1.-r;}
  /* ---- foundation: evens patches first; only a lot of it begins to cover pores and freckles ---- */
- k=uMk[1].x*skin;if(k>0.){alb*=exp(lf*.75*k+hf*(1.-hair)*.33*k*k+uMk[1].y*sqrt(k)*vec3(.20,.25,.29));vec3 own=alb*exp(lf*(1.-.75*k)+hf*(1.-.33*k*k));alb=mix(alb,own,.12*k*(1.-hair));}
+ k=uMk[1].x*skin;if(k>0.){alb*=exp(lf*.75*k+hf*(1.-hair)*.33*k*k-uMk[1].y*sqrt(k)*vec3(.20,.25,.29));vec3 own=alb*exp(lf*(1.-.75*k)+hf*(1.-.33*k*k));alb=mix(alb,own,.12*k*(1.-hair));}
  mkOn.w=uMk[1].w*skin;
  /* ---- shade under the cheekbones, along the jaw, at the temples and beside the nose ---- */
  k=uMk[2].x*skin;if(k>0.){float z=mkNear(q,vec3(70,22,88),vec3(47,4,125),8.5);z=max(z,uMk[2].y*max(.85*mkNear(q,vec3(66,-8,80),vec3(42,-49,98),10.),.8*mkNear(q,vec3(66,72,92),vec3(60,96,98),13.)));z=max(z,uMk[2].z*.75*max(mkNear(q,vec3(9.5,56,132),vec3(9.5,28,152),3.6),mkNear(q,vec3(7.5,17,156),vec3(7.5,16,156),4.)));alb*=exp(-k*z*vec3(.46,.55,.56));}
@@ -77,17 +79,17 @@ vec3 makeup(vec3 alb,float off,float inner,float oil){
  k=uMk[12].w*skin;if(k>0.){vec2 p=q.xy;vec3 b=textureLod(tAlb,t,3.3).rgb;float z=smoothstep(3.,8.,p.x)*mix(.4,1.,smoothstep(7.,22.,p.x))*smoothstep(10.,5.5,min(mkSeg(p,vec2(9,70),vec2(31,77)),min(mkSeg(p,vec2(31,77),vec2(47,75)),mkSeg(p,vec2(47,75),vec2(60,65)))));
   z*=smoothstep(.06,.48,max((low.g-log(max(b.g,.004)))*2.4,uUnder>0.?1.3*textureLod(tUnder,t,1.5).a:0.));b*=.60*uMk[12].x;alb=mix(alb,mix(min(alb,b),b,.25+.4*uMk[12].y),k*z);}
  /* ---- lips: the edge is a line at a set distance, not a picture ---- */
- if(uMk[14].w>0.){float d=vMkA.w+uMk[13].y,w=fwidth(d)*.8+.18+uMk[15].y,c=smoothstep(-w,w,d)*on*(1.-.88*smoothstep(.45,1.,inner));
+ if(uMk[14].w>0.){float d=vMkA.w+uMk[13].y,w=fwidth(d)*.8+.18+uMk[15].y,c=smoothstep(-w,w,d)*on; /* over the whole lip, also where the two meet: it ends where the mouth begins */
   vec3 C=uMk[14].rgb*exp(clamp(grain,-.6,.4)*.45)*mix(vec3(1),vec3(.60,.50,.50),uMk[15].z*smoothstep(3.2,.5,d));alb*=exp(hf*.85*uMk[14].w*on*(1.-c)*smoothstep(-3.6,-.8,d)*(1.-hair)); /* own lip colour past the edge would show as a rim */alb=mix(alb,C,c*uMk[14].w);mkOn.x=c*max(uMk[14].w,uMk[15].x*.8);mkOn.z=c*uMk[15].x;mkOn.y*=1.-c;mkOn.w*=1.-c;}
  return alb;}
 /* powder scatters, cream shines, gloss fills the furrows and lies on top as a film */
-void makeupRough(inout float rough,inout vec3 Ns,vec3 Nd,inout float var,float oil){float m=mkOn.w;rough+=m<0.?-.17*m:-.11*m*(.5+oil);rough=mix(rough,uMk[13].z,mkOn.x);rough=mix(rough,.36,mkOn.y*.85);rough=clamp(rough,.12,.76);if(mkOn.z>0.){Ns=normalize(mix(Ns,Nd,.8*mkOn.z));var*=1.-.85*mkOn.z;}}
+void makeupRough(inout float rough,inout vec3 Ns,vec3 Ng,inout float var,float oil){float m=mkOn.w;rough+=m<0.?-.17*m:-.11*m*(.5+oil);rough=mix(rough,uMk[13].z,mkOn.x);rough=mix(rough,.36,mkOn.y*.85);rough=clamp(rough,.12,.76);if(mkOn.z>0.){Ns=normalize(mix(Ns,Ng,.85*mkOn.z));var*=1.-.4*mkOn.z;}}
 void makeupShine(inout float F0,inout float mixB,inout float level){float m=mkOn.w;level*=m<0.?1.+.62*m:1.+.25*m;level=mix(level,mix(.45,1.,smoothstep(.62,.40,uMk[13].z)),mkOn.x);F0=mix(F0,.045,mkOn.x);F0=mix(F0,.115,mkOn.y);level=mix(level,1.,mkOn.y);mixB=mix(mixB,.9,mkOn.z);}
 `;
 
 /* Skin without the hair on it, 256 texels wide: every place takes the average of the skin around it, leaving out brows, beard, lips and the opening of the eyes. Its small copies are the even tone of the whole cheek. */
-const EVEN = `in vec2 vUV;out vec4 o;uniform sampler2D tIn,tM1;uniform float uRef;void main(){vec3 s=vec3(0);float w=0.;for(int i=0;i<64;i++){float f=(float(i)+.5)/64.,a=float(i)*2.3999632;vec2 p=vUV+.027*sqrt(f)*vec2(cos(a),sin(a)),e=(vec2(.5-abs(p.x-.5),1.-p.y)-vec2(.4285,.629))/vec2(.031,.024);vec3 c=textureLod(tIn,p,3.).rgb;
- float l=dot(c,vec3(.2126,.7152,.0722))/uRef,k=smoothstep(.30,.62,l)*(1.-textureLod(tM1,p,3.).r)*smoothstep(1.,1.3,length(e))*exp(-2.5*f)+1e-4;s+=c*k;w+=k;}o=vec4(s/w,1.);}`;
+const EVEN = `in vec2 vUV;out vec4 o;uniform sampler2D tIn,tM1;uniform float uRef;void main(){vec3 s=vec3(0);float w=0.,R=.027+.020*smoothstep(0.,.3,textureLod(tM1,vUV,4.).r); /* from further away on the lips: lipstick goes past their edge */for(int i=0;i<64;i++){float f=(float(i)+.5)/64.,a=float(i)*2.3999632;vec2 p=vUV+R*sqrt(f)*vec2(cos(a),sin(a)),e=(vec2(.5-abs(p.x-.5),1.-p.y)-vec2(.4285,.629))/vec2(.031,.024);vec3 c=textureLod(tIn,p,3.).rgb;
+ float l=dot(c,vec3(.2126,.7152,.0722))/uRef,k=smoothstep(.30,.62,l)*(1.-smoothstep(.02,.25,textureLod(tM1,p,4.).r))*smoothstep(1.,1.3,length(e))*exp(-2.5*f)+1e-4;s+=c*k;w+=k;}o=vec4(s/w,1.);}`;
 
 
 /* sRGB hex to linear */
