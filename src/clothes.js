@@ -62,7 +62,7 @@ export async function create(engine) {
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
-  function cover(force) { const m = +!motion.stiff; if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
+  function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
   /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. */
   function open(hid, top) {
     const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
