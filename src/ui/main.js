@@ -37,7 +37,7 @@ async function start(data = {}) {
   text('Loading the body');
   try {
     await Core.assemble(E, { only, person: Q.get('person') || saved.person,
-      onProgress: n => { if (!total && E.human.meta) total = Math.max(...Object.values(E.human.meta.arrays).map(a => a.off + a.shape.reduce((x, y) => x * y, 1) * { float32: 4, uint32: 4, int16: 2, uint16: 2, uint8: 1 }[a.dtype])); if (total) { progress(.04 + .46 * clamp(n / total)); text(`Loading the body, ${(n / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB`); } },
+      onProgress: n => { if (!total && E.human.meta) total = Math.max(...Object.values(E.human.meta.arrays).map(a => a.off + a.shape.reduce((x, y) => x * y, 1) * { float32: 4, uint32: 4, int16: 2, uint16: 2, int8: 1, uint8: 1 }[a.dtype])); if (total) { progress(.04 + .46 * clamp(n / total)); text(`Loading the body, ${(n / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB`); } },
       onStage: k => { progress(.5 + .45 * order.indexOf(k) / order.length); text(STEP[k] || 'Nearly there'); if (k === 'person') defaults = flat(structuredClone(E.params)); } });
   } catch (e) { return report(e); }
   if (stopped) return; if (!E.people?.current && !only) return report(new Error('load: people', { cause: E.failed.person || E.failed.people })); if (saved.person && E.people?.current && E.people.current.id !== saved.person) for (const k of ['p', 'face', 'body', 'blend']) delete saved[k]; /* that person is gone: their settings would sit on somebody else */ progress(.97); text('Turning on the lights');
