@@ -76,7 +76,7 @@ export interface Person {
   /** What differs from the person's own settings; give it to set() or create() again. */ settings(): Settings;
   /** Every setting with its present value and what it may be. */ options(): Option[];
 
-  /** Speaks (English, up to 2,000 characters) and resolves at the end. 'silent': the lips moved without sound. 'stopped': stop() or another say() came first. */
+  /** Speaks (English, up to 2,000 characters) and resolves at the end. 'silent': the lips moved without sound. 'stopped': stop(), another say() or destroy() came first. */
   say(text: string, options?: { voice?: string }): Promise<'spoken' | 'silent' | 'stopped'>;
   stop(): void;
   /** strength: 0 to 1.5, default 1. */ feel(feeling?: Feeling, strength?: number): void;

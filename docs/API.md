@@ -129,7 +129,7 @@ off();                                     // stops listening
 person.destroy();
 ```
 
-This gives back memory, graphics chip, sound and workers; every call that is still waiting is rejected. You can create the next one at once. Several people at the same time work too, but each one costs as much as the first, and browsers allow about 16 pictures of this kind in a page (8 on some phones).
+This gives back memory, graphics chip, sound and workers; a `say()` that is still running answers `'stopped'`, every other waiting call is rejected. You can create the next one at once. Several people at the same time work too, but each one costs as much as the first, and browsers allow about 16 pictures of this kind in a page (8 on some phones).
 
 ### Errors
 

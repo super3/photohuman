@@ -133,7 +133,7 @@ async function build(el, wrap, o) {
       },
       async say(text, { voice } = {}) {
         const A = acts(), V = A.voices.map(v => v.id); if (typeof text !== 'string' || !text.trim()) throw err('bad-value', 'say() needs a text.'); if (text.length > MAXTEXT) throw err('bad-value', `say() takes up to ${MAXTEXT} characters at a time.`); if (voice !== undefined) voice = pick('a voice', S.renamed['acting.voice']?.[voice] ?? voice, V);
-        const n = ++spoken; let began = false; const off = A.onStatus(s => { if (s.state === 'speaking' && n === spoken) began = true; }); try { await live(A.say(text, { voice })); } finally { off(); } use(); if (n !== spoken) return 'stopped';
+        const n = ++spoken; let began = false; const off = A.onStatus(s => { if (s.state === 'speaking' && n === spoken) began = true; }); try { await live(A.say(text, { voice })); } catch (e) { if (e.code === 'destroyed') return 'stopped'; throw e; } finally { off(); } use(); if (n !== spoken) return 'stopped';
         const s = A.status; if (s.state === 'error') throw err('speech', s.text); if (!began) throw err('speech', s.text || 'There is nothing to say in that.'); return A.talk.silent ? 'silent' : 'spoken';
       },
       stop() { spoken++; acts().stop(); },
