@@ -99,13 +99,8 @@ class Hair {
     const st = SCALP[scalpStyle(this.engine.params.hair.style)], sew = st && max(...st.len) * this.engine.params.hair.length > .075 && this.engine.clothes?.busy?.(), grow = () => { this._flush(); this.check(true); return this.busy ? new Promise(r => this.waiting.push(r)) : Promise.resolve(); };
     return sew ? Promise.race([Promise.resolve(sew).catch(() => {}), new Promise(r => setTimeout(r, 5000))]).then(grow) : grow(); // long hair lies on the clothes: they come first
   }
-  /** The cast entry only lists what differs from the defaults, so everything else goes back to default (unless the current look is being kept). */
-  _look(p) {
-    const P = this.engine.params, S = p?.params || {}, own = Object.keys(DEFAULTS).filter(k => S[k] != null); if (!own.length) return; const same = (a, b) => a && typeof a === 'object' ? b && typeof b === 'object' && Object.keys(a).every(k => same(a[k], b[k])) : a === b; if (!own.every(k => same(S[k], P[k]))) return;
-    for (const k in DEFAULTS) { const d = structuredClone(DEFAULTS[k]); if (typeof d === 'object') { for (const j in P[k]) if (!(j in d)) delete P[k][j]; Object.assign(P[k], d, S[k]); } else P[k] = S[k] ?? d; }
-  }
   async setPerson(p) {
-    this._look(p); const C = this.engine.clothes, h = this.engine.params.hair, st = SCALP[scalpStyle(h.style)], first = !this.grownOnce;
+    const C = this.engine.clothes, h = this.engine.params.hair, st = SCALP[scalpStyle(h.style)], first = !this.grownOnce;
     if (C?.setPerson && st && max(...st.len) * h.length > .075) { this.hold = true; try { await Promise.race([C.setPerson(p), new Promise(r => setTimeout(r, 5000))]); } finally { this.hold = false; } } // long hair lies on the clothes: dress first, then grow once
     const done = this.ready(); if (first) await Promise.race([done, new Promise(r => setTimeout(r, 20000))]); }
   // ---- GPU data ----
