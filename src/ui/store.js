@@ -1,7 +1,7 @@
 // The one place that reads and writes settings: values by key, undo and redo, defaults, saving, copy and paste.
 // Keys: 'face:jawWidth', 'body:height', or a dotted path into engine.params such as 'hair.length'.
 import { clamp } from './dom.js';
-const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'quality', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
+const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };

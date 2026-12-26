@@ -29,7 +29,7 @@ export const DEFAULTS = {
   env: 'office', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
   aperture: 14, backdrop: 'room', backdropColor: [.032, .036, .042],
   key: { on: false, yaw: 40, pitch: 35, power: 2, size: 8, warm: .3 }, rim: { on: false, yaw: 205, pitch: 25, power: 3, size: 6, warm: 0 },
-  quality: 'auto', scale: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
+  scale: 1, strands: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
   layers: { relief: -9, skin: -9, eyes: -9, cloth: -9, wire: 0, hair: 1, room: 1 },
 };
 const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; return a; };

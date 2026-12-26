@@ -1,21 +1,39 @@
-// Frame-rate meter and automatic quality. Levels trade resolution, hair samples and shadow size; changes are spaced out and remembered so the picture does not flicker between two levels.
+// Frame-rate meter and automatic quality. Levels trade resolution, hair samples and shadow size; on a screen that is as sharp as it gets, a chip with time to spare draws twice the hair strands (`rich`). Changes are spaced out and remembered so the picture does not flicker between two levels.
 import { clamp } from './dom.js';
-// scale is relative to CSS pixels, so a dense phone screen and a laptop get comparable work per level; q is params.quality, which sets how many hair strands are drawn
-const LEVELS = [{ px: .55, hair: 2, sh: 1024, q: 'low' }, { px: .7, hair: 2, sh: 1024, q: 'low' }, { px: .85, hair: 4, sh: 1024, q: 'medium' }, { px: 1, hair: 4, sh: 1024, q: 'high' }, { px: 1.25, hair: 4, sh: 1024, q: 'high' }, { px: 1.5, hair: 4, sh: 2048, q: 'high' }, { px: 2, hair: 4, sh: 2048, q: 'ultra' }];
+// px is relative to CSS pixels, so a dense phone screen and a laptop get comparable work per level
+const LEVELS = [{ px: .55, hair: 2, sh: 1024 }, { px: .7, hair: 2, sh: 1024 }, { px: .85, hair: 4, sh: 1024 }, { px: 1, hair: 4, sh: 1024 }, { px: 1.25, hair: 4, sh: 1024 }, { px: 1.5, hair: 4, sh: 2048 }, { px: 2, hair: 4, sh: 2048 }];
 const FIXED = { low: 1, medium: 3, high: 5 };
+const FRAME = 1000 / 60, SLOW = 21, FULL = 12.5, TRY = 16; // ms: one frame at 60 a second; longer ones are too slow; what the graphics chip may take of it; up to this estimate, which is on the high side, one more level is worth a try
+const RICH = 1.5, SPARE = 10;                    // twice the strands take at most this many times as long (long hair on a software renderer); they are only drawn where the estimate stays below this many ms
+const AGAIN = 240000;                            // ms until a level that was too much is tried once more, twice as long after every try in vain
 export class Quality {
   constructor(engine, fixedScale) {
-    this.e = engine; this.fixed = fixedScale; this.mode = 'auto'; this.level = 3; this.ceil = LEVELS.length - 1; this.ceilT = 0; this.d = []; this.g = []; this.wait = 0; this.fps = 0; this.last = 0; const gl = engine.gl; this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = []; this.cost = 0; this.c = []; this.calm = 0;
+    this.e = engine; this.fixed = fixedScale; this.mode = 'auto'; this.level = 3; this.area = 0; this.d = []; this.g = []; this.wait = 0; this.fps = 0; this.last = 0; const gl = engine.gl; this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.q = []; this.c = []; this.calm = 0; this.full = Infinity; this.forget();
   }
   dpr() { return clamp(globalThis.devicePixelRatio || 1, 1, 3); }
   /** Backing-store pixels per CSS pixel: the most any level needs. */
   density() { if (this.fixed) return 1; const top = this.mode === 'auto' ? 2 : LEVELS[FIXED[this.mode]].px; return Math.min(this.dpr(), Math.max(1, top)); }
-  /** First guess for auto: about .9 million pixels, whatever the window; measuring corrects it within seconds. */
-  guess() { const c = this.e.canvas, a = (c.clientWidth || 900) * (c.clientHeight || 700), want = Math.min(this.dpr(), Math.sqrt(.9e6 / a)); let l = 0; while (l < LEVELS.length - 1 && LEVELS[l + 1].px <= want + .01) l++; return Math.max(1, l); }
-  set(mode) { this.mode = ['low', 'medium', 'high'].includes(mode) ? mode : 'auto'; this.ceil = LEVELS.length - 1; this.limit = 21; this.drop = null; this.rich = this.mode === 'high'; this.apply(this.mode === 'auto' ? this.guess() : FIXED[this.mode]); }
-  apply(l) {
-    this.level = clamp(l, 0, LEVELS.length - 1); const L = LEVELS[this.level], P = this.e.params, dens = this.density(); P.scale = this.fixed || clamp(L.px / dens, .3, 1); const hair = this.fixed ? 2 : L.hair, sh = this.fixed ? 512 : L.sh; if (P.hairSamples !== hair) P.hairSamples = hair; if (P.shadowSize !== sh) P.shadowSize = sh; const q = this.fixed ? 'high' : this.rich ? 'ultra' : L.q; if (P.quality !== q) P.quality = q; this.wait = 45; this.d.length = this.g.length = this.c.length = this.calm = 0;
+  /** How many pixels a level draws in this window; the step above the highest, with more strands, counted as pixels. */
+  pixels(l) { const top = this.top; return l > top ? this.pixels(top) * RICH : Math.min(LEVELS[l].px, this.density()) ** 2 * this.area; }
+  /** The first level that is as sharp as this screen. */
+  get top() { const l = LEVELS.findIndex(L => L.px > this.density() - .01); return l < 0 ? LEVELS.length - 1 : l; }
+  /** The highest level that draws no more than about `n` pixels. */
+  near(n) { let l = this.pixels(1) > n * 1.8 ? 0 : 1; while (l < this.top && this.pixels(l + 1) < n * 1.03) l++; return l; }
+  /** First guess for auto, whatever the window; measuring corrects it within seconds. Phones and tablets have the weaker chips, and starting low is seen less than starting slow. */
+  guess() { return this.near(globalThis.matchMedia?.('(pointer: coarse)').matches ? .5e6 : .9e6); }
+  set(mode) { this.mode = ['low', 'medium', 'high'].includes(mode) ? mode : 'auto'; this.forget(); this.rich = this.mode === 'high'; this.apply(this.mode === 'auto' ? this.guess() : FIXED[this.mode]); }
+  /** The layout says how large the picture is, in CSS pixels, and gets the backing pixels per CSS pixel. Only now can auto guess. After a move to another screen, or a zoom, it goes on with about as many pixels as before. */
+  fit(w, h) {
+    const n = this.area * (this.e.params.scale * this.dens) ** 2, d = this.density(); this.area = w * h;
+    if (!n || d !== this.dens) { this.forget(); this.rich = this.mode === 'high'; this.apply(this.mode !== 'auto' ? FIXED[this.mode] : n ? this.near(n) : this.guess()); } return d;
   }
+  /** What has been learned about this device: `over` = so many pixels were too much; `held` = without a timer: frames come this far apart (ms) however few pixels there are. */
+  forget() { this.over = Infinity; this.held = this.since = 0; this.pause = AGAIN / 2; this.rose = false; this.climb = this.test = null; }
+  apply(l) {
+    this.level = clamp(l, 0, LEVELS.length - 1); const L = LEVELS[this.level], P = this.e.params, dens = this.dens = this.density(); P.scale = this.fixed || clamp(L.px / dens, .3, 1); const hair = this.fixed ? 2 : L.hair, sh = this.fixed ? 512 : L.sh; if (P.hairSamples !== hair) P.hairSamples = hair; if (P.shadowSize !== sh) P.shadowSize = sh; P.strands = this.rich && !this.fixed ? 2 : 1; this.wait = 45; this.d.length = this.g.length = this.c.length = this.calm = 0;
+  }
+  /** The graphics memory was not enough for this level: one down, and never up again. False if there is none. */
+  less() { if (this.fixed || !this.level) return false; this.full = this.pixels(this.level); this.rich = false; this.apply(this.level - 1); return true; }
   begin() { if (!this.ext || this.fixed) return; this.collect(); if (this.q.length > 4) return; const gl = this.e.gl, q = gl.createQuery(); gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.open = q; }
   end() { if (!this.open) return; const gl = this.e.gl; gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.q.push(this.open); this.open = null; }
   /** Reads the timings that have arrived; also when several are late, or measuring would stop for good. */
@@ -25,20 +43,27 @@ export class Quality {
    *  Returns true if this frame says nothing about the rest. */
   cloth(dt, med) {
     const C = this.e.human.cloth; if (!C?.awake) { this.c.length = 0; return false; } if (this.wait || !this.calm && (this.mode === 'auto' && !this.fixed && this.level > 0)) return false; this.c.push(dt); if (this.c.length < 8 || this.c.length < 45 && this.c.reduce((a, b) => a + b, 0) < 1500) return true;
-    const f = med(this.c); this.c.length = 0; if (f > Math.max(this.limit || 21, this.calm * 1.2)) C.ease(); return true;
+    const f = med(this.c); this.c.length = 0; if (f > Math.max(SLOW, this.held * 1.26, this.calm * 1.2)) C.ease(); return true;
   }
   /** Call once per shown frame with the time stamp of requestAnimationFrame. */
   tick(now) {
     const dt = this.last ? now - this.last : 0, med = a => { const s = a.slice().sort((x, y) => x - y), k = s.length >> 2, m = s.slice(k, s.length - k); return m.reduce((x, y) => x + y, 0) / (m.length || 1); }; // mean of the middle half: single hitches do not count
-    this.last = now; if (!dt || dt > 2500) return; const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait--; if (this.last && dt > 150) this.wait = Math.min(this.wait, 3); if (this.wait === 0) this.d.length = this.g.length = 0; }
-    if (this.d.length > 6) { this.fps = 1000 / med(this.d); if (!this.wait && this.d.length > 20 && !this.e.human.cloth?.awake) this.calm = 1000 / this.fps; } if (this.mode !== 'auto' || this.fixed || this.wait || this.d.length < (this.d.reduce((a, b) => a + b, 0) > 2500 ? 8 : 60)) return;
-    const f = med(this.d), g = this.g.length > 20 ? med(this.g) : 0, n = LEVELS[this.level + 1], ratio = n ? (n.px / LEVELS[this.level].px) ** 2 : 1; if (now - this.ceilT > 240000) { this.ceil = LEVELS.length - 1; this.limit = 21; }
-    // a drop that changed nothing means the frame rate is held down by something else (battery saver, a slow processor): give the pixels back
-    if (this.drop && !g && f > this.drop.f * .94) { const l = this.drop.level; this.limit = f * 1.2; this.ceil = l; this.ceilT = now; this.drop = null; this.apply(l); this.changed?.(); return; } this.drop = null;
-    if (f > this.limit && this.rich) { this.rich = false; this.noRich = now; this.apply(this.level); }
-    else if (f > this.limit && this.level > 0 && (!g || g > 11)) { this.drop = { f, level: this.level }; this.ceil = this.level - 1; this.ceilT = now; this.apply(this.level - (f > 40 ? 2 : 1)); this.changed?.(); }
-    else if (n && this.level < this.ceil && n.px <= this.dpr() + .01 && f < 18.5 && (g ? g * ratio < 12.5 : f < 17.6)) { this.apply(this.level + 1); this.changed?.(); }
-    else if (!this.rich && g && g < 7 && f < 17.6 && this.level >= 3 && !(now - this.noRich < 240000)) { this.rich = true; this.apply(this.level); } // sharp enough for this screen and time to spare: more strands instead of more pixels
-    else this.d.length = Math.min(this.d.length, 30);
+    this.last = now; if (!dt || dt > 2500) return; const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait = Math.max(0, this.wait - clamp(dt / FRAME, 1, 12)); /* three quarters of a second, at least four frames */ if (this.wait === 0) this.d.length = this.g.length = 0; }
+    if (this.d.length > 6) { this.fps = 1000 / med(this.d); if (!this.wait && this.d.length > 20 && !this.e.human.cloth?.awake) this.calm = 1000 / this.fps; }
+    if (this.fixed || this.wait || this.mode !== 'auto' && !this.rich) return; const all = this.d.reduce((a, b) => a + b, 0), g = this.g.length > 7 ? med(this.g) : 0; if (this.d.length >= (g ? all > 1200 ? 8 : 30 : all > 2500 ? 8 : 60)) this.choose(now, med(this.d), g);
+  }
+  /** Stay, or go to another level, when frames come f ms apart and the graphics chip needs g ms for one (0 = the browser does not tell). */
+  choose(now, f, g) {
+    if (this.mode !== 'auto') { if (f > SLOW && !(g < 11 && g)) { this.rich = false; this.apply(this.level); } return this.d.splice(0, this.d.length >> 1); } // "High" keeps its pixels and only does without the extra strands
+    const top = this.top, l = this.rich ? top + 1 : this.level, px = this.pixels(l), { climb, test } = this, go = (to, how) => { this.climb = this.test = null; Object.assign(this, how); this.rich = to > top; this.apply(Math.min(to, top)); }, vain = () => { this.since = now; this.pause = Math.min(this.pause * 2, AGAIN * 8); this.rose = false; }, down = low => { let to = l - 1; while (to > low && g * this.pixels(to) / px > FULL) to--; return to; };
+    if (now - this.since > this.pause) { this.over = Infinity; this.held = 0; this.since = now; } if (this.who !== this.e.people?.current) { this.who = this.e.people?.current; this.pause = Math.min(this.pause, AGAIN); } // somebody else may be less work
+    if (f < this.held * .8) this.held = 0;
+    if (climb && f > Math.max(18.5, climb.f * 1.12)) { this.over = px; vain(); return go(g ? down(climb.level) : climb.level); } // the last step up was too much
+    // Frames wait for the screen, so a little less work often changes nothing: only when even the lowest level brings nothing is it something else that holds them back (battery saver, a slow processor). Then the pixels come back.
+    if (test && !g && f > test.f * .94) { if (l) return go(0, { test }); this.over = Infinity; this.held = f; vain(); return go(test.level); }
+    if (f > SLOW && l && (g ? g > 11 : f > this.held * 1.26)) { this.over = px; if (this.rose) vain(); /* what worked for a while: a chip that gets hot, a closer view */ else { this.since = now; this.pause = Math.max(this.pause, AGAIN); } return g ? go(down(0)) : go(l - (f > 40 ? 2 : 1), { test: { level: l, f } }); }
+    if (!g && f > FRAME * 1.05 && f < SLOW) { const s = this.d.slice().sort((a, b) => a - b), k = s.length >> 2; if (s[s.length - 1 - k] - s[k] < f * .08) this.held = f; } // so even: a screen with 50 pictures a second
+    this.climb = this.test = null; let to = l; while (to < top + (g ? 1 : 0) && this.pixels(to + 1) < Math.min(this.over * .97, this.full, !g && this.held > SLOW ? 1.8e6 : Infinity) && (g ? g * this.pixels(to + 1) / px < (f > SLOW || to === top ? SPARE : to > l ? FULL : TRY) : to === l && f < Math.max(FRAME, this.held) * 1.056)) to++; if (to > l) { this.rose = true; go(to, { climb: { level: l, f } }); }
+    else { if (!this.e.human.cloth?.awake) this.calm = f; this.d.splice(0, this.d.length >> 1); } // look again soon, the older half forgotten
   }
 }
