@@ -68,40 +68,43 @@ class Hair {
     this.mesh = { tpl: a.base, tris: new Uint32Array(tris), uv: new Float32Array(uv), nHeadTris, region: a.region, lm, headWgt, eyes: m.eyes };
     try {
       const src = new URL('./groom.worker.js', import.meta.url).href; let w; try { w = new Worker(src, { type: 'module' }); } catch { /* a frame without an origin of its own: the worker starts from a blob */ w = new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' }))); } await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 8000); w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'blocked')); }; w.onmessage = () => { clearTimeout(t); ok(); }; w.postMessage({ mesh: this.mesh }); });
-      w.onmessage = ({ data }) => this._done(data); w.onerror = e => { console.warn('hair worker stopped: ' + e.message); this._local(); this.busy = null; this.sentShape = null; this.check(true); }; /* the page has not seen the shape yet, so that job starts afresh */ this.worker = w;
+      w.onmessage = ({ data }) => this._done(data); w.onerror = e => { console.warn('hair worker stopped: ' + e.message); this._local(); this.busy = null; this.sentShape = null; this.keys = {}; this.check(true); }; /* the page has seen neither the shape nor any layer yet, so everything starts afresh */ this.worker = w;
     } catch (e) { await this._local(); }
   }
   async _local() { this.worker?.terminate(); this.worker = null; if (!this.local) { const { Groomer } = await import('./groom.js'); this.local = new Groomer(this.mesh); } } // workers blocked: grow on the page in short slices
   _shape() {
-    const H = this.engine.human, n = H.nBody * 3, ex = H.extras.filter(g => g.on !== false); let s = 0; for (let i = 0; i < n; i += 31) s = Math.imul(s ^ (H.rest[i] * 1e6 | 0), 0x01000193) + i | 0; let c = 0; for (const g of ex) c = Math.imul(c ^ g.n, 0x01000193) + g.off | 0; const eyes = H.eyes.map(e => e.slice()); return { body: s, cloth: c, ex, eyes };
+    const H = this.engine.human, n = H.nBody * 3, ex = H.extras.filter(g => g.on !== false && !/^(bottom|shoes)$/.test(g.def?.kind)); /* no hair gets down to trousers and shoes */ let s = 0; for (let i = 0; i < n; i += 31) s = Math.imul(s ^ (H.rest[i] * 1e6 | 0), 0x01000193) + i | 0; const eyes = H.eyes.map(e => e.slice()); return { body: s, cloth: ex.map(g => g.id).join('+'), ex, eyes };
   }
-  /** Compares settings and shape with what was grown last and starts a job for the layers that differ. */
+  /** Compares settings and shape with what was grown last and starts a job for the layers that differ. It calls off the one in progress if that grows hair (or else a beard) nobody wants any more; back at what is on screen, the new job has no layers and only stops the worker. */
   check(force = false) {
     const H = this.engine.human, P = this.engine.params; if (H.dirtyShape) { if (!force) return; H.shape(); } const now = performance.now();
     if (H.shapeVersion !== this.seen) { this.seen = H.shapeVersion; this.shapeAt = now; const s = this._shape(); this.shapeInfo = s; this.want = s.body + ':'; this.cloth = ':' + s.cloth; } const wait = !force && this.grownOnce && now - (this.shapeAt || 0) < 220; const jobs = {}, S = {}; let any = false;
-    for (const k in shapeOf) { const v = shapeOf[k](P), long = k === 'scalp' && SCALP[v.style] && max(...SCALP[v.style].len) * v.length > .075; S[k] = JSON.stringify(v) + this.want + (long ? this.cloth : ''); if (S[k] !== this.keys[k]) { jobs[k] = v; any = true; } } if (any) { const all = Object.values(S).join(); if (this.param !== all) { this.param = all; this.paramAt = now; } } /* wait until nothing has moved for a moment */
-    if (!any || this.busy || wait || this.hold && !force || !force && this.grownOnce && now - this.paramAt < 90) return; const job = { id: ++this.jobId, layers: jobs, keys: S }; const shapeKey = this.want + this.cloth;
+    for (const k in shapeOf) { const v = shapeOf[k](P); S[k] = JSON.stringify(v) + this.want + (dressed(k, v) ? this.cloth : ''); if (S[k] !== this.keys[k]) { jobs[k] = v; any = true; } } if (any) { const all = Object.values(S).join(); if (this.param !== all) { this.param = all; this.paramAt = now; } } /* wait until nothing has moved for a moment */
+    const was = this.busy, slow = was && ['scalp', 'beard'].find(k => was.layers[k]); if (!(was ? slow && S[slow] !== was.keys[slow] : any) || wait || this.hold && !force || !force && this.grownOnce && now - this.paramAt < 90) return; if (was?.shape) this.sentShape = null; /* perhaps never read */
+    const job = { id: ++this.jobId, layers: jobs, keys: S, pose: [H.J[5].slice(), H.J[3].slice()] }; const shapeKey = this.want + this.cloth;
     if (this.sentShape !== shapeKey) { const { ex, eyes } = this.shapeInfo; let garment = null; if (ex.length) { garment = new Float32Array(ex.reduce((s, g) => s + g.n * 3, 0)); let o = 0; for (const g of ex) { garment.set(H.rest.subarray(g.off * 3, (g.off + g.n) * 3), o); o += g.n * 3; } } job.shape = { pos: H.rest.slice(0, H.nBody * 3), garment, key: shapeKey, eyes }; this.sentShape = shapeKey; }
     this.busy = job; this._run(job);
   }
   async _run(job) {
-    if (this.worker) { const { id, shape, layers } = job; this.worker.postMessage({ id, shape, layers }); return; }
-    try { await this._local(); const it = this.local.build(job); let t = performance.now(), s; for (;;) { s = it.next(); if (s.done) break; if (performance.now() - t > 9) { await new Promise(r => setTimeout(r)); t = performance.now(); } } this._done({ id: job.id, result: s.value }); } catch (e) { this._done({ id: job.id, error: e.stack }); }
+    if (this.worker) { const { id, shape, layers, pose } = job; this.worker.postMessage({ id, shape, layers, pose }); return; }
+    try { await this._local(); if (this.busy !== job) return; const it = this.local.build(job); let t = performance.now(), s; for (;;) { s = it.next(); if (s.done) break; if (performance.now() - t > 9) { await new Promise(r => setTimeout(r)); if (this.busy !== job) return; /* called off */ t = performance.now(); } } this._done({ id: job.id, result: s.value }); } catch (e) { this._done({ id: job.id, error: e.stack }); }
   }
   _done(m) {
     if (this.engine.photo) { this.held = m; return; } // never swap hair in the middle of a photo
-    const { id, result, error } = m, job = this.busy; if (!job || job.id !== id) return; this.busy = null; if (error && !this.again) { this.again = true; this.sentShape = null; console.info('hair: once more after ' + String(error).split('\n')[0]); this.check(true); if (this.busy) return; } /* a second try with the whole body sent afresh */ this.again = false; this.grownOnce = true; for (const k in job.layers) this.keys[k] = job.keys[k]; if (error) { console.warn('hair: ' + error); for (const k in job.layers) { this._upload(k, null); if (KIND[k] < 2) this._volume({ none: true }); } this._underMap({ none: true }); this.sentShape = null; } /* better bare than wearing somebody else's hair */ else { for (const k in result.layers) this._upload(k, result.layers[k]); if (result.volume) this._volume(result.volume); if (result.under) this._underMap(result.under); }
+    const { id, result, error } = m, job = this.busy; if (!job || job.id !== id) return; this.busy = null; if (error && !this.again) { this.again = true; this.sentShape = null; console.info('hair: once more after ' + String(error).split('\n')[0]); this.check(true); if (this.busy) return; } /* a second try with the whole body sent afresh */ this.again = false; this.grownOnce = true; for (const k in job.layers) this.keys[k] = job.keys[k]; if (error) { console.warn('hair: ' + error); for (const k in job.layers) { this._upload(k, null); if (KIND[k] < 2) this._volume({ none: true }); } this._underMap({ none: true }); this.sentShape = null; } /* better bare than wearing somebody else's hair */ else { if (this.worker) this.worker.postMessage({ taken: true }); else this.local.taken(); for (const k in result.layers) this._upload(k, result.layers[k]); if (result.volume) this._volume(result.volume); if (result.under) this._underMap(result.under); }
     this.check(true); if (!this.busy) for (const f of this.waiting.splice(0)) f();
   }
   _flush() { const m = this.held; if (m && !this.engine.photo) { this.held = null; this._done(m); } }
   /** Resolves when the hair on screen matches the settings. */
   ready() {
-    const st = SCALP[scalpStyle(this.engine.params.hair.style)], sew = st && max(...st.len) * this.engine.params.hair.length > .075 && this.engine.clothes?.busy?.(), grow = () => { this._flush(); this.check(true); return this.busy ? new Promise(r => this.waiting.push(r)) : Promise.resolve(); };
-    return sew ? Promise.race([Promise.resolve(sew).catch(() => {}), new Promise(r => setTimeout(r, 5000))]).then(grow) : grow(); // long hair lies on the clothes: they come first
+    const sew = this._dressed() && this.engine.clothes?.busy?.(), grow = () => { this._flush(); this.check(true); return this.busy ? new Promise(r => this.waiting.push(r)) : Promise.resolve(); };
+    return sew ? Promise.race([Promise.resolve(sew).catch(() => {}), new Promise(r => setTimeout(r, 5000))]).then(grow) : grow(); // what lies on the clothes grows after them
   }
+  /** Whether hair or beard come down to the clothes. */
+  _dressed() { return ['scalp', 'beard'].some(k => dressed(k, shapeOf[k](this.engine.params))); }
   async setPerson(p) {
-    const C = this.engine.clothes, h = this.engine.params.hair, st = SCALP[scalpStyle(h.style)], first = !this.grownOnce;
-    if (C?.setPerson && st && max(...st.len) * h.length > .075) { this.hold = true; try { await Promise.race([C.setPerson(p), new Promise(r => setTimeout(r, 5000))]); } finally { this.hold = false; } } // long hair lies on the clothes: dress first, then grow once
+    const C = this.engine.clothes, first = !this.grownOnce;
+    if (C?.setPerson && this._dressed()) { this.hold = true; try { await Promise.race([C.setPerson(p), new Promise(r => setTimeout(r, 5000))]); } finally { this.hold = false; } } // long hair lies on the clothes: dress first, then grow once
     const done = this.ready(); if (first) await Promise.race([done, new Promise(r => setTimeout(r, 20000))]); }
   // ---- GPU data ----
   _free(L) { if (!L) return; const gl = this.gl; for (const t of [L.pts, L.A, L.B]) freeTex(gl, t); freeTarget(gl, L.rt); L.sim?.dispose(); }

@@ -2,9 +2,10 @@
 // Where hair grows is defined on the template head (same vertex order for everybody), so hairlines, brows and beards land on the right anatomy of any face;
 // lengths, directions and collisions use the person's own shape. Points are stored in the frame of the skin triangle a hair is rooted in.
 import { rng } from '../core/math.js';
-import { SCALP, BEARD } from './styles.js';
+import { SCALP, BEARD, dressed } from './styles.js';
 import { tied, plait } from './tied.js';
 import { sat, sm, mix, hash, curve, noise, Sdf, Volume, toHalf } from './field.js';
+import { prepare } from './sim.js';
 const { sin, cos, sqrt, min, max, abs, floor, exp, pow, PI, hypot } = Math, DEG = PI / 180, TAU = 2 * PI;
 const US = 1024;                              // side of the under-hair picture
 const HC = [0, 1.61, .02];                     // centre of the angles used on the scalp: a = turn from the front, b = angle down from the top
@@ -26,7 +27,7 @@ const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
 export class Groomer {
   /** G: {tpl, tris (head then body), nHeadTris, uv (6 numbers per head triangle), region, lm (68 template points), headWgt per vertex} */
   constructor(G) {
-    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.out = {}; this.um = {}; this.grids = {}; this._zones(); this._lids();
+    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.out = {}; this.um = {}; this.undo = null; this.grids = {}; this._zones(); this._lids();
   }
   _zones() {                                   // triangles worth testing for each kind of hair, from a loose box on the template
     const { tpl: T, tris, nHeadTris, region: r } = this.G, Z = this.zone = { scalp: [], beard: [], brows: [], fuzz: [] };
@@ -154,7 +155,7 @@ export class Groomer {
   rank(u, w) { return rank(u, w); }
   /** S.only: grow just the centre lines of these roots, S.points each (for braids). S.outline: only the strands as they lie, nothing for drawing them (for matching a photo). */
   *scalp(S) {
-    const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = max(...st.len) * S.length > .075, sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
+    const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = dressed('scalp', S), sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
     const { at, inside, ang } = this._line(S.hairline, S.temples), rdir = [0, 1, 0];
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
@@ -258,7 +259,7 @@ export class Groomer {
 
   // ------------------------------------------------------------------ beard
   *beard(S) {
-    const st = BEARD[S.style]; if (!st || S.density <= 0) return null; const sdf = yield* this._sdf(!!this.out.scalp?.long), R = rng(S.seed || 21), K = st.K, stub = S.style === 'stubble', only = st.area;
+    const st = BEARD[S.style]; if (!st || S.density <= 0) return null; const long = dressed('beard', S), sdf = yield* this._sdf(long || !!this.out.scalp?.long), R = rng(S.seed || 21), K = st.K, stub = S.style === 'stubble', only = st.area;
     const inside = (x, y, z) => {              // metres inside the beard area; negative outside
       const ax = abs(x), a = Math.atan2(ax, z - ZB) / DEG, Y = (y - 1.4) * 1000, wob = 2.4 * noise(x * 90, y * 90, z * 90) + 1.2 * noise(x * 240, y * 240, z * 240); let e = min(CHEEK(a) - Y, (Y - NECK(a)) * .9) + wob; e = min(e, (97 - a) * 1.1 + wob * .7);
       const lx = min(1, ax / .0285), lip = sqrt(1 - lx * lx), up = 130.8 + 12.2 * lip * (1 - .12 * exp(-sq(ax / .004))), dn = 130.2 - 8.2 * lip; if (ax < .0285) e = min(e, Y > 130.5 ? Y - up : dn - Y); else e = min(e, hypot(ax * 1000 - 27.5, (Y - 130.5)) - .8);
@@ -289,7 +290,7 @@ export class Groomer {
     }
     const tuft = this._nearest(Q.p, null, n, N2, st.tuft[0]), ck = st.tuft[1] * S.clump * 2; if (ck > 0) for (let i = N2; i < n; i++) { const j = tuft[i]; if (j < 0) continue; const lo = 1 - .5 * hash(i * 11 + 5); for (let k = 1; k < K; k++) { const w = min(.95, ck * pow(k / (K - 1), .8) * lo), q = (i * K + k) * 3, p = (j * K + k) * 3, s = min(1.3, eff[i] / (eff[j] + 1e-6)); for (let e = 0; e < 3; e++) { const g = raw[j * K * 3 + e] + (raw[p + e] - raw[j * K * 3 + e]) * s; raw[q + e] += (g - raw[q + e]) * w; } } } yield;
     if (!stub) yield* this._curl(raw, Q, n, K, eff, i => tuft[i] < 0 ? i : tuft[i], { rad, om, coh: st.coh, flat: st.flat, wavy: st.adv > .9, frizz: st.frizz * S.frizz * 2, fly, sdf, clear: .0002, amp: .007 }); yield;
-    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; return o;
+    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
   }
 
   // ------------------------------------------------------------------ brows, lashes, fuzz: short hairs drawn as simple arcs from root direction to tip direction
@@ -352,14 +353,17 @@ export class Groomer {
   /** Density of scalp hair and beard in rest space, plus sky visibility for the hair itself. */
   *volume() {
     const L = ['scalp', 'beard'].map(k => this.out[k]).filter(Boolean); if (!L.length) return null; const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const o of L) { const w = o.world; for (let i = 0; i < w.length; i += 9) for (let e = 0; e < 3; e++) { if (w[i + e] < lo[e]) lo[e] = w[i + e]; if (w[i + e] > hi[e]) hi[e] = w[i + e]; } }
-    const V = new Volume(lo.map(v => v - .004), hi.map(v => v + .004)); for (const o of L) { const { world: w, K, n } = o; for (let i = 0; i < n; i++) { const a = o.len[i] / (K - 1) * o.wid[i] * .85; for (let k = 0; k < K - 1; k++) { const q = (i * K + k) * 3; V.add((w[q] + w[q + 3]) * .5, (w[q + 1] + w[q + 4]) * .5, (w[q + 2] + w[q + 5]) * .5, a); } if ((i & 16383) === 16383) yield; } } return yield* V.finish(yield* this._sdf(!!this.out.scalp?.long), this.out.scalp?.tie ? 480 : 0);
+    const V = new Volume(lo.map(v => v - .004), hi.map(v => v + .004)); for (const o of L) { const { world: w, K, n } = o; for (let i = 0; i < n; i++) { const a = o.len[i] / (K - 1) * o.wid[i] * .85; for (let k = 0; k < K - 1; k++) { const q = (i * K + k) * 3; V.add((w[q] + w[q + 3]) * .5, (w[q + 1] + w[q + 4]) * .5, (w[q + 2] + w[q + 5]) * .5, a); } if ((i & 16383) === 16383) yield; } } return yield* V.finish(yield* this._sdf(L.some(o => o.long)), this.out.scalp?.tie ? 480 : 0);
   }
-  /** job: {shape?:{pos, garment, key, eyes}, layers:{scalp:{...}, beard:{...}, ...}} -> {layers, volume?} with everything ready to upload. */
+  /** job: {shape?:{pos, garment, key, eyes}, layers:{scalp:{...}, beard:{...}, ...}, pose?} -> {layers, volume?} with everything ready to upload. Whoever uses the result calls taken().
+   *  Without that the next job starts from the layers as they were before this one, which was called off or came too late: beard and hair share the shadow volume and the picture on the skin. */
   *build(job) {
+    if (this.undo) Object.assign(this, this.undo); this.undo = { out: this.out, um: this.um }; this.out = { ...this.out }; this.um = { ...this.um };
     if (job.shape) { this.setShape(job.shape.pos, job.shape.garment, job.shape.key); this.eyes = job.shape.eyes; yield; } const res = { layers: {} };
-    for (const k of ['scalp', 'beard', 'brows', 'lashes', 'fuzz']) { if (!(k in job.layers)) continue; delete this.um[k]; const o = yield* this[k](job.layers[k], this.eyes); this.out[k] = o; if (o) { const { world, wid, len, ...send } = o; res.layers[k] = send; } else res.layers[k] = null; yield; }
+    for (const k of ['scalp', 'beard', 'brows', 'lashes', 'fuzz']) { if (!(k in job.layers)) continue; delete this.um[k]; const o = yield* this[k](job.layers[k], this.eyes); this.out[k] = o; if (o?.guides) { yield; prepare(o.guides, job.pose); } if (o) { const { world, wid, len, ...send } = o; res.layers[k] = send; } else res.layers[k] = null; yield; }
     if (['scalp', 'beard', 'brows', 'lashes'].some(k => k in job.layers)) res.under = this._underMap() || { none: true }; if ('scalp' in job.layers || 'beard' in job.layers) { res.volume = (yield* this.volume()) || { none: true }; res.volume.chin = this.chinY; } return res;
   }
+  taken() { this.undo = null; }
 }
 /** Buffers that can move to the page without copying. */
-export function transfers(r) { const s = new Set(), t = a => a?.buffer && s.add(a.buffer); for (const l of Object.values(r.layers)) if (l) { t(l.pts); t(l.A); t(l.B); if (l.guides) { t(l.guides.pos); t(l.guides.len); } } if (r.volume) t(r.volume.data); if (r.under) t(r.under.data); return [...s]; }
+export function transfers(r) { const s = new Set(), t = a => a?.buffer && s.add(a.buffer); for (const l of Object.values(r.layers)) if (l) { t(l.pts); t(l.A); t(l.B); if (l.guides) { t(l.guides.pos); t(l.guides.len); Object.values(l.guides.rig).forEach(t); } } if (r.volume) t(r.volume.data); if (r.under) t(r.under.data); return [...s]; }
