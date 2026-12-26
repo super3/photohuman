@@ -19,12 +19,14 @@ void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=
  *  Cloth that slides over the trousers gets up to 3 mm more room there: what lay close below the belt would not clear it.
  *  Where trunk or arm ends, so does the plane: beside the last skin vertex it sinks away. And where the skeleton itself puts the
  *  cloth deep into the other part (a sleeve in the armpit), there is no use in keeping them apart: the cloth would be caught on the wrong side.
+ *  The same goes for its own part if the skeleton's place for it is farther behind the surface than cloth can slide round: then it has slipped through a fast arm and has to get back.
  *  Cloth that an arm squeezes against the trunk cannot please both. It stays in front of what it covers, and the other part pushes it only a little further with each step, not at all straight against the first: a few such vertices would keep the solver from ever coming to rest, and make the whole sheet jump. */
 const FS_PLANES = COMMON + `uniform sampler2D tNear,tNrm,tHome;uniform float uD,uThick;layout(location=0)out vec4 oA;layout(location=1)out vec4 oB;layout(location=2)out vec4 oC;layout(location=3)out vec4 oD;
 void plane(float from,float part,float keep,float reach,vec3 x,out vec4 P,out vec4 S){P=vec4(0,1,0,-1e3);S=vec4(0);if(part<.5)return;uint b=uint(from);vec3 q=x-body(b,uF),q0=q;float d0=dot(q,q);if(d0>reach*reach)return;vec3 n=vec3(0),s=vec3(0);float f=0.,w=0.,rim=0.,c=0.;
  for(int k=-1;k<8;k++){uint j=k<0?b:near(b,k);vec4 a=texelFetch(tSkin,at(j),0);if((int(a.x)&int(part))==0){rim=1.;continue;}vec3 p=body(j,uF),m=texelFetch(tNrm,at(j),0).xyz;q=x-p;float u=exp((d0-dot(q,q))/${SOFT});n+=u*m;f+=u*(dot(m,q)-a.y);s+=u*(p-body(j,uF-uD));w+=u;if(a.y>0.)c+=u;}
  float l=length(n);if(l<.3*w)return;n/=l;keep+=c/w*min(.003,.1*length(x-texelFetch(tHome,ivec2(gl_FragCoord.xy),0).xyz));P=vec4(n,dot(n,x)-f/w+keep-uThick-rim*1.5*max(0.,length(q0-n*dot(n,q0))-.006));S=vec4(s/w,1);}
-void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);plane(n.x,g.z,g.x,.09,x,oA,oC);plane(n.y,g.w,g.y,.045,x,oB,oD);if(oB.w<-999.)return;oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,texelFetch(tHome,t,0).xyz));
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);plane(n.x,g.z,g.x,.09,x,oA,oC);plane(n.y,g.w,g.y,.045,x,oB,oD);
+ vec3 h=texelFetch(tHome,t,0).xyz;if(oA.w>-999.)oA.w-=2.*max(0.,oA.w-(g.z<1.5? .05 : .022)-dot(oA.xyz,h));if(oB.w<-999.)return;oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,h));
  vec3 y=x;float r=1.;if(oA.w>-999.){y+=oA.xyz*max(0.,oA.w+uThick-dot(oA.xyz,x));r+=min(0.,dot(oA.xyz,oB.xyz));}oB.w=min(oB.w,dot(oB.xyz,y)-uThick+r*(${PUSH}+max(0.,dot(oD.xyz,oB.xyz))));}`;
 
 export class Collider {
