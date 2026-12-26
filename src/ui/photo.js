@@ -24,7 +24,7 @@ export function createPhoto({ engine: E, store: S, rig, app }) {
   function info() { const [w, h_] = dims(); note.textContent = `${w} × ${h_} pixels.${w * h_ > 6e6 && small() ? ' This may be too large for this device.' : ''} Motion pauses while it renders.`; }
   const show = v => { open = v; pop.hidden = !v; btn.setAttribute('aria-expanded', v); if (v) { info(); for (const r of rows) r.sync(); downloads(); } };
   btn.addEventListener('click', () => { if (!ctl) show(!open); }); addEventListener('pointerdown', e => { if (open && !ctl && !pop.contains(e.target) && !btn.contains(e.target)) show(false); }); addEventListener('keydown', e => { if (e.key === 'Escape' && open) { ctl ? ctl.abort() : show(false); btn.focus(); } });
-  async function shoot() {
+  async function shoot() { setTimeout(() => { if (go.disabled) { note.textContent = 'What you chose last is still on its way.'; S.idle().then(info); } }, 600);
     go.disabled = true; try { await S.idle(); } finally { go.disabled = false; } if (ctl || !open) return; // never two people in one picture
     const [w, h_] = dims(), P = E.params, keep = { hairSamples: P.hairSamples, shadowSize: P.shadowSize }; ctl = new AbortController(); form.hidden = true; work.hidden = false; st.textContent = 'Starting…'; bar.firstChild.style.transform = 'scaleX(0)'; app.lock(true, w / h_); halt.focus(); const api = E.acting; api?.pause?.(true);
     let im = null, err = null; try {
