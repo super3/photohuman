@@ -14,7 +14,8 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Head shapes and expressions for photo fitting | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT) | Apache 2.0 | `assets/photo/gnm.*`, `points.json`: the leading directions in 8 and 16 bits, made by `tools/photo/bake_gnm.py`. `src/photo/fit.js` is our own solver, with loss terms modelled on GNM Prediction's landmark fitter |
 | Portraits of invented people | Made with [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | Apache 2.0 | Source of `assets/people/*`; the portraits and the heads fitted to them are in `tools/people/source/`. Their shapes (`mesh.bin`, `*.npz`) are GNM heads, Apache 2.0 |
 | Room panoramas | [Poly Haven](https://polyhaven.com): poly_haven_studio, studio_small_08, brown_photostudio_02, photo_studio_loft_hall, cayley_interior, neon_photostudio, venice_sunset, kloppenheim_06, hochsal_forest, shanghai_bund | CC0 | `assets/env/*`: the light by `tools/bake_env.py`, the rooms `*_room.*` and floors `*_floor.webp` from the 8K versions by `tools/bake_rooms.py` |
-| Cutting out furniture, its depth, and painting what stood behind it | [SAM 2.1](https://github.com/facebookresearch/sam2) small by Meta, [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) small, [LaMa](https://github.com/advimman/lama) by Samsung as [ONNX](https://huggingface.co/Carve/LaMa-ONNX) | Apache 2.0 | Offline only, `tools/bake_rooms.py` |
+| Cutting out furniture and painting what stood behind it | [SAM 2.1](https://github.com/facebookresearch/sam2) small by Meta, [LaMa](https://github.com/advimman/lama) by Samsung as [ONNX](https://huggingface.co/Carve/LaMa-ONNX) | Apache 2.0 | Offline only, `tools/bake_rooms.py` |
+| Turning furniture in the panoramas into solid models | [TripoSR](https://github.com/VAST-AI-Research/TripoSR) by Tripo AI and Stability AI, [weights](https://huggingface.co/stabilityai/TripoSR) | MIT | Offline only, `tools/solids.py`; the chairs, bags and stones in `assets/env/*_room.*` started as its answers |
 | Voice model | [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, 8-bit ONNX export with sound timings from [onnx-community/Kokoro-82M-v1.0-ONNX-timestamped](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped) | Apache 2.0 | `assets/voice/kokoro_*.bin` (split, otherwise unchanged), six voices `assets/voice/*_*.bin`, recordings `assets/voice/speech_*.mp3` made by `tools/bake_voice.mjs` |
 | Word pronunciations and rules | Dictionaries and parts of `en.py` of [misaki](https://github.com/hexgrad/misaki) by hexgrad | Apache 2.0 | Repacked as `assets/voice/words_*.txt` by `tools/bake_voice.py`; the small unknown-word networks `guess_*.bin` were trained on them. In `src/acting/g2p.js` the stress rule, the sounds of the endings -s, -ed and -ing, the spelling of abbreviations and the special readings of short words (a, an, am, I, in, the, to, used) are ported from misaki's `en.py` to JavaScript and changed; the rest of that file was written for this project. No espeak or phonemizer code is used |
 | Model runner | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 by Microsoft | MIT | `vendor/onnxruntime/` (WebAssembly build, unchanged). It contains Eigen (MPL 2.0, source at https://gitlab.com/libeigen/eigen), Protocol Buffers, RE2, Abseil, FlatBuffers and nlohmann/json; their notices are in `vendor/onnxruntime/ThirdPartyNotices.txt` |
@@ -48,6 +49,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## TripoSR
+
+Copyright (c) 2024 Tripo AI & Stability AI. The MIT License, with the same permission text as above.
 
 ## Hash without Sine
 

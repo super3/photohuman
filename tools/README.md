@@ -4,7 +4,7 @@ The app needs none of this: everything these scripts make is already in `assets/
 
 ## What they need
 
-Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers onnxruntime` (rooms) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
+Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers onnxruntime scikit-image trimesh xatlas fast-simplification omegaconf einops` (rooms) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
 
 Downloads go into `models/` in the root of the repository (git ignores it), or into the folder that `HE_MODELS` names. Get only what your tool needs:
 
@@ -16,7 +16,8 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/pred/ck/gmr/` | `model.tflite`, `metadata.json` | [google/gmr-v4](https://huggingface.co/google/gmr-v4/tree/main/v4_0/tflite/gmr_head) |
 | `models/hdri/` | `<name>.hdr`, 2K | [Poly Haven](https://polyhaven.com), names in `../docs/CREDITS.md` |
 | `models/hdri8k/` | `<name>.hdr`, 8K, for the rooms (`bake_rooms.py` needs the 2K file as well) | Poly Haven |
-| `models/sam2.1-hiera-small/`, `models/Depth-Anything-V2-Small-hf/`, `models/lama_fp32.onnx` | cuts out furniture, measures its shape, paints what stood behind it (`bake_rooms.py`) | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small), [depth-anything/Depth-Anything-V2-Small-hf](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) |
+| `models/sam2.1-hiera-small/`, `models/lama_fp32.onnx` | cuts out furniture, paints what stood behind it (`bake_rooms.py`) | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) |
+| `models/TripoSR/` | `config.yaml`, `model.ckpt` and the folder `tsr/` of the code: turns a cut-out into a solid model (`solids.py`, for `bake_rooms.py`) | [stabilityai/TripoSR](https://huggingface.co/stabilityai/TripoSR), [VAST-AI-Research/TripoSR](https://github.com/VAST-AI-Research/TripoSR) |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
 | any folder | the voice model and voices for `bake_voice.mjs`, the dictionaries for `bake_voice.py` (paths are arguments) | links in `../docs/CREDITS.md` |
@@ -29,7 +30,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_skin.py`, `bake_eyes.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
-| `bake_rooms.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
+| `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
 | `bake_voice.mjs`, `bake_voice.py` | `assets/voice/*` |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `people/*` | `assets/people/*`: the built-in people |
@@ -45,11 +46,11 @@ Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit 
 
 - `spaces`: the first is the room. The others are niches, doorways and further rooms `of` one of its walls (or `in` another space); `door` or `panes` say where the wall is open (only the glass itself: handles and reflections in it are `gone` cards just outside, or they would appear in the view). `walls`: single walls that stand at an angle; with `like` (two points on another wall) a wall nobody could see takes its picture from there, to and fro, and with `thing` it steps aside like furniture when it would come between camera and person.
 - `boxes`: furniture with straight sides. `turn` turns a box, `fixed` means part of the building (with `in` it disappears together with the wall of that space, when the camera is outside), `colour` (linear red, green, blue) is for one the panorama hardly shows, boxes and cards with the same `thing` belong together.
-- `cards`: everything else, cut out of the panorama inside `at` (left, right, bottom, top). `foot` is the direction of the point where it touches the floor, `far` its distance if it hangs. SAM finds the outline in `at` or in each of the `parts` (with points `yes` and `no`); `poly`, `lines` (first number: width) and `cut` are drawn by hand. `relief` gives it depth from the depth network, for things close to the person. `gone` paints it away and does not show it. `from`, `to`, `y` stand it on a line of the room instead.
+- `cards`: everything else, cut out of the panorama inside `at` (left, right, bottom, top). `foot` is the direction of the point where it touches the floor, `far` its distance if it hangs. SAM finds the outline in `at` or in each of the `parts` (with points `yes` and `no`); `poly`, `lines` (first number: width) and `cut` are drawn by hand. `solid` (how many triangles) makes a real model of it with TripoSR instead of a flat picture: for everything that stands free on the floor, because a flat or bent picture of a chair falls apart when the camera goes round it. The network must see the whole thing; where something else hides part of it, outline it with `whole` and the rest is painted first. The tool then finds how the model has to stand on the floor to cover the cut-out and prints the overlap: below about 0.8 look for the reason. `gone` paints it away and does not show it. `from`, `to`, `y` stand it on a line of the room instead.
 - `clean`: outlines of what else lies on the floor and has to be painted away, such as cables and the feet of removed chairs.
 - `outline`: open country; where the level ground ends, all the way round. Things in front of it are cards.
 
-To check a description, `bake_rooms.py <id> --look <folder>` draws it over the panorama and shows the cut-outs; `--draft` bakes without painting. A full run takes some minutes per room, a repeated one far less, because the answers of the networks are kept in `models/rooms/`. Things to know: a line that is straight in the picture of a wall is straight in the app only if the wall is where it says, so fit walls to window frames and skirting first; whatever the panorama did not see (the far side of a box, the inside of a doorway) shows the opposite side or a painted guess.
+To check a description, `bake_rooms.py <id> --look <folder>` draws it over the panorama and shows the cut-outs; `--draft` bakes without painting. A full run takes some minutes per room and a few more for each solid, a repeated one far less, because the answers of the networks are kept in `models/rooms/`. Things to know: a line that is straight in the picture of a wall is straight in the app only if the wall is where it says, so fit walls to window frames and skirting first; a wall must not end in the plane of another one but 2 cm before it, or its edge shines through (`door` spaces keep away by themselves); look at rooms in a wide window, all the way round; whatever the panorama did not see (the far side of a box, the inside of a doorway) shows the opposite side, the side next to it or a painted guess.
 
 ## The built-in people
 

@@ -2,7 +2,7 @@
 (the picture of every surface, side by side, log-encoded like the floors, alpha = cut-outs), <id>_room.bin (the mesh) and "room" in assets/env/index.json.
 Each surface gets its picture once, projected from the point where the panorama was taken; what stands in front of it is painted out with LaMa. See "Rooms" in tools/README.md.
 usage: bake_rooms.py [id ...] [--look folder] [--draft]   (--draft fills hidden places without the network; --look only draws the model over the panorama and shows the cut-outs, to check a description)"""
-import os, sys, json, hashlib, functools, cv2, numpy as np
+import os, sys, json, hashlib, functools, cv2, numpy as np, solids
 from scipy import ndimage as ndi
 from PIL import Image
 from gnmio import M, HERE, places
@@ -25,7 +25,9 @@ def build(R):
     """All faces of a place in room space: x to the right, y up from the floor, z towards the viewer. The panorama was taken at (0, height, 0)."""
     h=R['height']; F=[]; S={}; opp=dict(front='back',back='front',left='right',right='left'); beyond=lambda b:S[b['in']]['gate'] if b.get('in') else None
     for s in R.get('spaces',[]):
-        b=[*s['x'],*s['y'],*s['z']]; w=inner(s['name'],b,px=s.get('px',1.),behind=None); w['ceil']['px']*=.4; gate=None
+        b=[*s['x'],*s['y'],*s['z']]
+        if s.get('door'): i={'left':1,'right':0,'back':5,'front':4}[s['of']]; b[i]+=.012 if i%2==0 else -.012                 # a little behind the wall it opens into, or its edges show through that wall
+        w=inner(s['name'],b,px=s.get('px',1.),behind=None); w['ceil']['px']*=.4; gate=None
         if s.get('of'):
             p=S[s.get('in') or R['spaces'][0]['name']]; P=p[s['of']]; gate=p['gate'] or P; del w[opp[s['of']]]
             for q in s.get('panes') or [s.get('door') or [*(s['x'] if s['of'] in('front','back') else s['z']),*s['y']]]: e=sorted(P['U']@(v*np.abs(P['U'])-P['O']) for v in q[:2]); P['holes'].append([*e,q[2]-P['O'][1],q[3]-P['O'][1]])
@@ -45,6 +47,12 @@ def build(R):
         if 'like' in b: F[-1]['like']=face('like',(b['like'][0][0],0,b['like'][0][1]),(b['like'][1][0]-b['like'][0][0],0,b['like'][1][1]-b['like'][0][1]),Y,1,1)      # looks like this part of another wall, to and fro
     [turned(R.get('turn',0))(q) for f in F for q in (f,f.get('like')) if q]; C=np.array([0,h,0.]); c,q=np.cos(R.get('turn',0)*D),np.sin(R.get('turn',0)*D); T0=np.array([[c,0,-q],[0,1,0],[q,0,c]])
     for f in F: f['seen']=(C-f['O'])@f['N']>1e-3 and not f.get('like')                                          # does the panorama see its front?
+    for f in F:                                                                           # a side of a box that is not in the picture, nor its opposite, continues the side next to it from their common edge on
+        if not f.get('pair') or f['seen'] or f['pair']['seen'] or f.get('colour'): continue
+        m=at(f,f['W']/2,f['H']/2)
+        if any(g['N']@f['N']<-.98 and -.02<(m-g['O'])@g['N']<.1 for g in F): continue     # it stands against a wall
+        g=next((g for g in F if g.get('pair') and g['seen'] and g['name'].split('.')[0]==f['name'].split('.')[0] and abs(g['N']@f['N'])<.1 and g['N']@Y<.1),None)
+        if g: n=1+2*np.ceil(max(f['W']/g['W']-1,0)/2); u=f['W']/n*g['U']; first=np.linalg.norm(at(f,f['W'],0)-g['O'])<.01; f['like']=dict(O=g['O']*[1,0,1]+(u if first else g['W']*g['U']),U=-u)
     F=[f for f in F if f['seen'] or not f.get('fixed')]                                   # the back of what belongs to the building could only be seen from outside
     for b in R.get('cards',[]):                                                           # an upright cut-out that faces the panorama
         if 'from' in b:                                                                   # ... or one that stands where it is told to, seen from both sides
@@ -86,9 +94,6 @@ def azel(d): return np.degrees(np.arctan2(d[...,0],-d[...,2])),np.degrees(np.arc
 @functools.lru_cache(None)
 def sam():
     from transformers import Sam2Model, Sam2Processor; import torch; torch.set_num_threads(2); return Sam2Processor.from_pretrained(f'{M}/sam2.1-hiera-small'),Sam2Model.from_pretrained(f'{M}/sam2.1-hiera-small').eval()
-@functools.lru_cache(None)
-def dav():
-    from transformers import AutoModelForDepthEstimation; import torch; torch.set_num_threads(2); return AutoModelForDepthEstimation.from_pretrained(f'{M}/Depth-Anything-V2-Small-hf').eval()
 def tone(e,k=1.6): c=dec(e)*k; return np.clip(c/(1+c),0,1)**(1/2.2)
 def untone(t,k=1.6): c=np.clip(t,0,.996)**2.2; return enc(c/(1-c)/k)
 def lama(a,m):
@@ -191,36 +196,18 @@ def outlines(pan,C,F,o,w=3000):
             for i in range(len(P)-1):
                 if abs(x[i+1]-x[i])<w/3: cv2.line(t,(int(x[i]),int(y[i])),(int(x[i+1]),int(y[i+1])),c if vis[i] else (150,150,150),2 if vis[i] else 1,cv2.LINE_AA)
     cv2.imwrite(o,t[int(w*.06):int(w*.44)],[1,88])
-def relief(pan,C,f,F):
-    """how far the points of a cut-out lie in front of or behind its plane (factor on the way from the panorama's camera), from a depth network that is fitted to the known walls and floor around it"""
-    import torch; mu=mv=.5; w=518; h=int(np.clip(round(w*f['H']/f['W']/14),20,60))*14; P=grid(f,w,h,mu,mv); I=tone(look(pan,P-C)/255.).astype(np.float32); x=((I-[.485,.456,.406])/[.229,.224,.225]).transpose(2,0,1)[None].astype(np.float32)
-    with torch.no_grad(): n=dav()(torch.from_numpy(x)).predicted_depth[0].numpy()
-    n=cv2.resize(n,(w,h)); far=np.full((h,w),9.); thing=np.zeros((h,w),bool)
-    for g in F:
-        if not g['seen']: continue
-        if g['name']=='ring': d=P-C; far=np.minimum(far,np.where(d[...,1]<0,-C[1]/np.minimum(d[...,1],-1e-6),9)); continue
-        if g.get('card'): thing|=meets(g,C,C+(P-C)*8)<1.9
-        else: far=np.minimum(far,meets(g,C,C+(P-C)*8)*8)
-    far=np.where(far>8,9,far); ok=(far<8.5)&~ndi.binary_dilation(thing,iterations=5); A=np.stack([n[ok],np.ones(ok.sum())],1); b=1/far[ok]; W=np.ones(len(b))
-    for _ in range(25): k=np.linalg.lstsq(A*W[:,None],b*W,rcond=None)[0]; r=np.abs(A@k-b); W=1/np.sqrt(1+(r/.03)**2)
-    s=1/np.clip(n*k[0]+k[1],1/8,3.); c=slice(round(h*mv/(1+2*mv)),round(h*(1+mv)/(1+2*mv))),slice(round(w*mu/(1+2*mu)),round(w*(1+mu)/(1+2*mu))); s,far=np.minimum(s,far)[c],far[c]; m=cv2.resize(f['mask'],s.shape[::-1],interpolation=cv2.INTER_AREA)>.5; m=ndi.binary_erosion(m,iterations=2)|(m&~ndi.binary_opening(m,iterations=2))
-    i=ndi.distance_transform_edt(~m,return_distances=False,return_indices=True); s=s[tuple(i)]; g=f['card'].get('smooth',.03)/f['W']*s.shape[1]; s=1/ndi.gaussian_filter(1/s,g); s=np.where(m,np.minimum(s,far*.995),s); z=max(2,round(f['W']/.05)),max(2,round(f['H']/.05)); print(f"   relief {f['name']}: fit {np.median(r):.3f}, {s[m].min():.2f} .. {s[m].max():.2f}",flush=True)
-    return cv2.remap(s.astype(np.float32),*(q.astype(np.float32) for q in np.meshgrid(np.linspace(0,s.shape[1]-1,z[0]+1),np.linspace(0,s.shape[0]-1,z[1]+1))),cv2.INTER_LINEAR)
-
 # ---- output
 def mesh(f,C):
     """corner points, their place in the picture (0..1, from the top left) and triangles"""
-    r=f.get('relief')
+    if f.get('solid'): return f['solid']
     if f['name']=='ring':                                            # columns every 3 degrees and at the corners; rows on the ground and up the backdrop
         a=np.unique(np.round(np.concatenate([np.arange(-180,180.1,3),(f['corners']+180)%360-180]),3)); e=-np.degrees(np.arctan(f['h']/f['end'](a))); g=f['lo']*(e/f['lo'])[:,None]**np.linspace(0,1,15); up=e[:,None]+(f['hi']-e)[:,None]*np.linspace(0,1,9)[1:]; E=np.concatenate([g,up],1).T; A=np.broadcast_to(a,E.shape); n=len(a)
         T=[(k+n,k,k+1,k+n,k+1,k+n+1) for j in range(len(E)-1) for k in range(j*n,j*n+n-1)]; return around(f,A,np.minimum(E,f['hi'])).reshape(-1,3),np.stack([A/360+.5,(f['hi']-E)/(f['hi']-f['lo'])],-1).reshape(-1,2),np.array(T,np.int64).reshape(-1)
-    if f.get('card') and 'from' not in f['card'] and f['O'][1]<0 and r is None:   # what reaches below the foot lies on the floor in front of it
+    if f.get('card') and 'from' not in f['card'] and f['O'][1]<0:   # what reaches below the foot lies on the floor in front of it
         y=-f['O'][1]; us=np.linspace(0,f['W'],5); vs=np.array([f['H'],y,*np.linspace(y,0,6)[1:]]); U,V=np.meshgrid(us,vs); P=at(f,U,V); low=P[...,1]<0; k=(C[1]-.004)/np.maximum(C[1]-P[...,1],1e-6); P=np.where(low[...,None],C+(P-C)*k[...,None],P); n=len(us)
         T=[(k,k+n,k+1,k+1,k+n,k+n+1) for j in range(len(vs)-1) for i in range(n-1) for k in [j*n+i]]; return P.reshape(-1,3),np.stack([U/f['W'],1-V/f['H']],-1).reshape(-1,2),np.array(T,np.int64).reshape(-1)
-    if r is None:
-        us=sorted({0,f['W'],*(np.clip(q,0,f['W']) for h in f['holes'] for q in h[:2])}); vs=sorted({0,f['H'],*(np.clip(q,0,f['H']) for h in f['holes'] for q in h[2:])})[::-1]; full=lambda i,j:not any(h[0]<(us[i]+us[i+1])/2<h[1] and h[2]<(vs[j]+vs[j+1])/2<h[3] for h in f['holes'])
-    else: us,vs=np.linspace(0,f['W'],r.shape[1]),np.linspace(f['H'],0,r.shape[0]); a=f['alpha']; H,W=a.shape; full=lambda i,j:a[int(j*H/(len(vs)-1)):int((j+1)*H/(len(vs)-1))+2,int(i*W/(len(us)-1)):int((i+1)*W/(len(us)-1))+2].max()>.03
-    U,V=np.meshgrid(us,vs); P=at(f,U,V); P=P if r is None else C+(P-C)*r[...,None]; n=len(us); T=[(k,k+n,k+1,k+1,k+n,k+n+1) for j in range(len(vs)-1) for i in range(n-1) if full(i,j) for k in [j*n+i]]; T+=[t[::-1] for t in T] if f.get('card') and 'from' in f['card'] else []
+    us=sorted({0,f['W'],*(np.clip(q,0,f['W']) for h in f['holes'] for q in h[:2])}); vs=sorted({0,f['H'],*(np.clip(q,0,f['H']) for h in f['holes'] for q in h[2:])})[::-1]; full=lambda i,j:not any(h[0]<(us[i]+us[i+1])/2<h[1] and h[2]<(vs[j]+vs[j+1])/2<h[3] for h in f['holes'])
+    U,V=np.meshgrid(us,vs); P=at(f,U,V); n=len(us); T=[(k,k+n,k+1,k+1,k+n,k+n+1) for j in range(len(vs)-1) for i in range(n-1) if full(i,j) for k in [j*n+i]]; T+=[t[::-1] for t in T] if f.get('card') and 'from' in f['card'] else []
     return P.reshape(-1,3),np.stack([U/f['W'],1-V/f['H']],-1).reshape(-1,2),np.array(T,np.int64).reshape(-1)
 def pack(S,pad=6):
     """places pictures of the given sizes in rows on a sheet that is about as high as wide"""
@@ -247,12 +234,14 @@ def bake(R,pan):
     F,C=build(R); cards=[f for f in F if f.get('card')]
     for f in cards: f['mask'],_=cutout(pan,C,f)
     for f in cards:
-        if f['card'].get('relief'): f['relief']=relief(pan,C,f,F)
+        if f['card'].get('solid'):
+            I,A,k,z=solids.photo(f,C,share,look,dec,paint,pan); V,T,c=solids.guess(M,CACHE,(tone(I,k)*A[...,None]+.5*(1-A[...,None])).astype(np.float32)); put,fit=solids.stand(V,T,A,z); q=f['card']['solid']; *f['solid'],f['rgb']=solids.dress(put(V),T,c,I,A,k,z,q if q>1 else 2500,DENS*f['px'],tone,untone); f['alpha']=np.ones(f['rgb'].shape[:2],np.float32); print('  ',f['name'],f"solid, overlap {fit:.3f}",f['rgb'].shape[:2],len(f['solid'][2])//3,'triangles',flush=True)
     ok=[]
     for f in F:
         if f.get('ground') or f.get('card',{}).get('gone'): continue                                # has a picture of its own; is only painted over
         if not f['seen'] and not f.get('like') and not f.get('colour') and not (f.get('pair') and f['pair']['seen']): continue                    # neither it nor its opposite was in the picture
         ok.append(f)
+        if f.get('solid'): continue
         if f['seen'] or f.get('like') or f.get('colour'): f['rgb'],f['alpha'],_=picture(pan,C,f,F); print('  ',f['name'],f['rgb'].shape[:2],flush=True)
     for f in ok:
         if 'rgb' not in f: f['rgb'],f['alpha']=f['pair']['rgb'][:,::-1],f['pair']['alpha'][:,::-1]   # the side the panorama did not see looks like the other one
@@ -268,7 +257,7 @@ def write(id_,R,F,ok,C):
     for f in order:
         p,q,t=mesh(f,C); x,y,w,h=f['spot']; key=(f['thing'],f['behind']['name'] if f['behind'] else None); pos.append(p); uv.append((q*[w,h]+[x,y])/[W,H]); tri.append(t+n); n+=len(p)
         if not parts or parts[-1]['key']!=key: parts.append(dict(key=key,n=0,pts=[],b=f['behind'],cut=False,flat=True))
-        parts[-1]['n']+=len(t); parts[-1]['pts'].append(p); parts[-1]['cut']|=f['alpha'].min()<.98; parts[-1]['flat']&='card' in f and 'from' not in f['card'] and f.get('relief') is None; parts[-1]['pts'][-1]=f['O'][None]+f['U']*f['W']/2 if parts[-1]['flat'] else p
+        parts[-1]['n']+=len(t); parts[-1]['pts'].append(p); parts[-1]['cut']|=f['alpha'].min()<.98; parts[-1]['flat']&='card' in f and 'from' not in f['card'] and 'solid' not in f; parts[-1]['pts'][-1]=f['O'][None]+f['U']*f['W']/2 if parts[-1]['flat'] else p
     pos,uv,tri=np.concatenate(pos),np.concatenate(uv),np.concatenate(tri); assert n<65536; k=max(.001,np.abs(pos).max()/32000); flat=lambda f:[round(float(v),4) for v in (f['N'][0],f['N'][2],-(f['O']@f['N']))]                                   # a wall as x, z, distance: positive inside
     out=[dict(n=p['n'],**({'at':[round(float(v),2) for v in np.concatenate(p['pts'])[:,[0,2]].mean(0)]} if p['key'][0] else {}),**({'behind':flat(p['b'])} if p['b'] else {}),**({'cut':1} if p['cut'] else {}),**({'flat':1} if p['flat'] else {})) for p in parts]
     v=np.empty((len(pos),5),np.uint16); v[:,:3]=np.round(pos/k).astype(np.int16).view(np.uint16); v[:,3:]=np.round(uv*65535); open(f'{OUT}/{id_}_room.bin','wb').write(v.tobytes()+tri.astype(np.uint16).tobytes())
