@@ -16,7 +16,7 @@ export function followKeyboard(root, body, changed) {
   body.addEventListener('click', e => { if (html.classList.contains('typing') && e.target.closest('button')) document.activeElement.blur(); });
 }
 
-/** Phones take the graphics memory of a page that is out of sight, so the picture is gone when somebody comes back from another app. Nothing is lost by loading again then, and nobody has to press a button. Returns whether that is going to happen; at most once in two minutes, so that a phone with too little memory does not load for ever. */
+/** Phones take the graphics memory of a page that is out of sight, so the picture is gone when somebody comes back from another app. Loading again brings it back, and nobody has to press a button; `safe()` says whether nothing would be lost by it. Returns whether that is going to happen; at most once in two minutes, so that a phone with too little memory does not load for ever. */
 export function comeBack(canvas, safe) {
   const KEY = 'visage.back', now = Date.now(); let last = 0; try { last = +sessionStorage.getItem(KEY) || 0; } catch { return false; } if (now - last < 120000 || !safe() || !(document.hidden || now - (comeBack.seen || 0) < 3000)) return false;
   const go = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', go); try { sessionStorage.setItem(KEY, Date.now()); } catch { return; } location.reload(); };
