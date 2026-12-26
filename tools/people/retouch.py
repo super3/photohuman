@@ -65,6 +65,9 @@ def calm(a, p, soft=10, most=1.6, s=8):
 UNDER = [(872, 650), (905, 650), (975, 700), (985, 735), (955, 745), (925, 715), (872, 690)]                                   # skin along the lower edge of a brow, its inner half
 BEARD = [(850, 1010), (900, 1003), (1023, 1000), (1147, 1003), (1197, 1010), (1206, 1080), (1206, 1160), (1160, 1222), (1023, 1240), (887, 1222), (841, 1160), (841, 1080)]
 LIPS = (1023.5, 1083, 112, 56)
+LASH = [(820, 768), (829, 777), (840, 789), (852, 797), (866, 801), (882, 802), (896, 800), (908, 795), (912, 804), (896, 815), (876, 820), (854, 819), (836, 811), (822, 794), (814, 776)]        # strip along the lower lid
+LID = [[(861, 713), (868, 711), (877, 710), (890, 711), (901, 717), (909, 725), (916, 736), (912, 738), (904, 728), (893, 719), (880, 716), (868, 716), (861, 717)], [(860, 700), (861, 696), (886, 695), (886, 705), (874, 705), (862, 707)],
+       [(1165, 691), (1171, 687), (1178, 687), (1177, 700), (1172, 709), (1165, 709)], (1190, 702, 3, 8), (1151, 717, 3, 5)]                               # Ingrid's upper lids, below and above the folds
 NECK = {'tomas': [(1105, 1580, 60, 36), (1025, 1640, 70, 34), (920, 1588, 44, 26), (1250, 1590, 60, 60), (1180, 1670, 44, 30), (832, 1640, 30, 34), (1160, 1562, 30, 20)],       # crumbs of folds that look like scars
         'samuel': [(765, 1500, 40, 40), (955, 1510, 40, 24), (890, 1590, 64, 26), (1110, 1520, 70, 50), (1030, 1632, 70, 30), (1250, 1610, 50, 50), (850, 1640, 30, 24), (1210, 1510, 30, 20)]}
 def mend(who, a):
@@ -82,6 +85,11 @@ def mend(who, a):
         tone(a, [(772, 652), (800, 640), (818, 652), (812, 690), (780, 706)], 6, .8, .3, s=5)                                 # torn patches where the brows end
         heal(a, [(730, 700), (732, 670), (747, 645), (750, 614), (776, 609), (798, 616), (800, 636), (790, 648), (784, 660), (782, 680), (780, 700), (766, 718), (740, 720)], (0, -106), 5)
         heal(a, [(1262, 652), (1290, 645), (1314, 654), (1320, 687), (1308, 699), (1290, 692), (1268, 682)], (10, -84), 5)
+        heal(a, [(764, 672), (784, 667), (806, 671), (818, 679), (800, 690), (764, 692)], (-6, 40), 3); heal(a, [(764, 636), (777, 640), (779, 700), (764, 700)], (-30, 0), 7)      # the ends run out to a point
+        heal(a, [(1290, 664), (1264, 663), (1244, 668), (1232, 676), (1236, 684), (1290, 686)], (10, 36), 3); heal(a, [(1290, 636), (1269, 640), (1267, 696), (1290, 696)], (24, 0), 7)
+        tone(a, [(776, 646), (800, 642), (806, 668), (776, 676)], 4, .85, .15, s=1.5)                                         # grey hairs at one end
+        for p in both(LASH): heal(a, p, (0, 24), 1.8)                                                                         # violet crumbs of the lower lashes, which the app draws itself
+        for p in LID: heal(a, p, (0, 130), 1.2)                                                                               # strokes of the upper lashes, seen when she blinks; the folds of the lids stay
         calm(a, (905, 1148, 46, 36), most=2.4); tone(a, (905, 1148, 44, 34), 12, .5, .5, s=5)                                 # two small spots on the chin had become a rash
     if who == 'arjun':
         for p in both([(838, 600), (850, 562), (890, 542), (950, 548), (1002, 590), (1000, 616), (950, 608), (900, 594), (860, 608)]): tone(a, p, 8, .7, .6, s=6)                # orange arcs under the shine of the forehead
@@ -102,6 +110,7 @@ def mend(who, a):
         for p in both([(1325, 480), (1420, 470), (1455, 560), (1440, 650), (1370, 655), (1330, 590)]): tone(a, p, 20, .7, .6, s=12)
     if who == 'tomas':
         heal(a, [(742, 664), (744, 640), (762, 616), (786, 604), (802, 612), (796, 632), (777, 652), (764, 663)], (-20, -80))
+        for p in both((944, 787, 9, 9)): tone(a, p, 3, .8, 0, s=2)                                                            # yellow at the inner corners of the eyes
         for p in both((1240, 790, 62, 38)): tone(a, p, 14, .6, .3, s=8)                                                       # green below the eyes
         tone(a, (1126, 625, 13, 28), 5, .7, .7, s=3); calm(a, (1030, 1006, 80, 11), 4, 2, s=6)
         for p, f in ((1155, 1165, 22, 18), 6), ((868, 1168, 34, 18), 6), ((1023, 1126, 50, 14), 5), ((1116, 1186, 12, 16), 5): tone(a, p, f, .8, .75, s=3)                                # stubble that turned into bruises
@@ -109,7 +118,9 @@ def mend(who, a):
 def level(who, r):
     """The same crumbs in the height picture."""
     for p in NECK.get(who, []): calm(r, p, most=.8)
-    if who == 'ingrid': calm(r, (905, 1148, 46, 36), most=1.2)
+    if who == 'ingrid':
+        calm(r, (905, 1148, 46, 36), most=1.2)
+        for p in (LASH, flip(LASH)): calm(r, p, 2, .8)
 def save(im, a, f): os.makedirs(os.path.dirname(f), exist_ok=True); Image.fromarray(np.clip(a + .5, 0, 255).astype(np.uint8).squeeze()).save(f, qtables=im.quantization, subsampling=JpegImagePlugin.get_sampling(im) if a.shape[2] == 3 else -1)
 if __name__ == '__main__':
     old = '--mend' in sys.argv; args = [x for x in sys.argv[1:] if x != '--mend']; src, dst = args[:2]
