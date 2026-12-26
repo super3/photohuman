@@ -3,7 +3,7 @@
 import { Program, texture, target, freeTarget, freeTex, fullscreen, sampling, FULL_VS } from '../core/gl.js';
 import { VERTEX } from '../shaders/common.glsl.js';
 import { STRANDS, RIBBON_VS, RIBBON_FS, EDGE_VS, EDGE_FS, UNDER_FS } from './hair.glsl.js';
-import { SCALP, BEARD, scalpStyle, beardStyle } from './styles.js';
+import { SCALP, BEARD, scalpStyle, beardStyle, dressed } from './styles.js';
 import { Sim } from './sim.js';
 export const KIND = { scalp: 0, beard: 1, brows: 2, lashes: 3, fuzz: 4 }, { min, max, sqrt, log, pow, hypot, abs } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 /** A beard's own values for one zone, all optional (null: like the rest). Density and length multiply the beard's; grey, -1..1, makes a zone whiter or darker than the beard as a whole. */
@@ -59,7 +59,7 @@ class Hair {
   constructor(engine) {
     this.engine = engine; const gl = this.gl = engine.gl; this.layers = {}; this.keys = {}; this.busy = null; this.waiting = []; this.dt = 0; this.jobId = 0; this.frame = 0; this.fresh = false; this.dens = 0;
     this.pStrand = new Program(gl, 'hair strands', FULL_VS, engine.prefix + VERTEX + STRANDS); this.pRibbon = new Program(gl, 'hair ribbons', engine.prefix + RIBBON_VS, engine.prefix + RIBBON_FS); this.pEdge = new Program(gl, 'hair edges', EDGE_VS, engine.prefix + EDGE_FS); this.pUnder = new Program(gl, 'hair under', FULL_VS, UNDER_FS); this.under = null; this.underMap = null; this.underRT = null; this.vao = gl.createVertexArray(); this.zero = texture(gl, 1, 1, 'RGBA16F', new Uint16Array(4)); this.vol = null;
-    this.material = { name: 'hair', kind: 'hair', visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine);
+    this.material = { name: 'hair', kind: 'hair', visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine).map(c => fitted(engine, c));
   }
   // ---- worker ----
   async start() {
@@ -134,7 +134,7 @@ class Hair {
       if (!L) continue; const px = L.width * ppm; // pixels per strand; below ~half a pixel fewer, wider strands look the same and cost less
       const lk = lookOf(P, L); let f = 1; if (!photo) { const want = lk.want / q; f = clamp(px / want, lk.minf * clamp(.4 + px * 9, .5, 1) * (P.hairSamples < 4 ? .8 : 1), 1); } if (!photo && L.frac) f = L.frac + (f - L.frac) * (abs(f - L.frac) < .002 ? 1 : 1 - Math.exp(-min(.1, this.dt || .016) * 7)); L.frac = f; L.grown = grown(P, L.kind); L.drawn = f >= .999 ? L.n : Math.ceil(L.n * f); L.wide = (L.n - L.fine) / max(1, L.drawn - L.fine); const near = L.kind === 4 ? clamp((ppm - (photo ? 1700 : 1900)) / 1500) : 1; if (near <= 0 || !L.grown || L.kind === 4 && P.fuzz <= .01) { L.drawn = 0; continue; } // from further away fuzz is only noise
       if (L.sim) { if (this.dt > 0 && !photo) { L.sim.stamp = this.frame; L.sim.step(this.dt, H.J[5], H.J[3], +P.hair.wind, e.time); } e.hairVolume.density = this._dens() * Math.exp(-max(0, L.sim.loose - .002) * 75); } // the shadow volume keeps the groomed shape: fade it on the skin while hair is elsewhere
-      const rows = Math.ceil(L.drawn / L.per), S = L.sim, fz = L.kind === 4 ? clamp(P.fuzz * 2) * near : 1;
+      const rows = Math.ceil(L.drawn / L.per), S = L.sim, fz = L.kind === 4 ? max(0, P.fuzz * 2) * near : 1;
       fullscreen(gl, this.pStrand, L.rt, { ...sh, tPts: L.pts, tA: L.A, tB: L.B, tVol: this.vol || e.dummy3D, tSim: S ? S.now : this.zero, tSimPrev: S ? photo ? S.now : S.last : this.zero, uLay: [L.K, L.per, L.drawn, L.kind], uLod: [fz * L.wide, f, L.grown, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, e.skin?.look?.melanin),
         uLook: lk.look, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,
       }, [0, 0, 2048, rows]);
@@ -147,6 +147,17 @@ class Hair {
       gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE); this.pEdge.use({ tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tDepth: R.g.depth }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     } gl.bindVertexArray(null);
   }
+}
+/** Settings that not every style answers to: whether this one does (st: the style, long: hair that hangs down to the clothes). Their sliders are hidden otherwise, or somebody drags one, waits, and gets the same hair again. */
+const ANSWERS = {
+  'hair.fade': st => st.fade && !st.round, 'hair.ears': (st, long) => long && st.flow === 'part', 'hair.part': st => st.flow === 'part' || st.swing || st.tail || st.split, 'hair.curl': st => !st.knot && !st.plait, 'hair.clump': st => !st.knot && !st.plait, 'hair.wind': (st, long) => long, 'beard.curl': st => st.r > 0 /* not stubble */,
+};
+/** Without hair or beard only these matter: the two styles, and the colors that brows and lashes take from the hair. */
+const ALWAYS = ['hair.style', 'beard.style', 'hair.melanin', 'hair.redness', 'hair.variation'];
+/** A control with what the panel should know besides its key: when it shows, and what else it sets. */
+function fitted(engine, c) {
+  const kind = c.key.startsWith('hair.') ? 'scalp' : c.key.startsWith('beard.') && 'beard'; if (kind && !ALWAYS.includes(c.key)) c.when = () => { const S = shapeOf[kind](engine.params), st = (kind === 'scalp' ? SCALP : BEARD)[S.style]; return !!st && (!ANSWERS[c.key] || !!ANSWERS[c.key](st, dressed(kind, S))); };
+  return c.key === 'hair.dye' ? { ...c, run: () => { const h = engine.params.hair; if (!(h.dyeAmount > 0)) h.dyeAmount = .8; } /* at strength 0 nothing would happen */, also: ['hair.dyeAmount'] } : c;
 }
 const opt = (o, extra = []) => Object.entries(o).filter(([k]) => !extra.includes(k)).map(([value, s]) => ({ value, label: s?.name || (value === 'bald' ? 'Shaved' : 'None') }));
 function controls(engine) {

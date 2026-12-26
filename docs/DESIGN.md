@@ -58,7 +58,7 @@ Pass order: module updates → CPU morphs → GPU skinning + normals → shadow 
 
 ## Module interface
 Each module exports `async create(engine)` returning an object kept as `engine.<name>`; it registers its defaults with `engine.addDefaults({<section>:{...}})`, its materials, optional `update(engine,dt)` via `engine.addModule(this)`, and `controls` (below). It must react to parameter changes by comparing values each frame (cheap) so the UI only ever writes `engine.params`, plus `setPerson(person)` when the person changes.
-`controls`: array read by the UI: `{tab, group, key:'skin.tone', label, type:'range'|'choice'|'color'|'toggle'|'action', min,max,step, options:[{value,label,swatch?}], hint?, run?(engine)}`. Labels are plain words in sentence case.
+`controls`: array read by the UI: `{tab, group, key:'skin.tone', label, type:'range'|'choice'|'color'|'toggle'|'action', min,max,step, options:[{value,label,swatch?}], hint?, when?(), run?(engine, value)}`. Labels are plain words in sentence case. `when` hides a control while it returns false. A control with `run` may change other settings too; that is one step for undo, and none if nothing changed. `get` gives the value to show when it is not simply the setting.
 
 | Module | Files |
 |---|---|

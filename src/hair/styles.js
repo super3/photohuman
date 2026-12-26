@@ -35,3 +35,5 @@ export const BEARD = {
 export const ALIAS = { none: 'bald', shaved: 'bald', crop: 'short', textured: 'short', straight: 'long', wavy: 'medium', slickback: 'slick', slicked: 'slick', side: 'sidepart', 'side-part': 'sidepart', coily: 'coils', curly: 'curls', 'long-wavy': 'longwavy', longWavy: 'longwavy', longstraight: 'long', 'long-straight': 'long' };
 export const scalpStyle = s => s in SCALP ? s : ALIAS[s] in SCALP ? ALIAS[s] : 'short';
 export const beardStyle = s => s in BEARD ? s : { shaved: 'none', clean: 'none', mustache: 'moustache', long: 'full', trimmed: 'short' }[s] || 'none';
+/** Whether hair or a beard with these settings (as the groom gets them) comes down to the clothes: it lies on them then, and has to grow again when they change. */
+export const dressed = (kind, S) => { const st = kind === 'scalp' ? SCALP[S.style] : kind === 'beard' && BEARD[S.style]; return !!st && Math.max(...st.len) * S.length * Math.max(1, ...(S.zones?.length || [])) > (kind === 'beard' ? .05 : .075); };
