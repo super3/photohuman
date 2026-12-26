@@ -17,20 +17,19 @@ export class Sim {
     this.sdf = [this.head, this.body].map(S => { // for the strands themselves: outward direction and distance, one lookup each
       const [X, Y, Z] = S.n, f = new Float32Array(X * Y * Z * 4), at = (i, j, k) => S.d[min(X - 1, max(0, i)) + X * (min(Y - 1, max(0, j)) + Y * min(Z - 1, max(0, k)))]; for (let k = 0, m = 0; k < Z; k++) for (let j = 0; j < Y; j++) for (let i = 0; i < X; i++, m += 4) { const a = at(i + 1, j, k) - at(i - 1, j, k), b = at(i, j + 1, k) - at(i, j - 1, k), c = at(i, j, k + 1) - at(i, j, k - 1), l = 1 / (Math.hypot(a, b, c) + 1e-9); f[m] = a * l; f[m + 1] = b * l; f[m + 2] = c * l; f[m + 3] = at(i, j, k); }
       return { tex: texture(gl, X, Y, 'RGBA16F', toHalf(f), { target: gl.TEXTURE_3D, depth: Z, filter: 'linear' }), box: [...S.lo, 1 / S.h] }; });
-    this.tex = [0, 1].map(() => texture(gl, g.K, g.n, 'RGBA16F', toHalf(this.data), { filter: 'linear' })); this.cur = 0; this.fresh = true; this.calm = 0; this.imp = null;
+    this.tex = [0, 1].map(() => texture(gl, g.K, g.n, 'RGBA16F', toHalf(this.data), { filter: 'linear' })); this.cur = 0; this.fresh = true; this.calm = 0;
   }
   dispose() { for (const t of [...this.tex, ...this.sdf.map(s => s.tex)]) this.gl.deleteTexture(t.tex); }
   /** Where the springs pull: the groomed shape on the head, but what lies on chest and shoulders is held by them and does not swing round with the head. */
   _target(H, B) {
     const r = this.rest, t = this.t, c = this.carry; for (let i = 0, m = 0; i < t.length; i += 3, m++) { const x = r[i], y = r[i + 1], z = r[i + 2], w = c[m], h = 1 - w; t[i] = (H[0] * x + H[4] * y + H[8] * z + H[12]) * h; t[i + 1] = (H[1] * x + H[5] * y + H[9] * z + H[13]) * h; t[i + 2] = (H[2] * x + H[6] * y + H[10] * z + H[14]) * h; if (w > 0) { t[i] += (B[0] * x + B[4] * y + B[8] * z + B[12]) * w; t[i + 1] += (B[1] * x + B[5] * y + B[9] * z + B[13]) * w; t[i + 2] += (B[2] * x + B[6] * y + B[10] * z + B[14]) * w; } }
   }
-  impulse(v) { this.imp = v; }
   /** H, B: rest -> world matrices of head and upper body. */
   step(dt, H, B, wind = 0, time = 0) {
     const { x, v, g: t, w, K, n, rest } = this; let moved = this.fresh, turn = 0; if (this.H0) { let d = 0; for (let i = 0; i < 16; i++) { const e = abs(H[i] - this.H0[i]); d += e + abs(B[i] - this.B0[i]); if (i < 11) turn = max(turn, e); } if (d > 1e-5) moved = true; if (Math.hypot(H[12] - this.H0[12], H[13] - this.H0[13], H[14] - this.H0[14]) > .6) this.fresh = true; } const first = this.fresh; this.H0 = H.slice(); this.B0 = B.slice();
-    this.calm = moved || wind || this.imp ? 0 : (this.calm || 0) + dt; if (this.calm > 4) { if (this.swapLeft) { this.swapLeft--; this._upload(); } return; } // nothing has moved for a while: rest
+    this.calm = moved || wind ? 0 : (this.calm || 0) + dt; if (this.calm > 4) { if (this.swapLeft) { this.swapLeft--; this._upload(); } return; } // nothing has moved for a while: rest
     this._target(H, B); let steps, h; if (first) { t.set(this.t); x.set(t); v.fill(0); steps = 60; h = 1 / 40; } else { dt = min(dt, .1); steps = min(9, max(Math.ceil(dt * 90), Math.ceil(turn * .28 / .007))); h = dt / steps; if (dt < 1e-5) return; }
-    const gx = 9.81 * H[4], gy = 9.81 * (H[5] - 1), gz = 9.81 * H[6], damp = first ? 8 : 4.4 + max(0, this.calm - 1.5) * 12, rub = 1 - exp(-h * 10), ih = 1 / h, SH = this.head, SB = this.body, ya = SH.lo[1], yb = SB.lo[1] + (SB.n[1] - 1) * SB.h, zf = this.faceZ; if (this.imp) { const q = this.imp; for (let i = 0; i < n; i++) for (let k = 1; k < K; k++) { const m = (i * K + k) * 3, f = k / (K - 1); v[m] += q[0] * f; v[m + 1] += q[1] * f; v[m + 2] += q[2] * f; } this.imp = null; }
+    const gx = 9.81 * H[4], gy = 9.81 * (H[5] - 1), gz = 9.81 * H[6], damp = first ? 8 : 4.4 + max(0, this.calm - 1.5) * 12, rub = 1 - exp(-h * 10), ih = 1 / h, SH = this.head, SB = this.body, ya = SH.lo[1], yb = SB.lo[1] + (SB.n[1] - 1) * SB.h, zf = this.faceZ;
     const Ha = this.Ha || H.slice(), Ba = this.Ba || B.slice(), M = new Float32Array(16), N = new Float32Array(16); this.Ha = H.slice(); this.Ba = B.slice(); let hi, bi;
     for (let s = 0; s < steps; s++) {        // target, head and body move within the frame, so substeps see a smooth path
       const T = this.t, c = first ? 1 : 1 / (steps - s), f1 = first ? 1 : (s + 1) / steps; for (let i = 0; i < t.length; i++) t[i] += (T[i] - t[i]) * c; for (let i = 0; i < 16; i++) { M[i] = Ha[i] + (H[i] - Ha[i]) * f1; N[i] = Ba[i] + (B[i] - Ba[i]) * f1; } if (!first || !s) { hi = invert(M); bi = invert(N); }
@@ -64,7 +63,7 @@ export class Sim {
   }
   _upload() { const gl = this.gl; this.cur ^= 1; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur].tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.K, this.n, gl.RGBA, gl.HALF_FLOAT, toHalf(this.data)); }
   /** Matrices and grids the strand shader needs. */
-  uniforms(H, B, HP) { const p = this.Bp || B; if (this.Bf !== this.stamp) { this.Bf = this.stamp; this.Bp = this.Bn || B; this.Bn = B.slice(); } return { tSdfH: this.sdf[0].tex, tSdfB: this.sdf[1].tex, uSdf: [...this.sdf[0].box, ...this.sdf[1].box], uBodyM: B, uPrevBodyM: this.Bp, uHeadI: invert(H), uBodyI: invert(B) }; }
+  uniforms(H, B) { const p = this.Bp || B; if (this.Bf !== this.stamp) { this.Bf = this.stamp; this.Bp = this.Bn || B; this.Bn = B.slice(); } return { tSdfH: this.sdf[0].tex, tSdfB: this.sdf[1].tex, uSdf: [...this.sdf[0].box, ...this.sdf[1].box], uBodyM: B, uPrevBodyM: this.Bp, uHeadI: invert(H), uBodyI: invert(B) }; }
   /** In photo mode nothing moves: last frame equals this frame. */
   get now() { return this.tex[this.cur]; } get last() { return this.tex[this.cur ^ 1]; }
 }

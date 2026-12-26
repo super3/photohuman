@@ -107,7 +107,7 @@ export function* tied(G, S, st) {
   const mid = Gp.map((c, e) => c + gn[e] * (knot || 0) * .3), away = (i, k, x, y, z, d) => { if (k <= kT || i < n0 && loose[i]) return false; if (st.knot) { d[0] = x - mid[0]; d[1] = y - mid[1]; d[2] = z - mid[2]; } else { const f = min(line.n - 1, round(len[i] * (k - kT) / (K - 1) / line.h)) * 3, a = pl[2 * i], b = pl[2 * i + 1]; for (let e = 0; e < 3; e++) d[e] = fr.U[f + e] * a + fr.V[f + e] * b; d[1] += .15; } return true; };
   const crev = yield* G._crevice(raw, Q, n, K, wid, len, st.crev || .8, away); for (let i = 0; i < n; i++) if (i >= n0) for (let k = 0; k < K; k++) crev[i * K + k] = .75; else if (!loose[i]) for (let k = kT; k < K; k++) crev[i * K + k] = max(crev[i * K + k], .5);
   yield; let room = n * .13; const fine = ahead(n, i => (i >= n0 || loose[i]) && --room > 0, [[Q.tri, 1], [Q.bar, 2], [Q.tp, 3], [Q.p, 3], [Q.nr, 3], [Q.dens, 1], [odds, 1], [shade, 1], [raw, K * 3], [len, 1], [wid, 1], [grey, 1], [order, 1], [link, 1], [crev, K], [shift, 1]]);
-  const o = G.pack(Q, K, raw, len, wid, grey, order, link, crev, shift); return Object.assign(o, { kind: 'scalp', fine, tie: kT / (K - 1), root: 1, curly: false, adv: 1, taper: st.taper, guides: guides.length ? guidesOf(G, guides, st.stiff || 1) : null, world: raw, wid, len, long: true, maxLen: len.reduce((a, b) => max(a, b), 0), kept: 1 });
+  const o = G.pack(Q, K, raw, len, wid, grey, order, link, crev, shift); return Object.assign(o, { kind: 'scalp', fine, tie: kT / (K - 1), root: 1, curly: false, adv: 1, taper: st.taper, guides: guides.length ? guidesOf(G, guides, st.stiff || 1) : null, world: raw, wid, len, long: true });
 }
 
 /** Many thin braids. st.plait: braids on a whole head; st.width: metres across one braid; st.pitch: length of one full turn of the plait in widths. */
@@ -140,5 +140,5 @@ export function* plait(G, S, st) {
   }
   G._under('scalp', raw, Q, n, K, len, wid, .0045, .0009, 3.2, i => ordr[i] < s0 ? 1 : 0); yield; { const c = yield* G._crevice(raw, Q, n, K, wid, len, st.crev || .5); for (let i = 0; i < c.length; i++) crev[i] *= c[i]; }
   const guides = Array.from({ length: nb }, (_, b) => { const pts = new Float32Array(KG * 3); spread(X.subarray(b * M * 3, b * M * 3 + M * 3), M, A.subarray(b * M, b * M + M), 0, L(b), 0, KG - 1, pts, 0); return { pts, len: L(b) }; });
-  const o = G.pack(Q, K, raw, len, wid, grey, order, link, crev, shift); return Object.assign(o, { kind: 'scalp', step: 4.5, grain: .03, adv: 1, taper: st.taper, guides: guidesOf(G, guides, st.stiff || 1), world: raw, wid, len, long: true, maxLen: len.reduce((a, b) => max(a, b), 0), kept: 1 });
+  const o = G.pack(Q, K, raw, len, wid, grey, order, link, crev, shift); return Object.assign(o, { kind: 'scalp', step: 4.5, grain: .03, adv: 1, taper: st.taper, guides: guidesOf(G, guides, st.stiff || 1), world: raw, wid, len, long: true });
 }

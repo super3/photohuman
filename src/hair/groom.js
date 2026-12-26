@@ -26,7 +26,7 @@ const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
 export class Groomer {
   /** G: {tpl, tris (head then body), nHeadTris, uv (6 numbers per head triangle), region, lm (68 template points), headWgt per vertex} */
   constructor(G) {
-    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.R = b => i => G.region[i * 8 + b] > 0; this.out = {}; this.um = {}; this.sdfKey = null; this._zones(); this._lids();
+    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.out = {}; this.um = {}; this.sdfKey = null; this._zones(); this._lids();
   }
   _zones() {                                   // triangles worth testing for each kind of hair, from a loose box on the template
     const { tpl: T, tris, nHeadTris, region: r } = this.G, Z = this.zone = { scalp: [], beard: [], brows: [], fuzz: [] };
@@ -225,7 +225,7 @@ export class Groomer {
     const gd = N2; for (let i = gd; i < n; i++) { const j = tuftOf[i]; if (j < 0 || stub(i, j)) continue; const loose = (fly[i] ? fly[i] > 1 ? .05 : long ? .55 : .25 : 1 - (st.loose ?? .35) * hash(i * 11 + 5)) * lowr[i] * (st.even ? sm(.010, .04, eff[i]) : 1); near = 1; const same = side[i] === side[j] && front[i] === front[j]; for (let k = 1; k < K; k++) { const o = (i * K + k) * 3, q = (j * K + k) * 3, w = pf(k / (K - 1), a2) * loose * (same ? 1 : near = min(near, apart(o, q))); for (let e = 0; e < 3; e++) raw[o + e] += (raw[q + e] - raw[o + e]) * w; } } yield;
     yield* this._curl(raw, Q, n, K, eff, i => tuftOf[i] < 0 ? i : tuftOf[i], { rad, om, lock: st.wave ? i => { const t = tuftOf[i] < 0 ? i : tuftOf[i]; return t < N2 && lockOf[t] >= 0 ? lockOf[t] : t; } : null, coh: st.coh, flat: st.flat, wavy, frizz, fly, sdf, clear: long ? .0009 : .0005, amp: long ? .013 : .0095 }); yield;
     let extra = null, guides = null; if (long) { const g = yield* this._guides(raw, Q, n, K, eff, side); extra = g.link; guides = g; }
-    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || 1.15, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); })); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; o.maxLen = len.reduce((a, b) => max(a, b), 0); o.kept = 1; return o;
+    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || 1.15, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); })); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
   }
   /** For points 0..n the index of the nearest guide among points 0..m on the same side of the part (-1 for guides themselves). */
   _nearest(p, side, n, m, size) {
@@ -247,7 +247,7 @@ export class Groomer {
       for (let k = 1; k < K; k++) { const q = 3 * k; if (sdf) { const d = sdf.at(P[q], P[q + 1], P[q + 2]), m = min(clear, k * .0004); if (d < m) { P[q] += sdf.gx * (m - d); P[q + 1] += sdf.gy * (m - d); P[q + 2] += sdf.gz * (m - d); } } raw[o + q] = P[q]; raw[o + q + 1] = P[q + 1]; raw[o + q + 2] = P[q + 2]; }
     }
   }
-  /** A few hundred strands that are simulated; every other strand follows its nearest three. */
+  /** A few hundred strands that are simulated; every other strand follows its nearest two. */
   *_guides(raw, Q, n, K, eff, side) {
     const M = min(n, 240), KG = 14, id = []; let r2 = .0125 ** 2; for (let pass = 0; pass < 6 && id.length < M; pass++) { for (let i = 0; i < min(n, 6000) && id.length < M; i++) { let ok = true; for (const j of id) { if (side[i] !== side[j]) continue; const d = (Q.p[3 * i] - Q.p[3 * j]) ** 2 + (Q.p[3 * i + 1] - Q.p[3 * j + 1]) ** 2 + (Q.p[3 * i + 2] - Q.p[3 * j + 2]) ** 2; if (d < r2) { ok = false; break; } } if (ok) id.push(i); } r2 *= .55; }
     const m = id.length, pos = new Float32Array(m * KG * 3), len = new Float32Array(m); id.forEach((i, g) => { len[g] = eff[i]; for (let k = 0; k < KG; k++) { const u = k / (KG - 1) * (K - 1), a = min(K - 2, u | 0), w = u - a; for (let e = 0; e < 3; e++) pos[(g * KG + k) * 3 + e] = mix(raw[(i * K + a) * 3 + e], raw[(i * K + a + 1) * 3 + e], w); } });
@@ -288,7 +288,7 @@ export class Groomer {
     }
     const tuft = this._nearest(Q.p, null, n, N2, st.tuft[0]), ck = st.tuft[1] * S.clump * 2; if (ck > 0) for (let i = N2; i < n; i++) { const j = tuft[i]; if (j < 0) continue; const lo = 1 - .5 * hash(i * 11 + 5); for (let k = 1; k < K; k++) { const w = min(.95, ck * pow(k / (K - 1), .8) * lo), q = (i * K + k) * 3, p = (j * K + k) * 3, s = min(1.3, eff[i] / (eff[j] + 1e-6)); for (let e = 0; e < 3; e++) { const g = raw[j * K * 3 + e] + (raw[p + e] - raw[j * K * 3 + e]) * s; raw[q + e] += (g - raw[q + e]) * w; } } } yield;
     if (!stub) yield* this._curl(raw, Q, n, K, eff, i => tuft[i] < 0 ? i : tuft[i], { rad, om, coh: st.coh, flat: st.flat, wavy: st.adv > .9, frizz: st.frizz * S.frizz * 2, fly, sdf, clear: .0002, amp: .007 }); yield;
-    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; o.maxLen = len.reduce((a, b) => max(a, b), 0); return o;
+    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; return o;
   }
 
   // ------------------------------------------------------------------ brows, lashes, fuzz: short hairs drawn as simple arcs from root direction to tip direction

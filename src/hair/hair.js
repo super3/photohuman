@@ -1,9 +1,9 @@
 // Hair module: keeps the grooms (made in groom.worker.js), moves them with the skin and the head, lights every strand and draws it.
-// engine.hair: ready() waits for grooms in progress, flip(v) throws the hair, stats() for the readout.
+// engine.hair: ready() waits for grooms in progress.
 import { Program, texture, target, freeTarget, freeTex, fullscreen, sampling, FULL_VS } from '../core/gl.js';
 import { VERTEX } from '../shaders/common.glsl.js';
 import { STRANDS, RIBBON_VS, RIBBON_FS, EDGE_VS, EDGE_FS, UNDER_FS } from './hair.glsl.js';
-import { SCALP, BEARD, scalpStyle, beardStyle, styleInfo } from './styles.js';
+import { SCALP, BEARD, scalpStyle, beardStyle } from './styles.js';
 import { Sim } from './sim.js';
 export const KIND = { scalp: 0, beard: 1, brows: 2, lashes: 3, fuzz: 4 }, { min, max, sqrt, log, pow, hypot, abs } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 /** A beard's own values for one zone, all optional (null: like the rest). Density and length multiply the beard's; grey, -1..1, makes a zone whiter or darker than the beard as a whole. */
@@ -57,7 +57,7 @@ export async function create(engine) {
 const grown = (P, kind) => { const g = clamp(P.layers.hair), beard = beardStyle(P.beard.style) !== 'none', [a, b] = [beard ? [.38, 1] : [.2, 1], [.14, .58], [0, .26], [.04, .28], [0, .3]][kind]; return clamp((g - a) / (b - a)) ** (kind ? 1 : 1.3); };
 class Hair {
   constructor(engine) {
-    this.engine = engine; this.styleInfo = styleInfo(); const gl = this.gl = engine.gl; this.layers = {}; this.keys = {}; this.busy = null; this.waiting = []; this.dt = 0; this.jobId = 0; this.frame = 0; this.fresh = false; this.dens = 0;
+    this.engine = engine; const gl = this.gl = engine.gl; this.layers = {}; this.keys = {}; this.busy = null; this.waiting = []; this.dt = 0; this.jobId = 0; this.frame = 0; this.fresh = false; this.dens = 0;
     this.pStrand = new Program(gl, 'hair strands', FULL_VS, engine.prefix + VERTEX + STRANDS); this.pRibbon = new Program(gl, 'hair ribbons', engine.prefix + RIBBON_VS, engine.prefix + RIBBON_FS); this.pEdge = new Program(gl, 'hair edges', EDGE_VS, engine.prefix + EDGE_FS); this.pUnder = new Program(gl, 'hair under', FULL_VS, UNDER_FS); this.under = null; this.underMap = null; this.underRT = null; this.vao = gl.createVertexArray(); this.zero = texture(gl, 1, 1, 'RGBA16F', new Uint16Array(4)); this.vol = null;
     this.material = { name: 'hair', kind: 'hair', visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine);
   }
@@ -112,7 +112,7 @@ class Hair {
   _free(L) { if (!L) return; const gl = this.gl; for (const t of [L.pts, L.A, L.B]) freeTex(gl, t); freeTarget(gl, L.rt); L.sim?.dispose(); }
   _upload(k, o) {
     const gl = this.gl, old = this.layers[k]; if (!o) { this._free(old); this.layers[k] = null; return; }
-    const L = { kind: KIND[k], name: k, n: o.n, K: o.K, per: o.per, rows: o.rows, taper: o.taper, long: o.long, maxLen: o.maxLen, pts: texture(gl, 2048, o.rows, 'RGBA16F', o.pts), A: texture(gl, 1024, o.attrRows, 'RGBA32UI', o.A), B: texture(gl, 1024, o.attrRows, 'RGBA32F', o.B), rt: target(gl, 2048, o.rows, ['RGBA32F', 'RGBA16F', 'RGBA16F']) };
+    const L = { kind: KIND[k], name: k, n: o.n, K: o.K, per: o.per, rows: o.rows, taper: o.taper, pts: texture(gl, 2048, o.rows, 'RGBA16F', o.pts), A: texture(gl, 1024, o.attrRows, 'RGBA32UI', o.A), B: texture(gl, 1024, o.attrRows, 'RGBA32F', o.B), rt: target(gl, 2048, o.rows, ['RGBA32F', 'RGBA16F', 'RGBA16F']) };
     L.fine = o.fine || 0; L.more = [L.fine, o.root || 0, o.grain || 1, o.tie || 1]; let w = 0; const m = min(o.n - L.fine, 4000); for (let i = 0; i < m; i++) w += o.B[(L.fine + i) * 4 + 1]; L.width = w / m; L.meanLen = o.sumLen / max(1, o.n); L.step = o.step || (o.curly ? 2.3 : 6); L.adv = o.adv || 1; if (o.guides) L.sim = new Sim(gl, o.guides); this._free(old); this.layers[k] = L;
   }
   _volume(v) {
@@ -133,8 +133,6 @@ class Hair {
   /** Density of the shadow volume so far. The renderer multiplies it by layers.hair, but the hair on the head comes later than that. */
   _dens() { const P = this.engine.params, g = clamp(P.layers.hair); return g >= 1 ? this.dens : this.dens * grown(P, this.layers.scalp ? 0 : 1) / max(g, .02); }
   update(engine, dt) { this.dt += dt; this._flush(); this.check(); this._underDraw(); if (engine.hairVolume.on) engine.hairVolume.density = this._dens(); }
-  flip(v = [0, 2.2, -1.4]) { this.layers.scalp?.sim?.impulse(v); }
-  stats() { let n = 0; for (const L of Object.values(this.layers)) if (L) n += L.drawn || 0; return { strands: n, vertices: Object.values(this.layers).reduce((s, L) => s + (L?.drawn ? L.drawn * (L.M || 0) * 2 : 0), 0), points: Object.values(this.layers).reduce((s, L) => s + (L?.drawn || 0) * (L?.K || 0), 0), strandsBy: Object.fromEntries(Object.entries(this.layers).map(([k, L]) => [k, L?.drawn || 0])), total: Object.values(this.layers).reduce((s, L) => s + (L?.n || 0), 0), growing: !!this.busy }; }
   prepare(sh) {
     const e = this.engine, gl = this.gl, H = e.human, photo = !!e.photo, P = e.params, hd = H.head, c = [hd[4] * 1.6 + hd[12], hd[5] * 1.6 + hd[13], hd[6] * 1.6 + hd[14]], E = e.eyePos || e.camPos(), dist = max(.12, hypot(E[0] - c[0], E[1] - c[1], E[2] - c[2]) - .1), ppm = this.ppm = e.pxPerM / dist; this.fresh = true; this.frame++;
     const q = P.hairSamples < 4 ? .8 : 1; for (const L of Object.values(this.layers)) {
@@ -149,7 +147,7 @@ class Hair {
   }
   draw(sh) {
     const e = this.engine, gl = this.gl; if (!this.fresh) { const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), vp = gl.getParameter(gl.VIEWPORT); this.prepare(sh); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(vp[0], vp[1], vp[2], vp[3]); } this.fresh = false; const ppm = this.ppm;
-    gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.vao); for (const L of Object.values(this.layers)) { if (!L || !L.drawn) continue; const M = Math.round(clamp(L.meanLen * ppm / L.step, (L.K - 1) * .6, (L.K - 1) * (e.photo || L.K < 24 ? 2 : 1))) + 1; this.pRibbon.use({ ...sh, tP: L.rt.tex[0], tC: L.rt.tex[1], tD: L.rt.tex[2], uLay: [L.K, L.per, L.drawn, L.kind], uSeg: [L.M = M, (M - 1) / (L.K - 1)], uPx: [e.photo || +e.params.hairSamples >= 4 ? .13 : .26, 1 / L.frac, 0, 0] }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, M * 2, L.drawn); }
+    gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.vao); for (const L of Object.values(this.layers)) { if (!L || !L.drawn) continue; const M = Math.round(clamp(L.meanLen * ppm / L.step, (L.K - 1) * .6, (L.K - 1) * (e.photo || L.K < 24 ? 2 : 1))) + 1; this.pRibbon.use({ ...sh, tP: L.rt.tex[0], tC: L.rt.tex[1], tD: L.rt.tex[2], uLay: [L.K, L.per, L.drawn, L.kind], uSeg: [M, (M - 1) / (L.K - 1)], uPx: [e.photo || +e.params.hairSamples >= 4 ? .13 : .26, 1 / L.frac, 0, 0] }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, M * 2, L.drawn); }
     const R = e.rt; if (R?.sss && R.g?.depth) { // hidden samples only: those already holding hair have alpha 1 and take nothing more
       gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE); this.pEdge.use({ tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tDepth: R.g.depth }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     } gl.bindVertexArray(null);

@@ -35,11 +35,3 @@ export const BEARD = {
 export const ALIAS = { none: 'bald', shaved: 'bald', crop: 'short', textured: 'short', straight: 'long', wavy: 'medium', slickback: 'slick', slicked: 'slick', side: 'sidepart', 'side-part': 'sidepart', coily: 'coils', curly: 'curls', 'long-wavy': 'longwavy', longWavy: 'longwavy', longstraight: 'long', 'long-straight': 'long' };
 export const scalpStyle = s => s in SCALP ? s : ALIAS[s] in SCALP ? ALIAS[s] : 'short';
 export const beardStyle = s => s in BEARD ? s : { shaved: 'none', clean: 'none', mustache: 'moustache', long: 'full', trimmed: 'short' }[s] || 'none';
-
-/** What each style looks like in plain numbers, for matching a photo: metres of hair at the middle settings. `reach` is how far the hair gets, `volume` how thick a layer it
- *  builds on the head, `curl` the radius of its curls (0 = straight), `coil` how much a curl shortens it (0 = not at all), `hem` how far below the chin long hair is cut. */
-export function styleInfo() {
-  const mm = v => Math.round(v * 1e4) / 1e4, one = ([id, s]) => { const a = s.adv ?? 1, c = a < .97 ? s.r : 0; return { id, name: s.name, reach: s.len.map(l => mm(l * a)), length: s.len.map(mm), curl: mm(c), coil: mm(1 - a), volume: mm(s.vol || Math.max(...s.len) * a * .6) }; };
-  return { hair: [{ id: 'bald', name: 'Shaved', reach: [0, 0, 0], length: [0, 0, 0], curl: 0, coil: 0, volume: 0, order: ['crown', 'sides', 'back'] }, ...Object.entries(SCALP).filter(([, s]) => s).map(e => ({ ...one(e), parted: e[1].flow === 'part', part: e[1].part || 0, hem: e[1].hem ?? (e[1].cut != null ? -e[1].cut : null), order: ['crown', 'sides', 'back'] }))],
-    beard: [{ id: 'none', name: 'None', reach: [0, 0, 0], length: [0, 0, 0], curl: 0, coil: 0, volume: 0, area: null, order: ['chin', 'cheeks', 'lip'] }, ...Object.entries(BEARD).filter(([, s]) => s).map(e => ({ ...one(e), area: e[1].area, order: ['chin', 'cheeks', 'lip'] }))] };
-}
