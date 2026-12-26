@@ -10,7 +10,7 @@ export const VOICES = [
 export const VOICE_OF = { samuel: 'bm_george', ingrid: 'bf_emma', mei: 'af_bella', arjun: 'am_puck', rosa: 'af_heart', amara: 'af_bella', tomas: 'am_michael', kenji: 'bm_george' };
 /** Letters the word lists cannot read: every script but the Latin one. */
 const FOREIGN = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u, READABLE = /[\p{Script=Latin}\d]/u;
-const abort = () => Object.assign(new Error('stopped'), { name: 'AbortError' }), LEAD = .035; // the picture is this much ahead: lips move first, and a frame takes time to appear
+const abort = () => Object.assign(new Error('stopped'), { name: 'AbortError' }), LEAD = .035, LOCKS = /X11.*Firefox\//.test(globalThis.navigator?.userAgent); // the picture is this much ahead: lips move first, and a frame takes time to appear
 /** One copy of the voice model: a worker if possible, otherwise on the page (the picture then stutters while it works). */
 class Voice {
   constructor(base, vendor, onProgress) { this.n = 0; this.wait = new Map(); this.args = [base, vendor]; this.tell = onProgress; }
@@ -31,7 +31,10 @@ export class Talk {
   }
   /** Must run inside a click. */
   _audio() { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!this.ctx && C) { this.ctx = new C({ latencyHint: 'interactive' }); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); } if (this.ctx?.state !== 'running') this.ctx?.resume?.().catch(() => {}); } catch (e) { this.ctx = null; } }
-  get heard() { const c = this.ctx; return c.currentTime - clamp(c.outputLatency || c.baseLatency || 0, 0, .35); }
+  /** What comes out of the loudspeaker now. Firefox on Linux must not be asked for the latency while sound is running: it holds a lock that the sound thread it waits for wants too, and the whole page stops for good (docs/BROWSERS.md). A usual value is used there. */
+  get heard() { const c = this.ctx; return c.currentTime - clamp(LOCKS ? .04 : c.outputLatency || c.baseLatency || 0, 0, .35); }
+  /** On an iPhone sound made by a page counts as background sound and stays off while the silent switch is on. While somebody speaks, until this time of the sound card's clock, it is asked for as playback, like the sound of a video. */
+  _loud(end) { const s = globalThis.navigator?.audioSession; if (!s) return; try { s.type = 'playback'; clearTimeout(this.hush); this.hush = setTimeout(() => { s.type = 'auto'; }, (end - this.ctx.currentTime) * 1000 + 400); } catch { } }
   /** Starts a new line; the clock follows the sound card when there is sound. */
   _begin(silent) { const id = ++this.job; this.segs = []; this.silent = silent || !this.ctx; this.held_ = false; this.clock = this.silent ? 0 : this.heard; this.end = this.clock; this.stall = 0; return id; }
   /** Silences everything. The mouth closes from where it is, see update(). */
@@ -40,7 +43,7 @@ export class Talk {
   pause(on) { if (this.ctx && !this.silent) on ? this.ctx.suspend?.() : this.segs.length && this.ctx.resume?.(); }
   /** Queues sound (AudioBuffer or null) with its compiled track; returns when it will be over. */
   _add(buf, c, gap = 0, offset = 0) {
-    const t = this.silent ? Math.max(this.clock + .5, this.end + gap) : Math.max(this.ctx.currentTime + (this.segs.length ? .06 : .42), this.end + gap), s = { t, c, end: t + c.dur, n: 0 }; if (buf && !this.silent) { s.node = this.ctx.createBufferSource(); s.node.buffer = buf; s.gain = this.ctx.createGain(); s.node.connect(s.gain).connect(this.gain); s.node.start(t + Math.max(0, -offset), Math.max(0, offset)); } this.segs.push(s); this.end = s.end; return s;
+    const t = this.silent ? Math.max(this.clock + .5, this.end + gap) : Math.max(this.ctx.currentTime + (this.segs.length ? .06 : .42), this.end + gap), s = { t, c, end: t + c.dur, n: 0 }; if (buf && !this.silent) { this._loud(s.end); s.node = this.ctx.createBufferSource(); s.node.buffer = buf; s.gain = this.ctx.createGain(); s.node.connect(s.gain).connect(this.gain); s.node.start(t + Math.max(0, -offset), Math.max(0, offset)); } this.segs.push(s); this.end = s.end; return s;
   }
   _over(id) { return new Promise(r => { const f = () => { if (this.job === id && this.segs.some(s => s.end + .15 > this.clock)) setTimeout(f, 60); else r(); }; f(); this.fin = r; }); }
   _pool() { return this.voices ||= [new Voice(this.base, this.vendor, p => this.loading?.(p))]; }
@@ -74,7 +77,7 @@ export class Talk {
   update(dt) {
     const o = this.o; o.e.fill(0); o.seal = 0; o.head.fill(0); o.blink = false; o.look = null; o.lean = 0; if (!this.segs.length && o.w < .001) { o.w = 0; o.breath = null; this.last = null; return o; }
     if (this.held_ && this.ctx.state === 'running') { this.silent = this.held_ = false; this.stall = 0; this.A.report({ state: 'speaking', text: '' }); } // sound was allowed after all
-    if (this.silent) this.clock += dt; else if (this.ctx) { const h = this.heard; this.clock += dt; const err = h - this.clock; this.clock += Math.abs(err) > .09 ? err : err * .12; if (this.ctx.state !== 'running' && this.segs.length) { this.stall += dt; if (this.stall > 1.2) { this.silent = this.held_ = true; this.A.report({ state: 'speaking', text: 'Sound is blocked here, so this is a silent reading.' }); } } }
+    if (this.silent) this.clock += dt; else if (this.ctx) { const h = this.heard; this.clock += dt; const err = h - this.clock; this.clock += Math.abs(err) > .09 ? err : err * .12; if (this.ctx.state !== 'running' && this.segs.length) { if (!this.stall) this.ctx.resume?.().catch(() => {}); this.stall += dt; if (this.stall > 1.2) { this.silent = this.held_ = true; this.A.report({ state: 'speaking', text: 'Sound is blocked here, so this is a silent reading.' }); } } }
     const t = this.clock + LEAD; let on = 0, tp = [0, 0, 0], air = null; const G = this.last; if (G) { if ((G.k -= dt / .2) <= 0) this.last = null; else { const q = smooth(0, 1, G.k); for (let s = 0; s < 68; s++) o.e[s] = G.e[s] * q; o.seal = G.seal * q; o.head[0] = G.nod * q; } } // interrupted: ease out of the last shape
     for (const s of this.segs) {
       const c = s.c, u = t - s.t; if (u < -.5 || u > c.dur + .5) continue; if (u > -.45 && u < c.dur + .3) on = 1; o.seal = Math.max(o.seal, this.mouth.at(c, u, o.e)); const X = this.A.X, brow = v => { for (const n of ['inner_brow_raiser_l', 'inner_brow_raiser_r', 'outer_brow_raiser_l']) o.e[X[n]] += v; o.e[X.outer_brow_raiser_r] += v * .8; o.e[X.upper_lid_raiser_l] += v * .25; o.e[X.upper_lid_raiser_r] += v * .25; };
