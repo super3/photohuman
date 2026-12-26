@@ -3,11 +3,12 @@
 // It wakes when the body moves, sleeps soon after it has stopped (the folds stay as they are and cost next to nothing), and starts afresh whenever person, build or garment change.
 import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } from '../core/gl.js';
 import { clamp, smooth, xform } from '../core/math.js';
+import { STAND } from '../core/human.js';
 import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
 const { min, max, ceil, hypot } = Math;
 
-const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;uniform mat4 uJ[16];mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
+const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;${STAND}mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w+stand(texelFetch(tRest,t,0).y,i,w);}\n`;
 /** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
 const FS_TARGET = BONES + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec4 r=texelFetch(tRest,t,0);if(uKeep>.5)r.xyz+=texelFetch(tOff,t,0).xyz;o=vec4((M*vec4(r.xyz,1.)).xyz,r.w);g=vec4(9.81*(normalize(M[1].xyz)-vec3(0,1,0)),r.w);}`;
@@ -106,9 +107,9 @@ export class Cloth {
     if (this.state === 'leaving') return; if (this.stale) { if (this.quiet > .4 || d / dt > WAKE) this._shape(); if (this.stale) return; }
     const v = d / dt; if (!this.awake) { if (v > WAKE) this._wake(); else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; return; } this._run(dt, d);
   }
-  _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW, uJ: this.h.Jflat }; }
+  _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW, ...this.h.bones() }; }
   /** Starts from the folds it fell asleep with. */
-  _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), uJ: h.Jlast, tOff: rt.off.tex[0] }; fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
+  _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), ...h.bones(true), tOff: rt.off.tex[0] }; fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
   _run(dt, far) {
     const { gl, rt, p, nedo, collider } = this, E = this._effort, n = max(clamp(ceil(dt / E.h - .05), 1, E.most), ceil(far / REACH)), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm), late = smooth(.2, 1.2, this.calm), back = 1 + 1.3 * late; // settles down, slides more easily and finds back into the drape before it goes to sleep
     this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
