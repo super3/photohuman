@@ -32,7 +32,7 @@ python3 -m http.server 8080
 
 Then open `http://localhost:8080`.
 
-The page itself is about 22 MB. The first photo loads about 55 MB more, the first spoken line about 110 MB. A graphics chip is strongly recommended. So far it has mostly been tried in Chromium-based browsers; reports from Safari, Firefox and phones are welcome.
+The page itself is about 22 MB. The first photo loads about 55 MB more, the first spoken line about 50 MB. A graphics chip is strongly recommended. So far it has mostly been tried in Chromium-based browsers; reports from Safari, Firefox and phones are welcome.
 
 To show it inside a sandboxed frame, the page around it needs `allow-same-origin` in the `sandbox` list, or a server that sends `Access-Control-Allow-Origin: *` with every file, because such a frame counts as a foreign site. Without `allow-downloads` the browser blocks the save button without a word, so the app then tells the visitor to save the picture by hand.
 
@@ -42,7 +42,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People from photos
 
-**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until they are deleted. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: tied-back hair can come out as a short cut, everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until they are deleted. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: dark skin can come out too light, the jaw and neck of older people a little too young and tied-back hair as a short cut. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
 
 ## How it works
 
