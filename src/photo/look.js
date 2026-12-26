@@ -52,6 +52,8 @@ export function patchOf(photo, fit, masks, rig, { x: [xa, xb] = [-.175, .175], y
 }
 /** Share of the visible face taken up by things that are neither skin nor hair (mask, hand, dark glasses), 0..1. */
 export function coverage({ n, id, nT, T, M, R, out }) { let all = 0, off = 0; for (let i = 0; i < n; i++) { if (id[i] < 0 || id[i] >= nT || R[i] & 6 || T[i * 3 + 2] < .085 || T[i * 3 + 1] < 1.5 || T[i * 3 + 1] > 1.66) continue; all++; off += out[i] ? 1 : max(0, 1 - M.face[i] - M.hair[i]); } return all ? off / all : 1; }
+/** Both eyes behind something worn that shows nothing of them: dark or mirrored glasses. Clear glasses count as face there. */
+export function hidden({ n, R, M, L, out }) { const face = [], E = [[], []]; for (let i = 0; i < n; i++) if (!out[i]) { if (R[i] >= 128) E[R[i] - 128].push(i); else if (M.face[i] > .8) face.push(L[i]); } const f = med(face); return E.every(e => { const s = e.length > 5 ? e.reduce((s, i) => s + (M.other[i] > .5), 0) / e.length : 0; return s > .85 || s > .5 && q_(e.map(i => L[i]), .9) < .4 * f; }); }
 /** Skin of the upper face and the light on it: ln brightness as a smooth function of where the surface points. */
 function skinOf(p) {
   const { n, L, c, M, T, N, R, id, nT } = p, at = []; for (let i = 0; i < n; i++) { if (id[i] < 0 || id[i] >= nT || R[i] & 47 || p.out[i] || M.face[i] < .85 || M.hair[i] > .06 || M.other[i] > .15) continue; const x = abs(T[i * 3]), y = T[i * 3 + 1], z = T[i * 3 + 2]; if (y < 1.552 || y > 1.665 || z < .05 || (y > 1.598 && y < 1.638 && x > .008) || (y > 1.585 && x < .055 && x > .008 && y < 1.6)) continue; at.push(i); }
