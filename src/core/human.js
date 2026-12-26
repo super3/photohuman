@@ -68,7 +68,7 @@ export class Human {
   /** Appends a garment. g: {n, base Float32Array(3n) fitted to the template, skinIdx, skinWgt (4n), ring (8n, local indices), bindIdx Uint16(4n) body vertices, bindWgt Float32(4n)}. Returns its first geometry index. */
   addGeometry(g) {
     if (this.a.oldBase && !(g.meta?.stance >= this.meta.stance)) g.standing ||= this._restand(g); const off = this.nGeo; if (off + g.n > 65536) throw new Error('vertex budget exceeded'); this._ringBase = off; this._static(off, g.n, g.skinIdx, g.skinWgt, g.ring); this._ringBase = 0;
-    this.nGeo += g.n; this.extras.push({ ...g, base: g.standing || g.base, off, on: true }); this.dirtyShape = true; return off;
+    this.nGeo += g.n; g.base = g.standing || g.base; g.off = off; g.on = true; g.seen = null; this.extras.push(g); /* the garment itself, not a copy: what was worked out for it stays with it when it is put on again */ this.dirtyShape = true; return off;
   }
   /** Moves a garment that was made on an earlier stance to the present one: every vertex turns and travels with the skin it is bound to, then neighbours even out. `turn` (half the way from a woman's to a man's drape) takes in how the figure slider moves the skin now. */
   _restand({ n, base, ring, bindIdx, bindWgt, turn }) {

@@ -12,7 +12,7 @@ Live preview first, plus a "Render photo" mode for stills.
 ## Space, units, geometry
 Metres, Y up, person faces **+Z**, their left is **+X**. Feet at y=0, eyes y≈1.604 z≈0.112, chin y≈1.49, neck joint y≈1.40, crown y≈1.708. Rest pose: arms relaxed at the sides, close to the body for every build.
 `assets/human.json|bin` (made by `tools/bake_geometry.py` from Google GNM v4, Apache 2.0). Read `src/core/human.js` for all details. Key points:
-- "Geometry vertices": 37,105 body vertices, index order = [`nMove` that move with expressions][rest of the first `nHead`=17,821: head, eyes, teeth, tongue][body]. Garments are appended after them with `human.addGeometry()`.
+- "Geometry vertices": 37,105 body vertices, index order = [`nMove` that move with expressions][rest of the first `nHead`=17,821: head, eyes, teeth, tongue][body]. Garments are appended after them with `human.addGeometry()`, which keeps the garment object itself: tables worked out for it stay with it when other clothes change.
 - Every deformed vertex lives in `posTex`, `prevPosTex`, `nrmTex` (512 wide; `geoPos(uint)`, `geoPrev`, `geoNrm`, `geoRest` in GLSL). `geoRest` = rest pose with expression applied, before the skeleton moves it. Vertex shaders fetch by geometry index.
 - Render vertices (`rGeo`, `rUV`) split at UV seams. Index ranges (`human.range`): `skinHead` (GNM head UV, whole 0..1 square), `skinBody` (GNM body UV; the head occupies its top-left quarter: bodyUV = headUV*0.5+(0,0.5) approximately), `eyeInL/R` (eyeball incl. iris), `corneaL/R` (outer shell), `teeth` (teeth+gums), `tongue`.
 - `region` array: 8 bytes per geometry vertex: lips, ears, mouthSock, eyeSocket, teeth, gums, nose, exterior.
