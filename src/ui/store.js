@@ -1,7 +1,7 @@
 // The one place that reads and writes settings: values by key, undo and redo, defaults, saving, copy and paste.
 // Keys: 'face:jawWidth', 'body:height', or a dotted path into engine.params such as 'hair.length'.
 import { clamp } from './dom.js';
-const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'quality', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
+const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
@@ -51,8 +51,8 @@ export class Store {
   }
   /** Drops every step that needs a person who no longer exists. */
   forget(id) { const f = a => { const b = a.filter(s => s.person !== id && s.blend?.id !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
-  /** Resolves when nobody is on the way any more; whoever borrows the picture for a while waits for this first. */
-  async idle(max = 25000) { for (const t = performance.now(); (this.going || this.hold) && performance.now() - t < max;) await new Promise(r => setTimeout(r, 60)); }
+  /** Resolves when no person and no place is on the way any more; whoever borrows the picture for a while waits for this first. */
+  async idle(max = 25000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
   /** Holds the last picture while the parts of another person come together. */
   wait(on) { this.hold = on ? performance.now() : 0; document.documentElement.classList.toggle('swapping', on); }
   /** Resolves when hair has grown for the present settings, or after 20 seconds: a slow computer needs that long for long hair, and it would otherwise change in view. */

@@ -1,6 +1,6 @@
 // Loads assets/human.*, applies person, sliders and expressions on the CPU, skins and computes normals on the GPU.
 // Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
-import { Program, texture, target, fullscreen, FULL_VS } from './gl.js';
+import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident } from './math.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
@@ -28,7 +28,7 @@ void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec3 p=texelFetch(tPos,t,0).xyz; uv
 export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {
-    const gl = this.gl, m = this.meta = await (await fetch(this.url + 'human.json')).json();
+    const gl = this.gl, m = this.meta = await download(this.url + 'human.json', r => r.json());
     const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf);
     this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
     this.template = a.base; this.templateJoints = a.joints;
@@ -154,7 +154,8 @@ export class Human {
   /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
   restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }
 }
-export async function fetchBytes(url, onProgress) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); if (!onProgress || !r.body) return r.arrayBuffer();
+/** onProgress(bytes so far) starts again from 0 if a try fails. */
+export const fetchBytes = (url, onProgress) => download(url, async r => {
+  if (!onProgress || !r.body) return r.arrayBuffer();
   const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onProgress(n); } const o = new Uint8Array(n); n = 0; for (const p of parts) { o.set(p, n); n += p.length; } return o.buffer;
-}
+});

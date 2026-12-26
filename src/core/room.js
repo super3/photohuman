@@ -32,7 +32,7 @@ export class Room {
   constructor(gl, prefix) { this.gl = gl; this.pDraw = new Program(gl, 'room', VS, FS); this.pBlur = new Program(gl, 'roomblur', FULL_VS, prefix + BLUR); this.empty = gl.createVertexArray(); }
   /** Render targets for a picture of w x h: half the size is enough behind a lens, a quarter if it blurs strongly; a photo gets all of it. Each: light and distance as drawn, and both blurred. */
   targets(R, w, h, photo) {
-    const gl = this.gl, size = photo ? [1] : [.5, .25]; R.rooms = size.flatMap(k => { const q = k < 1 ? k * EDGE : 1, W = Math.ceil(w * q), H = Math.ceil(h * q); return [target(gl, W, H, ['RGBA16F']), target(gl, W, H, ['RGBA16F']), target(gl, Math.ceil(w * k), Math.ceil(h * k), ['RGBA16F', 'R16F'], { filter: 'linear' })]; }); this.key = this.out = null;
+    const gl = this.gl, size = photo ? [1] : [.5, .25]; R.rooms = []; for (const k of size) { const q = k < 1 ? k * EDGE : 1, W = Math.ceil(w * q), H = Math.ceil(h * q); for (const _ of 'ab') R.rooms.push(target(gl, W, H, ['RGBA16F'])); R.rooms.push(target(gl, Math.ceil(w * k), Math.ceil(h * k), ['RGBA16F', 'R16F'], { filter: 'linear' })); } this.key = this.out = null;
   }
   /** Leaves the picture in `out`: light and share of the level floor, distance. v: { proj, view, eye, turn: [cos, sin] of the room's rotation, floor: height of the floor, lens: [aperture radius m, 1 / focus distance, pixels per radian], white, ray } */
   draw(R, cur, enc, v) {

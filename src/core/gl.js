@@ -21,10 +21,13 @@ export function sampling(gl, o, { filter = 'linear', wrap = 'clamp', aniso = 0 }
   if (o.target === gl.TEXTURE_3D) gl.texParameteri(o.target, gl.TEXTURE_WRAP_R, w);
   const e = aniso && gl.getExtension('EXT_texture_filter_anisotropic'); if (e) gl.texParameterf(o.target, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
 }
+/** Downloads a file and hands the answer to `read`. A broken connection or a server that stumbles gets two more tries: at the start a single lost file would otherwise cost the whole skin or all clothes for the visit. */
+export async function download(url, read = r => r.arrayBuffer()) {
+  for (let k = 1; ; k++) try { const r = await fetch(url); if (!r.ok) throw Object.assign(new Error(`${r.status} ${url}`), { missing: r.status === 404 }); return await read(r); } catch (e) { if (k > 2 || e.missing) throw e; await new Promise(r => setTimeout(r, 600 * k)); }
+}
 /** Loads an image file as a mipmapped texture. srgb: decode to linear when sampled. Images are kept top row first (v = 0 at the top of the file). */
 export async function imageTexture(gl, url, { srgb = false, wrap = 'clamp', aniso = 8, filter = 'mip' } = {}) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`);
-  const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await createImageBitmap(await download(url, r => r.blob()), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
@@ -50,8 +53,8 @@ export function target(gl, w, h, formats, { depth = false, filter = 'nearest', s
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); o.rb.push(d);
   }
   gl.drawBuffers(formats.length ? formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i) : [gl.NONE]);
-  const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (s !== gl.FRAMEBUFFER_COMPLETE) throw new Error('render target incomplete 0x' + s.toString(16));
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); return o;
+  const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (s !== gl.FRAMEBUFFER_COMPLETE) { freeTarget(gl, o); throw new Error('render target incomplete 0x' + s.toString(16)); } return o;
 }
 export function freeTarget(gl, o) { if (!o) return; o.tex.forEach(t => gl.deleteTexture(t.tex)); o.rb.forEach(r => gl.deleteRenderbuffer(r)); if (o.depth) gl.deleteTexture(o.depth.tex); gl.deleteFramebuffer(o.fb); }
 

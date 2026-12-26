@@ -3,7 +3,7 @@ import { createClay } from './materials/clay.js';
 export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', acting: './acting/acting.js', glasses: './glasses.js', earrings: './earrings.js' };
 export async function assemble(engine, { only, onProgress, onStage = () => {}, person } = {}) {
   await engine.init(onProgress); engine.failed = {}; engine.moduleOrder = Object.keys(MODULES).filter(k => !only || only.includes(k));
-  const src = await Promise.all(engine.moduleOrder.map(k => import(MODULES[k]).catch(e => { engine.failed[k] = e; console.warn(`module ${k}: ${e.message}`); })));
+  const src = await Promise.all(engine.moduleOrder.map(k => import(MODULES[k]).catch(() => new Promise(r => setTimeout(r, 800)).then(() => import(MODULES[k]))) /* one lost file is asked for again */.catch(e => { engine.failed[k] = e; console.warn(`module ${k}: ${e.message}`); })));
   for (let i = 0; i < src.length; i++) { const k = engine.moduleOrder[i]; if (!src[i]) continue; onStage(k); try { engine[k] = await src[i].create(engine); } catch (e) { engine.failed[k] = e; console.warn(`module ${k}: ${e.stack || e}`); } }
   if (!engine.skin) engine.addMaterial(createClay(engine, ['skinHead', 'skinBody'])); if (!engine.eyes) engine.addMaterial(createClay(engine, ['eyeInL', 'eyeInR', 'teeth', 'tongue'], [.6, .6, .6]));
   if (engine.people?.list.length) { onStage('person'); await bringIn(engine, person || engine.people.list[0].id); }

@@ -1,12 +1,12 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
 // Loads a person's shape, skin textures and settings, hands them to every module, and blends two people. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
-import { F, imageTexture, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
+import { F, download, imageTexture, freeTex, target, freeTarget, sampling, Program, FULL_VS, fullscreen } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
   const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
-  const mine = shelf.cards(), [list, first] = await Promise.all([fetch(base + 'index.json').then(r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
+  const mine = shelf.cards(), [list, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
   const get = e => {
     let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };

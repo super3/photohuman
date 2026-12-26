@@ -2,7 +2,7 @@
 // plus a small mesh rebuilt from the lid vertices: the tear line along both lids and the pink inner corner. Also creates the mouth material.
 // All lengths inside the shader are millimetres for an eyeball of 14.5 mm; other sizes are scaled to that. Textures come from tools/bake_eyes.py.
 import { MeshMaterial } from '../core/renderer.js';
-import { imageTexture } from '../core/gl.js';
+import { imageTexture, download } from '../core/gl.js';
 import { CLAY } from './clay.js';
 import { createMouth } from './mouth.js';
 const RS = 14.6, RC = 7.95, ZC = 8.27;            // same numbers as in tools/bake_eyes.py
@@ -183,7 +183,7 @@ function horizon(H, e, out) {
 // ------------------------------------------------------------------ module
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, T = engine.base + 'tex/'; engine.addDefaults({ eyes: { color: 'brown', ring: .45, pupil: .38, irisSize: 1, redness: .22, wetness: .7, catchlight: .6, lids: 0, teeth: .5 } });
-  const [tIris, tSclera, tLight, data] = await Promise.all([imageTexture(gl, T + 'eye_iris.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_sclera.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_light.png', { aniso: 0, filter: 'linear' }), fetch(T + 'eye_data.json').then(r => { if (!r.ok) throw new Error('eye_data.json'); return r.json(); })]);
+  const [tIris, tSclera, tLight, data] = await Promise.all([imageTexture(gl, T + 'eye_iris.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_sclera.jpg', { aniso: 0 }), imageTexture(gl, T + 'eye_light.png', { aniso: 0, filter: 'linear' }), download(T + 'eye_data.json', r => r.json())]);
   const mkVao = (v, x, dyn) => { const a = gl.createVertexArray(); gl.bindVertexArray(a); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, v, dyn ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); const i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, x, gl.STATIC_DRAW); gl.bindVertexArray(null); return { a, b, n: x.length }; };
   const ball = eyeballMesh(), vBall = mkVao(ball.v, ball.x), lids = [data.lidL, data.lidR], E = [0, 1].map(e => { const n = lids[e].loop[0].length, v = new Float32Array((n * SUB * CROSS + CG[0] * CG[1]) * 8); return { v, vao: mkVao(v, rimIndices(n), true), lid: new Float32Array((NS + 1) * 4), hor: new Float32Array(32).fill(-1), x: [-10, 10], can: [0, 0, 0, 0], prev: H.J[6 + e].slice(), now: H.J[6 + e].slice() }; });
   let dirty = true, seated = -1, shapeV = -1, pupil = null, look = null; const lidFit = { src: [null, null], off: [null, null] };

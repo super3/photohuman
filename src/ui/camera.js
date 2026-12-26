@@ -58,6 +58,8 @@ export class CameraRig {
     }
     this._focus(dt); this.frame();
   }
+  /** Ends every movement: the camera stands where it was going, at the height of whoever is there now. */
+  arrive() { this.vel = [0, 0]; this.update(1); this.update(1); }
   axes() { const y = this.now.yaw * D, p = this.now.pitch * D; return [[Math.cos(y), 0, -Math.sin(y)], [-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)]]; }
   _free() { if (this.view) { this.view = null; this._emit(); } if (this.tween) { this.tween = null; this.goal = copy(this.now); } }
   orbit(dx, dy) { this.tween && (this.tween = null, this.goal = { ...copy(this.now), f: this.goal.f, span: this.goal.span }); this.goal.yaw += dx; this.goal.pitch = clamp(this.goal.pitch + dy, ...PITCH); }
