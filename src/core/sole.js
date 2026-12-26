@@ -23,7 +23,8 @@ export function soles(H, y0) {
         open += top > low ? 1 - top * top / (1 + top * top) + low * low / (1 + low * low) : 1; }
       see[k] = open / WAYS;
     }
-    const out = new Uint8Array(N); for (let z = 0, k = 0; z < NZ; z++) for (let x = 0; x < NX; x++, k++) { let s = 0, n = 0; const R = see[k] < .45 ? 1 : 4; for (let j = 1 - R; j <= R; j++) for (let i = 1 - R; i <= R; i++) { const X = x + i, Z = z + j; if (X < 0 || Z < 0 || X >= NX || Z >= NZ) continue; const v = see[Z * NX + X]; if (R > 1 && v < .4) continue; s += v; n++; } out[k] = Math.round(s / n * 255); }
+    const mid = new Float32Array(N), out = new Uint8Array(N); for (let z = 0, k = 0; z < NZ; z++) for (let x = 0; x < NX; x++, k++) { let s = 0, n = 0; const R = see[k] < .45 ? 1 : 4; for (let j = 1 - R; j <= R; j++) for (let i = 1 - R; i <= R; i++) { const X = x + i, Z = z + j; if (X < 0 || Z < 0 || X >= NX || Z >= NZ) continue; const v = see[Z * NX + X]; if (R > 1 && v < .4) continue; s += v; n++; } mid[k] = s / n; }
+    const soft = (from, to, step, scale) => { for (let k = 0; k < N; k++) { const at = step === 1 ? k % NX : k / NX | 0, end = step === 1 ? NX - 1 : NZ - 1, v = d => from[k + Math.max(-at, Math.min(end - at, d)) * step]; to[k] = (6 * v(0) + 4 * (v(-1) + v(1)) + v(-2) + v(2)) * scale + (scale > 1 ? .5 : 0); } }; soft(mid, see, 1, 1 / 16); soft(see, out, NX, 255 / 16); // the outline of the sole follows the cells; seen from low down their corners would show as teeth
     return { box: [x0, z0, 1 / (NX * CELL), 1 / (NZ * CELL)], data: out };
   });
 }
