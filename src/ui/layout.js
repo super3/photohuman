@@ -1,6 +1,6 @@
 // Where things go: side panel or bottom sheet, the canvas size, and the part of the canvas that stays visible (the camera centres the person there).
 import { clamp, ease, calm, h } from './dom.js';
-export const SHEET = '(max-width: 760px) and (max-aspect-ratio: 6/5)';
+export const SHEET = '(max-width: 760px) and (max-aspect-ratio: 6/5), (max-width: 559px)'; // upright windows, and all in which a panel at the side would leave no picture (a small window, or one zoomed in)
 export function createLayout({ rig, quality, canvas, app }) {
   const root = document.getElementById('app'), panel = document.getElementById('panel'), grip = document.getElementById('grip'), tabs = document.getElementById('tabs'), doc = document.documentElement, mq = matchMedia(SHEET), share = document.querySelector('claude-share'); let W = 0, H = 0, anim = null, busy = false, lock = null; const sheet = { state: app.saved.sheet || 'half', h: 0 };
   const stops = () => { const c = grip.offsetHeight + tabs.offsetHeight + parseFloat(getComputedStyle(panel).paddingBottom || 0); return { closed: c, half: Math.max(c + 120, Math.round(clamp(H * .45, Math.min(330, H * .54), H * .6))), full: Math.max(c + 160, Math.round(H * .68)) }; };
@@ -13,7 +13,7 @@ export function createLayout({ rig, quality, canvas, app }) {
     if (lock) { const w = Math.min(W - (mq.matches || demo ? 0 : pw()), (H - (mq.matches ? sheet.h : 0)) * lock), h_ = w / lock, cw = W - (mq.matches || demo ? 0 : pw()), ch = H - (mq.matches ? sheet.h : 0); size(w, h_); canvas.style.inset = `${(ch - h_) / 2}px auto auto ${(cw - w) / 2}px`; return; }
     if (demo) { size(W, H); rig.rect = W > H * 1.1 ? { x: W * .27, y: 0, w: W * .73, h: H } : { x: 0, y: H * .13, w: W, h: H * .76 }; return; }
     if (sh) { const s = stops(); if (!busy) setH(s[sheet.state]); const vis = H - sheet.h + 14; size(W, busy ? H - s.closed + 14 : vis); rig.rect = { x: 0, y: 0, w: W, h: vis - (sheet.state === 'full' ? 6 : 52) }; doc.classList.toggle('tall', sheet.h > H * .56); } else { setH(0); doc.classList.remove('tall'); const w = W - pw(); size(w, H); rig.rect = { x: 0, y: 0, w, h: H }; }
-    doc.classList.toggle('narrow', rig.rect.w < 660); doc.classList.toggle('mid', rig.rect.w < 960);
+    doc.classList.toggle('slim', rig.rect.w < 320); doc.classList.toggle('narrow', rig.rect.w < 660); doc.classList.toggle('mid', rig.rect.w < 960);
   }
   const pw = () => doc.classList.contains('solo') ? 0 : panel.offsetWidth;
   function to(state) { sheet.state = state; const s = stops(), a = sheet.h, b = s[state], t0 = performance.now(), T = calm.matches ? 0 : 260; busy = true; anim = () => { const k = T ? clamp((performance.now() - t0) / T) : 1; setH(a + (b - a) * ease(k)); if (k >= 1) { anim = null; busy = false; app.save?.(); } apply(); }; grip.setAttribute('aria-expanded', state !== 'closed'); }
