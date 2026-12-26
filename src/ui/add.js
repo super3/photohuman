@@ -30,7 +30,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
 
   const buttons = (...b) => btns.replaceChildren(...b.filter(Boolean).map(([l, f, main]) => h(main ? 'button.main' : 'button', { onclick: f }, l)));
   function open(file) {
-    app.closeAll?.(); const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
+    app.closeAll?.(); E.acting?.stop(); /* behind this screen nobody moves */ const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
     const r = run, loop = now => { if (run !== r) return; requestAnimationFrame(loop); scan.draw(now); r.tick?.(); }; requestAnimationFrame(loop);
     r.preview = createImageBitmap(file, { imageOrientation: 'from-image' }).then(b => { if (run === r && !scan.src) scan.photo(b, b.width, b.height); }, () => {}); working();
   }

@@ -65,6 +65,7 @@ async function start(data = {}) {
 
   addEventListener('keydown', e => { if (build.active || photo.busy || app.add.active || document.querySelector('dialog[open]')) return; const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(); if (mod && !typing(e.target) && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? S.redo() : S.undo(); } else if (!mod && !e.altKey && !typing(e.target) && '123'.includes(k) && k) { rig.setView(['face', 'chest', 'body'][k - 1]); S.save(); } else if (!mod && e.target === document.body && /^(Arrow|[+=\-_]$)/.test(e.key)) { e.preventDefault(); canvas.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, shiftKey: e.shiftKey })); } });
   let on = true; new IntersectionObserver(x => { on = x[x.length - 1].isIntersecting; }).observe(canvas); document.addEventListener('visibilitychange', () => { quality.gap(); if (document.hidden) S.flush(); }); addEventListener('pagehide', () => S.flush()); window.claude?.hot?.snapshot?.(() => S.full());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden || !app.paused) E.acting?.pause(document.hidden, 'hidden'); }); // no picture is drawn in a hidden tab, so nobody speaks there either; app.paused: something else is drawing or reading a photo
 
   layout.apply(); panel.show(TABS.find(t => t.toLowerCase() === (Q.get('tab') || saved.tab || 'People').toLowerCase()) || 'People'); barSync();
   // the body is hard to judge from a portrait: its tab shows the whole figure, and leaving the tab goes back

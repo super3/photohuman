@@ -1,6 +1,6 @@
 // The voice: text -> sound with the time of every speech sound. Phonon 31M by Gradium on the runtime by Blixt (vendor/phonon, both Apache 2.0) makes the sound, align.js finds the times.
 // Runs in a worker (voice.worker.js), on the page if workers are not allowed, and in node (tools/bake_voice.mjs).
-import { Sounds, expand, pieces, rough } from './g2p.js';
+import { Sounds, expand, pieces, plain, rough } from './g2p.js';
 import { features, path, unpack, UNITS, RATE, HOP } from './align.js';
 export { RATE }; export const HZ = 100;
 const HEAD = { layer: 3, head: 0, lag: 3 };                            // the attention head that follows the text, and the frames it reads ahead
@@ -16,15 +16,15 @@ export class VoiceCore {
   constructor(base, vendor) { this.base = base; this.vendor = vendor; this.get = get; this.words = {}; this.job = 0; }
   /** Downloads and starts the model. onProgress(0..1). */
   load(onProgress = () => {}) { return this.loading ||= this._load(onProgress).catch(e => { this.loading = null; throw e; }); }
-  /** The weights, put together from their parts. */
+  /** The weights, put together from their parts. A part that has arrived, or is still on its way, is kept for the next try when another one fails. */
   async _weights(tell) {
-    const { base, get } = this, { bytes, parts } = this.index.model, packed = new Uint8Array(bytes); let got = 0, at = 0; const add = n => { got += n; tell(Math.min(.93, got / bytes * .93)); };
-    await Promise.all(parts.map(p => { const from = at; at += p.bytes; return (async () => { for (let k = 0; ; k++) try { const b = await get(base + p.file, add); if (b.byteLength !== p.bytes) throw new Error(`${p.file} is incomplete`); return packed.set(new Uint8Array(b), from); } catch (e) { if (k > 1) throw e; await new Promise(r => setTimeout(r, 700)); } })(); })); return packed.buffer;
+    const { base, get } = this, { bytes, parts } = this.index.model, W = this.half ||= { packed: new Uint8Array(bytes), got: 0, parts: [] }; let at = 0; W.tell = () => tell(Math.min(.93, W.got / bytes * .93));
+    await Promise.all(parts.map((p, i) => { const from = at; at += p.bytes; return W.parts[i] ||= (async () => { for (let k = 0; ; k++) { let n = 0; try { const b = await get(base + p.file, m => { n += m; W.got += m; W.tell(); }); if (b.byteLength !== p.bytes) throw new Error(`${p.file} is incomplete`); return W.packed.set(new Uint8Array(b), from); } catch (e) { W.got -= n; if (k > 1) { W.parts[i] = null; throw e; } await new Promise(r => setTimeout(r, 700)); } } })(); })); return W.packed.buffer;
   }
   async _load(tell) {
     const { base, vendor, get } = this; this.index ||= JSON.parse(text(await get(base + 'index.json')));
     const P = this.P = await import(vendor + 'phonon.js'), simd = P.simdLevel(); if (!simd) throw new Error('no WebAssembly SIMD'); const small = Promise.all([get(`${vendor}phonon-cpu-${simd}.wasm`), get(base + 'tokenizer.json'), get(base + 'sounds.bin')]); small.catch(() => {});
-    const packed = await this._weights(tell), [wasm, tok, snd] = await small; tell(.94); this.tok = new P.Tokenizer(JSON.parse(text(tok))); this.M = unpack(snd);
+    const packed = await this._weights(tell), [wasm, tok, snd] = await small; this.half = null; tell(.94); this.tok = new P.Tokenizer(JSON.parse(text(tok))); this.M = unpack(snd);
     const m = P.unpackModel(packed), { exports: x } = await P.instantiate(new Uint8Array(wasm), false, m.blob.byteLength + 64 * 2 ** 20), g = new P.CpuGraph(x, m, { threads: 1, heap: Math.ceil(x.__heap_base.value / 64) * 64 }), light = P.withoutWeights(m); g.tune({ tile: g.fastestTile(), gemv: 'int16' });
     rests(g, 0); this.cpu = new P.PhononEngine(g, light, HEAD); this.copy = () => ({ ...light, blob: g.bytes(g.weights.ptr, g.weights.size).slice() }); if (this.onPage) await this._help(); /* there the processor would hold up the picture */ tell(1); return true;
   }
@@ -46,8 +46,10 @@ export class VoiceCore {
   async _run(f) { if (this.gpu) try { return await f(this.gpu); } catch (e) { console.info('voice:', e.message); this.gpu = null; } return f(this.cpu); }
   /** Ends what is being spoken now. */
   stop() { this.job++; }
+  /** Has the model a sign for this letter? It gets the others (Ł, ß, É) as bytes, which it reads as something else. */
+  _knows(c) { return !this.tok.encode('a' + c).some(i => /^<0x/.test(this.tok.pieces[i])); }
   async _make(e, t, voice, { speed = 1, seed = 1, stopped = () => false } = {}) {
-    this.voice = voice; const P = this.P, ids = t ? this.tok.encode(spoken(t)) : [], T = new P.WordTimes(ids.map(i => this.tok.pieces[i]), HEAD.lag), latents = e.hasVoice(voice) ? undefined : P.readVoice(await this.get(`${this.base}${voice}.safetensors`));
+    this.voice = voice; const P = this.P, ids = t ? this.tok.encode(spoken(t).replace(/[\u00c0-\u024f]/g, c => this._knows(c) ? c : plain(c))) : [], T = new P.WordTimes(ids.map(i => this.tok.pieces[i]), HEAD.lag), latents = e.hasVoice(voice) ? undefined : P.readVoice(await this.get(`${this.base}${voice}.safetensors`));
     const r = await e.synthesize(ids, voice, { seed, pace: pace(speed), words: t.split(' ').length, latents, cancelled: stopped, onRows: r => T.addRows(r), onChunk: c => T.addAudio(c) }); return r && { wave: join(r.chunks), tokens: T.finish().tokens };
   }
   /** One piece -> {wave, track, x: seconds of speech made per second}. rate = samples per second wanted. */

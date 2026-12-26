@@ -31,7 +31,7 @@ export class Blink {
 
 /** Where the eyes rest. Works on directions as seen from the body: x = to their left, y = down, radians. */
 export class Gaze {
-  constructor() { this.cur = [0, 0]; this.from = [0, 0]; this.to = [0, 0]; this.t = 1; this.d = .05; this.off = [0, 0]; this.hold = 1; this.away = false; this.lag = 0; this.headT = [0, 0]; this.onBig = null; this.speak = 0; }
+  constructor() { this.cur = [0, 0]; this.from = [0, 0]; this.to = [0, 0]; this.t = 1; this.d = .05; this.off = [0, 0]; this.hold = 1; this.away = false; this.lag = 0; this.onBig = null; }
   /** New fixation: small hops over the viewer's face, now and then a look away. */
   _next(mode, busy) {
     const s = 1; if (mode === 'around') { this.away = true; this.off = [clamp(gauss() * 14, -30, 30) * DEG, clamp(gauss() * 5 + 1, -11, 13) * DEG]; this.hold = clamp(Math.exp(.2 + .5 * gauss()), .5, 4); return; }
@@ -44,7 +44,7 @@ export class Gaze {
   look(dx, dy, hold) { this.off = [dx, dy]; this.away = true; this.hold = hold; }
   update(dt, base, mode, alive, busy) {
     this.hold -= dt; if (alive) { if (this.hold <= 0) this._next(mode, busy); } else { this.off[0] = this.off[1] = 0; this.away = false; }
-    const gx = base[0] + this.off[0], gy = base[1] + this.off[1]; this.goal = [gx, gy]; const ex = gx - this.to[0], ey = gy - this.to[1], err = Math.hypot(ex, ey); if (!this.begun) { this.begun = true; this.cur = [gx, gy]; this.to = [gx, gy]; this.fresh = this.off; return this.cur; } // the first picture already looks the right way
+    const gx = base[0] + this.off[0], gy = base[1] + this.off[1]; const ex = gx - this.to[0], ey = gy - this.to[1], err = Math.hypot(ex, ey); if (!this.begun) { this.begun = true; this.cur = [gx, gy]; this.to = [gx, gy]; this.fresh = this.off; return this.cur; } // the first picture already looks the right way
     if (this.t >= this.d) { // resting: small errors are followed smoothly, larger ones by a jump
       if (err > 1.6 * DEG || (err > .25 * DEG && alive && this.hold > 0 && this.fresh !== this.off)) { this.lag += dt; if (this.lag > .045) { this.lag = 0; this.from = this.cur.slice(); this.to = [gx, gy]; const a = Math.hypot(gx - this.from[0], gy - this.from[1]) / DEG; this.d = .022 + .0022 * a; this.t = 0; this.fresh = this.off; if (a > 9 && this.onBig) this.onBig(a); } }
       else { const k = 1 - Math.exp(-dt * 14); this.to[0] += ex * k; this.to[1] += ey * k; this.cur[0] = this.to[0]; this.cur[1] = this.to[1]; }

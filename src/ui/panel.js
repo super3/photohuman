@@ -80,5 +80,5 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
     tabs[t].el.hidden = false; body.scrollTop = tabs[t].top || 0; if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - bar.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); sync(); app.tabChanged?.(t); S.save();
   }
   function sync() { for (const g of tabs[cur]?.groups || []) g.sync?.(); undo.disabled = !S.past.length; redo.disabled = !S.future.length; const ks = cur ? resetKeys(cur) : []; reset.hidden = !ks.length; reset.disabled = !ks.some(k => S.changed(k)); }
-  S.on(sync); return { el, show, sync, get tab() { return cur; }, rebuild() { for (const t in tabs) tabs[t].el.remove(); for (const t in tabs) delete tabs[t]; const t = cur; cur = null; used.clear(); show(t); } };
+  S.on(sync); return { el, show, sync, get tab() { return cur; } };
 }
