@@ -34,7 +34,7 @@ export class Steps {
   /** Goes on at the wished speed, or gets there. */
   _on(A, id) {
     const p = this.p, run = id === 'run', T = p.pace(this.opts.speed || p.usual(run), run), L = []; let { a, d, s, r } = A; for (let i = 0; i < 4; i++) { // the next few steps, so that everybody can look ahead
-      const across = p.runs > 0 && (s > p.runs - .999) !== run || this.cross; let S = T.s; if (across) { if (!this.cross && i === 0) this.cross = { from: s, n: 0 }; const c = this.cross || { from: s, n: 0 }, k = clamp((c.n + i + 1) / 3, 0, 1); S = c.from + (T.s - c.from) * k; } L.push({ yaw: A.yaw, a: a = min(T.a, a + RAMP), d: d = min(T.d, d + RAMP), s: s = S, r: T.r }); }
+      const across = p.runs > 0 && (s > p.runs - .999) !== run || this.cross; let S = T.s; if (across) { if (!this.cross && i === 0) this.cross = { from: s, n: 0 }; const c = this.cross || { from: s, n: 0 }, k = clamp((c.n + i + 1) / 3, 0, 1); S = c.from + (T.s - c.from) * k; } L.push({ yaw: A.yaw, a: a = min(T.a, a + RAMP), d: d = min(T.d, d + RAMP), s: s += clamp(S - s, -1.3 * GEAR, 1.3 * GEAR), r: T.r }); }
     if (this.cross && ++this.cross.n >= 3) this.cross = null; L[0].in = !(A.d > .1 && L[0].d - A.d > .1) && !(this.cross && this.cross.n > 1); L[0].out = !(L[1].d - L[0].d > .1 || this.cross); return L;
   }
   /** All the steps to a place: on the spot (or in a slow bend, if she is on her way) until she faces it, then on the way, turning as she goes, and the last two so that she stands exactly there. */
