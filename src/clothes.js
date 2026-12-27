@@ -54,8 +54,13 @@ export async function create(engine) {
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit, bends: m.bend && (() => fetchBytes(`${base}${id}_bend.bin`).then(buf => ({ meta: m.bend, buf }))) /* its folds at bent legs, asked for by src/core/bend.js when they are needed */ };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit, bends: m.bend && (() => lies(`${base}${id}_bend.bin`, m)) /* how it lies at bent legs, asked for by src/core/bend.js when it is needed */ };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
+  }
+  /** The file of tools/bake_folds.py: length of the description, description, numbers. One that the browser still holds from before an update is fetched again. */
+  async function lies(url, m) {
+    const read = b => { const k = new Uint32Array(b, 0, 1)[0], meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, k))); return { meta, buf: b.slice(4 + k) }; }, fits = f => f.meta.n === m.n && f.meta.stance === m.stance; let f = read(await fetchBytes(url));
+    if (!fits(f)) { f = read(await (await fetch(url, { cache: 'reload' })).arrayBuffer()); if (!fits(f)) throw new Error('made for another version of this garment'); } return f;
   }
   /** Frees what has not been worn for longest, except the last few pieces. */
   function tidy() {
@@ -67,12 +72,14 @@ export async function create(engine) {
   async function wear(ids) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
-      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
+      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); const h = g.def.kind === 'bottom' ? legs(g.hidden) : g.hidden; for (let i = 0; i < hid.length; i++) hid[i] |= h[i]; }
       masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
   function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
+  /** What trousers hide once legs move: all skin from the thighs to the belt, also the few points between the legs that no cloth lies on (they would hang out of a long stride), but none within a hand's breadth of the hem, which rises when a knee bends. */
+  function legs(hid) { const { skinIdx: I, skinWgt: V } = human.a, T = human.template; return hid.map((h, i) => { const y = T[i * 3 + 1]; if (y < .25) return 0; if (h || y < .45 || y > .95 || i < human.nHead) return h; let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (human.isArm[I[k]]) w += V[k]; return +(w < 80); }); }
   /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up; on the side towards the trunk nearly down to its edge, or it shows when they swing. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. Without a top nothing moves, and the skin stays hidden as far as the waistband covers it: a raised thigh would push it through. */
   function open(hid, top) {
     if (!top) return [hid, hid];
@@ -87,7 +94,7 @@ export async function create(engine) {
     const cut = (g, keep) => { const q = g.idx, o = new Uint32Array(q.length); let n = 0; for (let i = 0; i < q.length; i += 3) if (keep(g.rGeo[q[i]]) || keep(g.rGeo[q[i + 1]]) || keep(g.rGeo[q[i + 2]])) { o[n++] = q[i]; o[n++] = q[i + 1]; o[n++] = q[i + 2]; } gl.bindVertexArray(g.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, o); gl.bindVertexArray(null); g.count = n; g.shown = o; };
     for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : !loose ? top.meta.hem + .09 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
       else if (g.def.kind === 'shoes') {
-        const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .024; });
+        const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .07; });   /* the hem rises by up to a hand's breadth when the leg bends */
       }
   }
   /** Height of the lower trouser edge round each ankle, in 24 directions. */
