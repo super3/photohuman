@@ -15,14 +15,14 @@ export function beardGreys(z) {
   o.grey = Math.round(100 / (1 + pow((1 / clamp(m, .03, .985) - 1) / 2.5, 1 / 2.2))) / 100; const base = lgt(greyShare(o.grey)); k.forEach((n, i) => { o[n + 'Grey'] = Math.round(clamp((lgt(v[i]) - base) / 7, -1, 1) * 100) / 100; }); return o;
 }
 export const DEFAULTS = {
-  hair: { style: 'short', length: 1, volume: .5, curl: .5, frizz: .5, clump: .5, part: 0, ears: 0, hairline: .4, temples: 0, fade: .5, density: 1, thinning: 0, melanin: .93, redness: .15, grey: 0, variation: .4, dye: '#7a2b4f', dyeAmount: 0, roots: .25, shine: .5, roughness: .5, wind: 0 },
+  hair: { style: 'short', length: 1, volume: .5, curl: .5, frizz: .5, clump: .5, part: 0, ears: 0, tie: 0, hairline: .4, temples: 0, corners: 0, peak: 0, sweep: 0, fade: .5, density: 1, thinning: 0, melanin: .93, redness: .15, grey: 0, variation: .4, dye: '#7a2b4f', dyeAmount: 0, roots: .25, shine: .5, roughness: .5, wind: 0 },
   brows: { density: 1, thickness: .75, length: 1, height: 0, arch: 0, shade: 0, grey: 0 },
   beard: { style: 'none', length: 1, density: 1, curl: .5, frizz: .5, volume: .5, clump: .5, shade: 0, redness: .25, grey: 0, patchy: 0, ...Object.fromEntries(ZONED.map(k => [k, null])) },
   lashes: { length: 1, density: 1, curl: .5, thickness: 1 }, fuzz: .5,
 };
 /** What the groom needs from the settings; a changed string means that layer has to grow again. */
 export const shapeOf = {
-  scalp: P => { const h = P.hair; return { style: scalpStyle(h.style), length: clamp(+h.length, .3, 1.8), volume: +h.volume, curl: +h.curl, frizz: +h.frizz, clump: +h.clump, part: +h.part, hairline: +h.hairline, temples: +(h.temples || 0), fade: +h.fade, density: clamp(+h.density, .2, 1.3), thinning: +h.thinning, ...(h.ears > 0 ? { ears: clamp(+h.ears) } : {}) }; },
+  scalp: P => { const h = P.hair; return { style: scalpStyle(h.style), length: clamp(+h.length, .3, 1.8), volume: +h.volume, curl: +h.curl, frizz: +h.frizz, clump: +h.clump, part: +h.part, hairline: +h.hairline, temples: +(h.temples || 0), fade: +h.fade, density: clamp(+h.density, .2, 1.3), thinning: +h.thinning, ...(h.ears > 0 ? { ears: clamp(+h.ears) } : {}), ...(+h.tie ? { tie: clamp(+h.tie, -1, 1) } : {}), ...(+h.peak > 0 ? { peak: clamp(+h.peak) } : {}), ...(+h.sweep > 0 ? { sweep: clamp(+h.sweep) } : {}), ...(h.corners || h.temples > 1.1 ? { corners: 1 } : {}) /* up to 1.1 may come from people saved before there were corners */ }; },
   beard: P => { const b = P.beard, o = { style: beardStyle(b.style), length: clamp(+b.length, .3, 2.2), density: clamp(+b.density, 0, 1.6), curl: +b.curl, frizz: +b.frizz, volume: +b.volume, clump: +b.clump, patchy: clamp(+b.patchy || 0) };
     const d = own(b, 'Density'), l = own(b, 'Length'), g = own(b, 'Grey'); if (any([...d, ...l])) o.zones = { density: d.map(x => clamp(+(x ?? 1), 0, 2)), length: l.map(x => clamp(+(x ?? 1), .1, 2.5)) }; if (any(g)) o.greys = g.map(x => clamp(+(x ?? 0), -1, 1)); return o; },
   brows: P => { const b = P.brows; return { density: clamp(+b.density, 0, 1.6), thickness: clamp(+b.thickness * 1.35, .2, 1.8), length: clamp(+b.length, .4, 1.6), height: +b.height, arch: clamp(+b.arch || 0, -1, 1) }; },
@@ -111,7 +111,7 @@ class Hair {
   _upload(k, o) {
     const gl = this.gl, old = this.layers[k]; if (!o) { this._free(old); this.layers[k] = null; return; }
     const L = { kind: KIND[k], name: k, n: o.n, K: o.K, per: o.per, rows: o.rows, taper: o.taper, pts: texture(gl, 2048, o.rows, 'RGBA16F', o.pts), A: texture(gl, 1024, o.attrRows, 'RGBA32UI', o.A), B: texture(gl, 1024, o.attrRows, 'RGBA32F', o.B), rt: target(gl, 2048, o.rows, ['RGBA32F', 'RGBA16F', 'RGBA16F']) };
-    L.fine = o.fine || 0; L.more = [L.fine, o.root || 0, o.grain || 1, o.tie || 1]; let w = 0; const m = min(o.n - L.fine, 4000); for (let i = 0; i < m; i++) w += o.B[(L.fine + i) * 4 + 1]; L.width = w / m; L.meanLen = o.sumLen / max(1, o.n); L.step = o.step || (o.curly ? 2.3 : 6); L.adv = o.adv || 1; if (o.guides) L.sim = new Sim(gl, o.guides); this._free(old); this.layers[k] = L;
+    L.fine = o.fine || 0; L.more = [L.fine, o.root || 0, o.grain || 1, o.tie || 1]; L.sleek = o.sleek || 0; let w = 0; const m = min(o.n - L.fine, 4000); for (let i = 0; i < m; i++) w += o.B[(L.fine + i) * 4 + 1]; L.width = w / m; L.meanLen = o.sumLen / max(1, o.n); L.step = o.step || (o.curly ? 2.3 : 6); L.adv = o.adv || 1; if (o.guides) L.sim = new Sim(gl, o.guides); this._free(old); this.layers[k] = L;
   }
   _volume(v) {
     const e = this.engine, gl = this.gl; if (this.vol) freeTex(gl, this.vol); if (this.volOut) freeTex(gl, this.volOut); this.vol = this.volOut = null; if (v.none) { e.hairVolume = { tex: e.dummy3D, matrix: e.hairVolume.matrix, density: 0, reach: .06, on: false }; return; }
@@ -139,7 +139,7 @@ class Hair {
       if (L.sim) { if (this.dt > 0 && !photo) { L.sim.stamp = this.frame; L.sim.step(this.dt, H.J[5], H.J[3], +P.hair.wind, e.time); } e.hairVolume.density = this._dens() * Math.exp(-max(0, L.sim.loose - .002) * 75); } // the shadow volume keeps the groomed shape: fade it on the skin while hair is elsewhere
       const rows = Math.ceil(L.drawn / L.per), S = L.sim, fz = L.kind === 4 ? max(0, P.fuzz * 2) * near : 1;
       fullscreen(gl, this.pStrand, L.rt, { ...sh, tPts: L.pts, tA: L.A, tB: L.B, tVol: this.vol || e.dummy3D, tSim: S ? S.now : this.zero, tSimPrev: S ? photo ? S.now : S.last : this.zero, uLay: [L.K, L.per, L.drawn, L.kind], uLod: [fz * L.wide, f, L.grown, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, e.skin?.look?.melanin),
-        uLook: lk.look, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,
+        uLook: lk.look, uSleek: L.sleek, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,
       }, [0, 0, 2048, rows]);
     } this.dt = 0; gl.enable(gl.DEPTH_TEST); // full-screen passes switch it off, and the passes after this one need it
   }
@@ -153,6 +153,7 @@ class Hair {
 }
 /** Settings that not every style answers to: whether this one does (st: the style, long: hair that hangs down to the clothes). Their sliders are hidden otherwise, or somebody drags one, waits, and gets the same hair again. */
 const ANSWERS = {
+  'hair.tie': st => st.tie,
   'hair.fade': st => st.fade && !st.round, 'hair.ears': (st, long) => long && st.flow === 'part', 'hair.part': st => st.flow === 'part' || st.swing || st.tail || st.split, 'hair.curl': st => !st.knot && !st.plait, 'hair.clump': st => !st.knot && !st.plait, 'hair.wind': (st, long) => long, 'beard.curl': st => st.r > 0 /* not stubble */,
 };
 /** Without hair or beard only these matter: the two styles, and the colors that brows and lashes take from the hair. */
@@ -166,7 +167,7 @@ const opt = (o, extra = []) => Object.entries(o).filter(([k]) => !extra.includes
 function controls(engine) {
   const T = 'Hair', r = (group, key, label, a, b, step = .01, hint) => ({ tab: T, group, key, label, type: 'range', min: a, max: b, step, ...(hint ? { hint } : {}) });
   return [
-    { tab: T, group: 'Style', key: 'hair.style', label: 'Style', type: 'choice', options: opt(SCALP) }, r('Style', 'hair.length', 'Length', .4, 1.6), r('Style', 'hair.volume', 'Volume', 0, 1), r('Style', 'hair.curl', 'Curl', 0, 1), r('Style', 'hair.frizz', 'Frizz', 0, 1), r('Style', 'hair.clump', 'Locks', 0, 1), r('Style', 'hair.part', 'Parting', -1, 1), r('Style', 'hair.ears', 'Behind the ears', 0, 1, .01, 'Medium and long hair'), r('Style', 'hair.fade', 'Fade at the sides', 0, 1), r('Style', 'hair.hairline', 'Hairline', 0, 1, .01, 'Low to receding'), r('Style', 'hair.temples', 'Temples', 0, 1, .01, 'Set back to rounded'), r('Style', 'hair.density', 'Thickness', .3, 1.2), r('Style', 'hair.thinning', 'Thinning on top', 0, 1), r('Style', 'hair.wind', 'Wind', 0, 1),
+    { tab: T, group: 'Style', key: 'hair.style', label: 'Style', type: 'choice', options: opt(SCALP) }, r('Style', 'hair.length', 'Length', .4, 1.6), r('Style', 'hair.volume', 'Volume', 0, 1), r('Style', 'hair.curl', 'Curl', 0, 1), r('Style', 'hair.frizz', 'Frizz', 0, 1), r('Style', 'hair.clump', 'Locks', 0, 1), r('Style', 'hair.part', 'Parting', -1, 1), r('Style', 'hair.ears', 'Behind the ears', 0, 1, .01, 'Medium and long hair'), r('Style', 'hair.tie', 'Height of the tie', -1, 1, .01, 'Ponytails and buns'), r('Style', 'hair.fade', 'Fade at the sides', 0, 1), r('Style', 'hair.hairline', 'Hairline', 0, 1, .01, 'Low to receding'), r('Style', 'hair.temples', 'Temples', 0, 1.5, .01, 'Set back to rounded'), r('Style', 'hair.density', 'Thickness', .3, 1.2), r('Style', 'hair.thinning', 'Thinning on top', 0, 1), r('Style', 'hair.wind', 'Wind', 0, 1),
     { tab: T, group: 'Color', key: 'hair.melanin', label: 'Darkness', type: 'range', min: 0, max: 1, step: .01, hint: 'Platinum to black' }, r('Color', 'hair.redness', 'Red', 0, 1), r('Color', 'hair.grey', 'Gray', 0, 1), r('Color', 'hair.variation', 'Strand variation', 0, 1), r('Color', 'hair.roots', 'Dark roots', 0, 1), r('Color', 'hair.shine', 'Shine', 0, 1), { tab: T, group: 'Color', key: 'hair.dye', label: 'Dye', type: 'color' }, r('Color', 'hair.dyeAmount', 'Dye strength', 0, 1),
     { tab: T, group: 'Beard', key: 'beard.style', label: 'Beard', type: 'choice', options: opt(BEARD) }, r('Beard', 'beard.length', 'Length', .4, 2), r('Beard', 'beard.density', 'Thickness', .2, 1.5), r('Beard', 'beard.patchy', 'Patchy', 0, 1), r('Beard', 'beard.curl', 'Curl', 0, 1), r('Beard', 'beard.grey', 'Gray', 0, 1), r('Beard', 'beard.shade', 'Lighter or darker', -1, 1), r('Beard', 'beard.redness', 'Red', 0, 1),
     r('Brows', 'brows.thickness', 'Brow height', .2, 1), r('Brows', 'brows.density', 'Brow thickness', 0, 1.5), r('Brows', 'brows.height', 'Brow position', -1, 1), r('Brows', 'brows.arch', 'Brow arch', -1, 1), r('Brows', 'brows.shade', 'Lighter or darker', -1, 1), r('Brows', 'brows.grey', 'Gray', 0, 1),

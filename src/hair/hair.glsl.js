@@ -9,6 +9,7 @@ uniform vec4 uMore;   /* strands at the front of the list that are drawn with th
 uniform vec4 uPig;    /* eumelanin, pheomelanin, grey share, variation */
 uniform vec4 uDye;    /* absorption of the dye, strength */
 uniform vec4 uLook;   /* roughness, shine, root shade, scatter */
+uniform float uSleek; /* hair pulled smooth over the head as far as the tie: its top layer shines along the pull. 0 = any other hair */
 uniform vec2 uLeak;    /* light finds gaps between small tufts: 1/size, how much every strand differs */
 uniform float uDens;   /* hair area per volume, 1/m */
 uniform vec4 uSimOn;  /* on, guides, points per guide, reach per strand length */
@@ -17,6 +18,8 @@ vec4 sdf(sampler3D t,vec4 b,vec3 p){return textureLod(t,((p-b.xyz)*b.w+.5)/vec3(
 /* ---- one fibre: surface reflection (R), light through it (TT) and one inner bounce (TRT), after Marschner 2003 with Karis' 2016 fits. T points to the tip. */
 float lobe(float b,float x){return exp(-.5*x*x/(b*b))/(2.5066283*b);}
 float fres(float c){return .0465+.9535*pow5(1.-c);}
+/* the surface reflection of fibre() alone */
+float gloss(vec3 T,vec3 V,vec3 L,float b){float sl=-dot(T,L),sv=-dot(T,V);vec3 Lp=L+sl*T,Vp=V+sv*T;float ch=sqrt(saturate(.5+.5*dot(Lp,Vp)/sqrt(dot(Lp,Lp)*dot(Vp,Vp)+1e-5))),sh=-.1398*(.9975*ch*sqrt(max(0.,1.-sv*sv))-.0699*sv);return lobe(b*1.41421*max(ch,.35),sl+sv-sh)*.25*ch*fres(sqrt(saturate(.5+.5*dot(V,L))));}
 vec3 fibre(vec3 T,vec3 V,vec3 L,vec3 sa,float b,float shine,float through){
  float sl=-dot(T,L),sv=-dot(T,V);vec3 Lp=L+sl*T,Vp=V+sv*T;float cp=dot(Lp,Vp)/sqrt(dot(Lp,Lp)*dot(Vp,Vp)+1e-5),ch=sqrt(saturate(.5+.5*cp)),cd=max(cos(.5*abs(asin(clamp(sv,-.999,.999))-asin(clamp(sl,-.999,.999)))),.2),x=sl+sv;
  const float tilt=.035;float ca=.9975,sa0=-.0699;float sh=2.*sa0*(ca*ch*sqrt(max(0.,1.-sv*sv))+sa0*sv);
@@ -34,12 +37,16 @@ int K;ivec2 base;
 vec3 pt(int k){return texelFetch(tPts,base+ivec2(k,0),0).xyz;} float crev(float t){int i=int(t+.5);return texelFetch(tPts,base+ivec2(clamp(i,0,K-1),0),0).w;}
 vec3 loc(float t){t=clamp(t,0.,float(K-1));int i=min(int(t),K-2);float f=t-float(i);return f<.002?pt(i):f>.998?pt(i+1):mix(pt(i),pt(i+1),f);}
 void frame(vec3 a,vec3 b,vec3 c,out mat3 M){vec3 u=normalize(b-a+1e-9),n=normalize(cross(b-a,c-a)+1e-20);M=mat3(u,cross(n,u),n);}
+/* Lashes turn as their root travels over the eyeball (a: where it is at rest, b: now, in head space), half as far again on the way down: lashes of a closed eye point at the cheek. */
+mat3 rolled(vec3 a,vec3 b,mat3 H){b=normalize(b);b=normalize(a+(b-a)*(1.+.5*smoothstep(0.,.08,a.y-b.y)));vec3 v=cross(a,b);float k=1./(1.+dot(a,b));mat3 X=mat3(0.,v.z,-v.y,-v.z,0.,v.x,v.y,-v.x,0.);return H*(mat3(1.)+X+X*X*k);}
 void main(){
  ivec2 px=ivec2(gl_FragCoord.xy);K=int(uLay.x);int per=int(uLay.y),kind=int(uLay.w+.5),c=px.x/K,k=px.x-c*K,id=px.y*per+c;oP=vec4(0);oC=vec4(0);oD=vec4(0);if(c>=per||id>=int(uLay.z))return;
  ivec2 at=ivec2(id&1023,id>>10);uvec4 A=texelFetch(tA,at,0);vec4 B=texelFetch(tB,at,0);base=ivec2(c*K,px.y);uint sid=uint(id)*8u+uint(kind)*77777u;float r1=hash1(sid),r2=hash1(sid+1u),r3=hash1(sid+2u);
  float ahead=floor(B.z)*.001;B.z-=floor(B.z); /* where on its guide the strand starts, metres */ float g=saturate((uLod.z*1.3-B.z)/.3);if(g<=0.)return;g=min(g*g*(3.-2.*g),mix(uMore.w,1.,smoothstep(.72,1.,uLod.z))); /* tied hair reaches the tie first */
  uint ia=A.x&65535u,ib=A.x>>16,ic=A.y&65535u;float b0=float(A.y>>16)/65535.,b1=float(A.z&65535u)/65535.,b2=1.-b0-b1;vec3 pa=geoPos(ia),pb=geoPos(ib),pc=geoPos(ic),qa=geoPrev(ia),qb=geoPrev(ib),qc=geoPrev(ic);
- mat3 M,Q;frame(pa,pb,pc,M);frame(qa,qb,qc,Q);vec3 R=pa*b0+pb*b1+pc*b2,Rq=qa*b0+qb*b1+qc*b2,Ns=M[2];float t=float(k)*g;vec3 l=loc(t),la=loc(t-1.),lb=loc(t+1.);
+ mat3 M,Q;frame(pa,pb,pc,M);frame(qa,qb,qc,Q);vec3 R=pa*b0+pb*b1+pc*b2,Rq=qa*b0+qb*b1+qc*b2,Ns=M[2];
+ if(kind==3){vec2 q=(vec2(A.w&65535u,A.w>>16)/65535.-.5)*PI;vec3 a=vec3(sin(q.x)*cos(q.y),sin(q.y),cos(q.x)*cos(q.y)),e=distance(R,uEyeL.xyz)<distance(R,uEyeR.xyz)?uEyeL.xyz:uEyeR.xyz;mat3 H=mat3(uHeadM),G=mat3(uPrevHeadM);vec3 o=(e-uHeadM[3].xyz)*H;M=rolled(a,(R-e)*H,H);Q=rolled(a,(Rq-(uPrevHeadM*vec4(o,1.)).xyz)*G,G);Ns=normalize(R-e);}
+ float t=float(k)*g;vec3 l=loc(t),la=loc(t-1.),lb=loc(t+1.);
  vec3 P=R+M*l,Pq=Rq+Q*l,F=P,T=M*(lb-la);float away=0.; /* how far a strand has swung from the groomed shape: there it is no longer buried under its neighbours */
  if(uSimOn.x>.5){uint L=A.w;float ga=(float(L&1023u)+.5)/uSimOn.y,gb=(float((L>>10)&1023u)+.5)/uSimOn.y,w=float((L>>20)&255u)/255.,n=uSimOn.z,s=t/float(K-1),len=B.x*uSimOn.w;
   float la_=texelFetch(tSim,ivec2(0,int(L&1023u)),0).w,lb_=texelFetch(tSim,ivec2(0,int((L>>10)&1023u)),0).w,d=1./float(K-1),sa=(s*len+ahead)/la_,sb=(s*len+ahead)/lb_,da=d*len/la_,db=d*len/lb_;
@@ -69,16 +76,18 @@ void main(){
  float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
  vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
+ /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
+ float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
   vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?1.:smoothstep(-.6,.1,e);}if(sh<=0.)continue;
   float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
-  vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));col+=uLCol[i].rgb*sh*S;}
+  vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
   vec3 Na=normalize(mix(Nf,No,.55)),E=envDiffuse(Na),Er=envDiffuse(normalize(Nf-T*.25)),Eb=envDiffuse(-V);vec3 oc=pow(vec3(open),mix(vec3(1.1),vec3(.75),pow(Ca,vec3(.4))));
-  col+=C*E*oc*uLook.w*1.05*alone+Er*open*(.032*uLook.y+.035*exp(-si*3.4))+Eb*exp(-si*1.7)*.16*open*open;}
- /* gaps between locks are dark, crests catch the light */
- col*=root*pow(vec3(mix(crev(t),1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5))));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
+  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-si*3.4))+.010*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-si*1.7)*.16*open*open;}
+ /* gaps between locks are dark, crests catch the light. Between white hairs the furrows of combed hair are lit through them, or silver hair looks striped */
+ col*=root*pow(vec3(mix(cv,1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5)))*(1.-.5*sleek*share));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}
 }`;
 export const RIBBON_VS = `

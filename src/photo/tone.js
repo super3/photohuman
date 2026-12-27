@@ -15,8 +15,8 @@ const DEV = F32(512).map((_, i) => { const y = exp(-5 + i / 511 * 4.95); let a =
 /** ln of what the film was given, from ln of what it shows. */
 export const devel = l => { const x = clamp((l + 5) / 4.95 * 511, 0, 510.99), i = x | 0; return DEV[i] + (DEV[i + 1] - DEV[i]) * (x - i); };
 const un = y => { const p = sqrt(sat(y / .985)) * 2048, i = min(p | 0, 2047); return UN[i] + (UN[i + 1] - UN[i]) * (p - i); };
-/** The same for a colour: linear r, g, b of the photo -> scene light. */
-export function scene(r, g, b) { const l = lum(r, g, b), k = 1 / (.89 * (1 - .8 * ss(.5, .9, l))), o = [r, g, b].map(v => un(max(0, l + (v - l) * k))), m = lum(...o); return o.map(v => max(1e-5, m + (v - m) / .91)); }
+/** The same for a colour: linear r, g, b of the photo -> scene light. Under an orange lamp skin has so little blue that nothing would be left of it, and dark skin turned yellow: each colour keeps at least .6 of its share. */
+export function scene(r, g, b) { const l = lum(r, g, b), k = 1 / (.89 * (1 - .8 * ss(.5, .9, l))), o = [r, g, b].map(v => un(max(0, l + (v - l) * k))), m = lum(...o), c = [r, g, b]; return o.map((v, i) => max(1e-5, m + (v - m) / .91, .6 * m * c[i] / max(l, 1e-5))); }
 
 /* ---- white things ---- */
 /** Colour of the bright part (between two quantiles) of eyeballs or teeth, the whites that are in most portraits. */

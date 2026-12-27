@@ -16,7 +16,7 @@ export class CameraRig {
   tallY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
   _dip(dt) { const H = this.e.human; if (!H?.head || !this.e.eyeWorld) return; const d = (this.e.eyeWorld(0)[1] + this.e.eyeWorld(1)[1]) / 2 - this.tallY(), s = this.dip, to = d - clamp(d, -.03, .03); if (!to && !s.x && !s.v) return; if (calm.matches || dt >= 1) { s.x = to; s.v = 0; return; } spring(s, to, 5, 1, dt); if (Math.abs(s.x - to) < 1e-5 && Math.abs(s.v) < 1e-5) { s.x = to; s.v = 0; } }
   /** Extra room above the head for hair that stands up, in metres. */
-  tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
+  tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035, highpony: .045 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
   viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = Math.max(E, this.tallY()) + .135; /* a crouch leaves the view of the whole body alone */ return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
   /** Moves to 'face', 'chest' or 'body'. Asking for the present view again turns the person to the front. */
   setView(v, { instant = false, front = false } = {}) {

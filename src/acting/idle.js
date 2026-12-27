@@ -29,18 +29,23 @@ export class Blink {
   }
 }
 
-/** Where the eyes rest. Works on directions as seen from the body: x = to their left, y = down, radians. */
+/** Ways to look away: [degrees from their left towards down, how often in percent]. */
+const AWAY = [[0, 16.8], [180, 15.5], [90, 20.4], [270, 17.7], [45, 7.9], [135, 7.8], [225, 6.5], [315, 7.4]];
+
+/** Where the eyes rest. Works on directions as seen from the body: x = to their left, y = down, radians.
+ *  Lengths and sizes follow what was measured on people: listeners look away for 1.1 s about every 7 s, speakers longer and every 5 s (Andrist et al. 2014); about 14 degrees far, more often straight than aslant (Lee, Badler and Badler 2002). */
 export class Gaze {
-  constructor() { this.cur = [0, 0]; this.from = [0, 0]; this.to = [0, 0]; this.t = 1; this.d = .05; this.off = [0, 0]; this.hold = 1; this.away = false; this.lag = 0; this.onBig = null; }
+  constructor() { this.cur = [0, 0]; this.from = [0, 0]; this.to = [0, 0]; this.t = 1; this.d = .05; this.off = [0, 0]; this.hold = 1; this.away = false; this.lag = 0; this.onBig = null; this.dist = 1.2; this.spot = 0; }
   /** New fixation: small hops over the viewer's face, now and then a look away. */
   _next(mode, busy) {
-    const s = 1; if (mode === 'around') { this.away = true; this.off = [clamp(gauss() * 14, -30, 30) * DEG, clamp(gauss() * 5 + 1, -11, 13) * DEG]; this.hold = clamp(Math.exp(.2 + .5 * gauss()), .5, 4); return; }
+    if (mode === 'around') { this.away = true; this.off = [clamp(gauss() * 14, -30, 30) * DEG, clamp(gauss() * 5 + 1, -11, 13) * DEG]; this.hold = clamp(Math.exp(.2 + .5 * gauss()), .5, 4); return; }
     if (mode === 'ahead') { this.away = false; this.off = [gauss() * 1.1 * DEG, gauss() * .7 * DEG]; this.hold = rand(.8, 3.2); return; }
-    this.patience ??= rand(4, 8); if (!this.away && this.patience <= 0) { const side = R() < .5 ? -1 : 1, up = R() < .28; this.off = [side * rand(7, 17) * DEG * s, (up ? -rand(3, 9) : rand(1, 10)) * DEG]; this.away = true; this.hold = rand(.5, 1.5) * (busy ? .75 : 1); this.patience = busy ? rand(2.4, 5.5) : rand(4.5, 11); return; }
-    this.away = false; this.off = [gauss() * .75 * DEG, gauss() * .55 * DEG + (R() < .2 ? 1.1 * DEG : 0)]; this.hold = clamp(Math.exp(-.05 + .55 * gauss()), .3, 3.2); this.patience -= this.hold;
+    this.patience ??= rand(4, 8); if (!this.away && this.patience <= 0) { let k = R() * 100; const a = (AWAY.find(d => (k -= d[1]) < 0) || AWAY[0])[0] + rand(-14, 14), q = clamp(12.5 + 3.8 * gauss(), 7, 21) * DEG, y = Math.sin(a * DEG); this.off = [q * Math.cos(a * DEG), q * y * (y < 0 ? .62 : .8)]; this.away = true; this.hold = clamp(1.14 + .27 * gauss(), .5, 1.9) * (busy ? 1.2 : 1); this.patience = busy ? rand(2.4, 5.5) : rand(3.6, 9.4); return; }
+    // on the viewer: from one of their eyes to the other, now and then to the mouth. How far apart these are depends on how close they stand
+    this.away = false; const p = R(); this.spot = p < .16 ? 0 : p < .3 ? 2 : p < .78 ? (this.spot === 1 ? -1 : 1) : this.spot === -1 ? -1 : 1; const m = 1 / Math.max(this.dist, 1), at = this.spot; this.off = [(at === 2 ? 0 : at * .031 * m) + gauss() * .22 * DEG, (at === 2 ? .042 * m : at ? 0 : .012 * m) + gauss() * .2 * DEG]; this.hold = clamp(Math.exp(-.05 + .55 * gauss()), .3, 3.2); this.patience -= this.hold;
   }
-  /** The body has turned by this much underneath: whatever the eyes were on is now that much to the other side. */
-  carry(yaw) { for (const p of [this.cur, this.from, this.to]) p[0] -= yaw; }
+  /** The body has turned or moved by this much underneath: whatever the eyes were on is now that much to the other side. */
+  carry(yaw, down = 0) { for (const p of [this.cur, this.from, this.to]) { p[0] -= yaw; p[1] -= down; } }
   look(dx, dy, hold) { this.off = [dx, dy]; this.away = true; this.hold = hold; }
   update(dt, base, mode, alive, busy) {
     this.hold -= dt; if (alive) { if (this.hold <= 0) this._next(mode, busy); } else { this.off[0] = this.off[1] = 0; this.away = false; }
