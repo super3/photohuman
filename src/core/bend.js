@@ -110,7 +110,7 @@ export class Bend {
   frame(dt) {
     const angles = this.angles(), lap = this.lap(angles), out = []; this.frames++; if (this.straight(angles)) { this.settle(); return out; }
     this._fitted(); for (const g of [null, ...this.h.extras]) {
-      const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, g?.def?.kind === 'top' ? lap : angles), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
+      const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, g?.def?.kind === 'top' && !g.snug ? lap : angles), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
       it.amount = Math.min(1, it.amount + dt / FADE); L.forEach((l, k) => { U[k * 2] = w[l] * it.amount * it.layers[l].scale; U[k * 2 + 1] = l; }); it.g = g; it.U = { tBend: it.tex, uBend: U, uN: it.uN, uRow: (it.off >> 9) + it.y0 }; it.vp = [0, it.U.uRow, W, it.rows]; out.push(it);
     } return out;
   }
