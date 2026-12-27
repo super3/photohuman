@@ -79,10 +79,11 @@ if __name__=='__main__':
     # when a foot touches: right heel at 0, sole flat soon after, the left toes leave in time
     S+=[(0,3,.0,.3),(0,4,NO,g('flat',.0))]; late=g('gap',.012)
     for k,z in enumerate(x):
+        if z<.12: S.append((k,3,NO,g('sink',.42 if run else .55)))          # cm in the floor: no hard heel
+        if .2<z<off-late: S.append((k,5,NO,.49))
         if run:
             if z>off+late: S+=[(k,i,NO,0) for i in(3,4,5)]
             if .05<z<off-.06: S.append((k,4,0.,ANY))
-            if z<.12: S.append((k,3,NO,g('sink',.42)))          # cm in the floor: no hard heel
             if .03<z<off-late: S.append((k,5,0.,ANY))
             if z<.485: S+=[(k,i,NO,-.1 if z>.46 else -.9 if z>.42 else -1.5) for i in(6,7,8)]          # the coming foot stays clear of the floor until it lands
         else:
