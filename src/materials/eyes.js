@@ -234,7 +234,7 @@ export async function create(engine) {
     ],
   };
   self.material = engine.addMaterial(new MeshMaterial(engine, {
-    name: 'eyes', vertex: VS, fragment: FS, cull: false,
+    name: 'eyes', views: ['skin', 'muscles'], vertex: VS, fragment: FS, cull: false,
     uniforms(eng, pass) {
       refresh(); const u = { tIris, tSclera, tLight }; if (pass !== 'SHADE') return u; const p = eng.params.eyes, t = irisTones(p.color), D = Math.PI / 180, lamp = [], add = l => { const y = l.yaw * D, q = l.pitch * D; lamp.push(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q), Math.tan(l.size * D)); }; if (eng.params.key.on) add(eng.params.key); if (eng.params.rim.on) add(eng.params.rim); while (lamp.length < 8) lamp.push(0, 0, 1, .1);
       const breathe = 1 + .012 * Math.sin(eng.time * 1.7) + .008 * Math.sin(eng.time * 4.1 + 1), tone = eng.skin?.look?.mean || look || [.36, .22, .15]; u.uToneA = [...t[0], (pupil ?? 2.1) * breathe]; u.uToneB = [...t[1], Math.min(1, Math.max(0, +p.ring || 0))]; u.uToneC = [...t[2], Math.min(1, Math.max(0, +p.redness || 0))]; u.uLamp = lamp; u.uFlesh = [.20 + .68 * tone[0], .135 + .66 * tone[1], .130 + .70 * tone[2]]; u.uSkinTone = tone; return u;

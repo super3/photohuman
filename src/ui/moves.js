@@ -85,12 +85,12 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   function studio(dt) {
     if (E.photo) return; const g = going() || want === 'walk' && !!to || want === 'walk' && st.moving; idle = g ? 0 : idle + dt; const on = g || k > 0 && idle < BACK, s = calm.matches ? 1 : dt / FADE; k = clamp(k + clamp((on ? 1 : 0) - k, -s, s)); if (!k) { if (mine) { if (E.stage === mine) E.stage = null; mine = null; } return; }
     const P = E.params, roomy = P.backdrop === 'room', c = P.backdropColor, dark = !roomy && (c[0] + c[1] + c[2]) * P.exposure < .75; mine ||= { color: [0, 0, 0], line: [1, 1, 1], gap: 1, mix: 0, ring: null }; E.stage = mine; mine.mix = roomy ? k : 0;
-    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast('Walking takes space: a plain studio until they stand.', 5000); }
+    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast(`${now() === 'run' ? 'Running' : 'Walking'} takes space: a plain studio until they stand.`, 5000); }
     const light = E.ground?.c?.uGndE, b = light ? clamp(Math.sqrt((light[0] + light[1] + light[2]) / 3 / .8), .5, 1.12) : 1; for (let i = 0; i < 3; i++) { mine.color[i] = WALL[i] * b / Math.max(.05, P.exposure); mine.line[i] = 1 + ((dark ? 1.5 : .9) - 1) * k; }
     if (ring) { ring.t += dt; const d = Math.hypot(ring.at[0] - M.place[0], ring.at[1] - M.place[1]); if (ring.end > 1e8 && (!to || d < .35 || ring.t > 2.4)) ring.end = ring.t; const a = clamp(ring.t / .15) * clamp(1 - (ring.t - ring.end) / .5); if (a <= 0 && ring.t > ring.end) ring = null; mine.ring = ring && [...ring.at, .2 + .1 * Math.exp(-ring.t * 7), a]; } else mine.ring = null;
   }
   /** Once a picture, before the camera. */
-  function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); wear(); sync(); } was = st.moving; }
+  function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { if (now() !== 'stand') return; /* only between two movements */ rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); wear(); sync(); } was = st.moving; }
   return { build, bar, tick, sync, shown, play, walkTo, get moving() { return st.moving || !!want; } };
 }
 const WALL = [.342, .312, .272];   // the light that the last pass turns into a warm grey, 203 198 190 on the screen

@@ -38,7 +38,7 @@ void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);int m=in
 
 /** g: the module; g.mesh = {vao, count}, g.uniforms() the matrices of both ears, metal and skin. */
 export function createJewel(engine, g) {
-  const gl = engine.gl, mat = new MeshMaterial(engine, { name: 'earrings', vertex: VERT, fragment: FRAG, clip: true, uniforms: () => g.uniforms(), draw: () => { gl.bindVertexArray(g.mesh.vao); gl.drawElementsInstanced(gl.TRIANGLES, g.mesh.count, gl.UNSIGNED_SHORT, 0, 2); gl.bindVertexArray(null); }, visible: () => g.shown > 0 });
+  const gl = engine.gl, mat = new MeshMaterial(engine, { name: 'earrings', views: ['skin', 'muscles'], vertex: VERT, fragment: FRAG, clip: true, uniforms: () => g.uniforms(), draw: () => { gl.bindVertexArray(g.mesh.vao); gl.drawElementsInstanced(gl.TRIANGLES, g.mesh.count, gl.UNSIGNED_SHORT, 0, 2); gl.bindVertexArray(null); }, visible: () => g.shown > 0 });
   engine.addMaterial(mat); const X = gl.getExtension('KHR_parallel_shader_compile'), all = Object.values(mat.prog);
   return { mat, /** Whether it can be used without waiting. */ compiled: () => !X || all.every(p => p.ready || gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR)) };
 }

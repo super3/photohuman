@@ -40,6 +40,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_snug.py` | `tank` and `trunks` in `assets/garments/`: clothes cut out of the surface of the body itself, one to two minutes each; needs only `assets/` and what `bake_garments.py` needs |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
 | `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
+| `anatomy/build.sh` | `assets/anatomy/`: bones and muscles, from [Écorché](https://github.com/Charleeh/ecorche) (CC BY-SA 4.0, about 14 MB) into our resting body. The first lines of the script say what it needs. `test_anatomy.mjs` checks the result: do bones stay straight, does anything come through the skin, also in movements and on people the muscles were not fitted to |
 | `bake_voice.mjs` | `assets/voice/`: the voice model in parts, the voices, the recorded speeches |
 | `bake_voice.py` | `assets/voice/words_*`, `guess_*`: how words are pronounced |
 | `bake_sounds.mjs`, `bake_sounds.py` | `assets/voice/sounds.bin`: how to find each speech sound, for the lips |
@@ -62,6 +63,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `test_clear.mjs` | do hands and forearms stay outside of trunk and legs in every movement, on five bodies, with and without what the player holds them clear. Names of movements after it: only these |
 | `test_grip.mjs` | do fingers and thumb lie on the bar of a dumbbell without sinking in, and do its heads stay out of thighs, chest and clothes through whole curls with 1, 5 and 10 kg |
 | `test_floor.mjs` | push-ups the way the app does them, on five bodies: do the hands stay where they came down, do the elbows bend, does anything of body or clothes go into the floor |
+| `test_camera.mjs` | is there room beside the list of muscles: whoever stands or lies on the floor is whole, right of the long list and below the short one, in pictures of nine sizes |
 | `test_sport.mjs` | does skin come through tank top and sport shorts in any movement, on five bodies; some minutes. Names of people or movements after it: only these; `singlet`: singlet and shorts instead |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
