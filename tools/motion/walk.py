@@ -1,12 +1,12 @@
 """Walking and running: half a cycle is solved, the other half is its mirror image, and it ends where it began, one step further on. Phase 0 = the right heel lands.
 usage: walk.py intervals out.npz [older.npz] speed=1.13 [run=1] [key=value ...]
-Weak guides, all averages of many people (averages.py): joint angles; height of the hips; how strongly the muscles at the back of the thigh work (key ham), which the least effort alone would leave out before the heel lands. Given: speed, step length, when the toes leave.
+Weak guides, all averages of many people (averages.py): joint angles; height of the hips; how strongly the muscles at the back and the front of the thigh work (keys ham, quad), which the least effort alone would leave out before and after the heel lands. Given: speed, step length, when the toes leave.
 Not given: floor forces, torques, all other muscles."""
 from drive import *
 import averages as av
 HIP0=-2.6                    # degrees: with it both feet of our body reach the floor at heel strike when the hips are as low as in the averages
 RUN=dict(T=lambda v:60/(180+9.8*(v-2.64)),off=lambda v:.39-.028*(v-2.64))          # half a cycle in seconds (180 steps a minute at 2.64 m/s, as in our target; how it grows: Fukuchi et al. 2017), share of the cycle a foot is on the floor
-HAM=('bflh','semimem','semiten')
+HAM=('bflh','semimem','semiten'); QUAD=('vaslat','vasmed','vasint')
 def lay(B,x,rows):
     """rows: name -> (curve in degrees over the right leg's cycle, how roughly in degrees); _r is laid over the left side half a cycle later. x: parts of the cycle"""
     Q=np.zeros((len(x),ND)); W=np.zeros_like(Q)
@@ -51,22 +51,23 @@ def settle(B,v,off):
     r=least_squares(res,[0,0,0,0],diff_step=1e-3,x_scale=[.01,1,1,1]); print('guide for running moved by',{k:round(float(y),3) for k,y in zip(K,r.x)}); return g(r.x)
 def extra(W,B,M):
     def f(s,q,v,a,o,tau,p):
-        """feet near the middle line, no skating over the floor, no force far above body weight, muscles at the back of the thigh near their average; the last six entries (depth in cm of heel, ball, toes, right and left) let single moments be told whether a foot touches"""
+        """feet near the middle line, no skating over the floor, no force far above body weight, muscles of the thigh near their average; the last six entries (depth in cm of heel, ball, toes, right and left) let single moments be told whether a foot touches"""
         l=0; w=B.mass*9.81
         for sd,sg in(('r',1),('l',-1)):
             z=o['K']['foot_'+sd]['pos'][2]*sg; l=l+W['width']*((z-W['half'])/.02)**2; g=o['grf'][sd][1]/w-W['cap']; l=l+W['land']*(.5*(g+ca.sqrt(g*g+.0025)))**2
         l=l+W['skid']*(o['skid']['r']+o['skid']['l'])
         h=[M.names.index(n+'_'+sd) for sd in 'rl' for n in HAM]
-        for i,k in enumerate(h): l=l+W['ham']*(s.act[k]-s.px[i//len(HAM)])**2
+        for i,k in enumerate(h): l=l+W['ham']*(s.act[k]-s.px[i//3])**2
+        for i,k in enumerate(M.names.index(n+'_'+sd) for sd in 'rl' for n in QUAD): l=l+W['quad']*(s.act[k]-s.px[2+i//3])**2
         d=[(n[i]+n[j])*50 for n in(o['deep']['r'],o['deep']['l']) for i,j in((0,1),(3,5),(6,7))]; return l,d,[-np.inf]*6
     return f
 if __name__=='__main__':
     f,kv,g=args(); N=int(f[0]); run='run' in kv; v=g('speed',2.64 if run else 1.13); B=Body(); M=Muscles(); T=g('T',RUN['T'](v) if run else av.step(v)/v); off=g('off',RUN['off'](v) if run else av.toe_off(v))
-    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),skid=g('skid',.2 if run else .05))
-    Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=2)
+    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),quad=g('quad',.02 if run else .05),skid=g('skid',.2 if run else .05))
+    Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=4)
     d=Drive(pt,N,T,low=g('low',.03),rate=g('rate',6.)); x=d.tau/2; fit=settle(B,v,off) if run else None; gd=(lambda x:guide_run(B,x,v,fit)) if run else (lambda x:guide_walk(B,x,v)); Q,Wt=gd(x); W0=Wt.copy(); W0[:,[0,2]]=0
-    # muscles at the back of the thigh: average share of their largest activity (11 walkers, 7 runners; Scherpereel et al. 2023)
-    ham=av.per(av.level(v,'biceps_femoris',run)); PX=np.maximum(np.c_[ham(x),ham(x+.5)],g('low',.03))
+    # muscles at the back and the front of the thigh: average share of their largest activity (11 walkers, 7 runners; Scherpereel et al. 2023)
+    ham,quad=[av.per(av.level(v,n,run)) for n in('biceps_femoris','vastus_lateralis')]; PX=np.maximum(np.c_[ham(x),ham(x+.5),quad(x),quad(x+.5)],g('low',.03))
     if len(f)>2: d.guess(old=f[2])
     else:
         fine=np.linspace(0,1,300); Qf,_=gd(fine/2); Qf[:,0]=fine*v*T; Qf[:,2]=0
@@ -85,7 +86,7 @@ if __name__=='__main__':
             if z<.485: S+=[(k,i,NO,-.1 if z>.46 else -.9 if z>.42 else -1.5) for i in(6,7,8)]          # the coming foot stays clear of the floor until it lands
         else:
             if .02<z<.12: S.append((k,3,g('press',.2),ANY))
-            if .12<=z<g('heelup',.36): S.append((k,3,g('rest',.06),ANY))          # the heel stays down until the other foot has passed
+            if .12<=z<g('heelup',.3): S.append((k,3,g('rest',.06),ANY))          # the heel stays down until the other foot has passed
             if .10<z<.42: S.append((k,4,0.,ANY))
             if .5+z<off-late: S.append((k,8,0.,ANY))
             if .5+z>off+late: S+=[(k,i,NO,0) for i in(6,7,8)]

@@ -22,15 +22,15 @@ def keys(kind,t):
     if kind=='side_in': return path(t,[(0,0),(1.0,0),(2.35,33)]),path(t,[(0,0),(.42,6.5),(.85,5),(1.1,-3),(2.35,-9)]),arm(t,(.95,2.3),(9,10)),0*t
     s=1 if kind=='side_out_right' else -1; b=path(t,[(0,33),(.95,0),(2.2,0)])*s; h=path(t,[(0,-9*s),(.55,3 if s>0 else 12),(1.0,9.5+6.5),(1.55,9.5+4),(2.2,9.5)]); a=arm(t,(-9,-8),(.05,1.25)); return b,h,(a if s>0 else 0*t),(0*t if s>0 else a)
 STEP=dict(side_in=(.52,.95,.03,'out'),side_out_right=(1.05,1.55,.05,'in'),side_out_left=(1.05,1.55,.05,'in'))          # left foot: lifts, lands, how high (m)
-def guess(B,q,feet):
-    """hips stay, both legs bend until the feet are where they should be: feet[side] = (x, y, z of the toe joint, sine of the heading)"""
+def guess(B,q,feet,last=None):
+    """hips stay, both legs bend until the feet are where they should be: feet[side] = (x, y, z of the toe joint, sine of the heading). Knees never quite straight, there the leg could snap to either side. last: the moment before"""
     from scipy.optimize import least_squares
-    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy()
+    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy(); q0[0]-=.008; k=[ids.index(D['knee_'+s]) for s in 'rl']; lo=np.full(len(ids),-9.); q0[k]=rad(7); lo[k]=rad(3)
     def f(p):
         q[ids]=p; F=B.fk(q); r=[(p-q0)*.6]
         for s in 'rl': X,O=F['toes_'+s][1],F['foot_'+s][0]; r.append(np.r_[(X-np.array(feet[s][:3]))*200,(O[2,0]-feet[s][3])*40,O[1,2]*40,O[1,0]*40])
         return np.concatenate(r)
-    f(least_squares(f,q0).x); return q
+    f(least_squares(f,q0 if last is None else np.maximum(last[ids],lo+1e-3),bounds=(lo,9.)).x); return q
 if __name__=='__main__':
     f,kv,g=args(); kind,N,out=f[0],int(f[1]),f[2]; old=f[3] if len(f)>3 else None; B=Body(); M=Muscles(); x,z,h=stance(B); rest=rest0(B,g('stand','stand.npz')); loop=kind=='side'; T=T1 if loop else dict(side_in=2.35).get(kind,2.2); Contact.heel=g('heel',1.)
     W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=.05,track=g('track',.03),head=0.,headrate=.01); pt=Point(B,M,'mirror' if loop else 'full',None,W,extra=extra,stick=True,npx=len(PX)); mesh=None
@@ -50,7 +50,9 @@ if __name__=='__main__':
         P=np.zeros((len(t),len(PX))); c=lambda n:P[:,PX.index(n)]; on=np.ones(len(t),bool) if loop else (t<STEP[kind][0]-.02)|(t>STEP[kind][1]+.02)
         c('holdr')[:]=1; c('xr')[:]=x; c('zr')[:]=zr; c('headr')[:]=h; c('flatr')[:]=1; c('holdl')[:]=on; c('xl')[:]=x; c('zl')[:]=zl; c('headl')[:]=-h; c('flatl')[:]=on; c('tz')[:]=Q[:,2]; c('tzw')[:]=g('tzw',.01); return Q,w,P,zl,yl,zr
     def start(t):
-        Q,_,_,zl,yl,zr=gd(t); return np.array([guess(B,q,dict(r=(x,y0,zr,h),l=(x,y0+yl[i],zl[i],-h))) for i,q in enumerate(Q)])
+        Q,_,_,zl,yl,zr=gd(t); o=[]
+        for i,q in enumerate(Q): o.append(guess(B,q,dict(r=(x,y0,zr,h),l=(x,y0+yl[i],zl[i],-h)),o[-1] if o else None))
+        return np.array(o)
     if 'guide' in kv: preview(out,fine,start(fine)); raise SystemExit
     Q,Wt,P=gd(t)[:3]; Q[:]=start(t)
     if old: dr.guess(old=old)
