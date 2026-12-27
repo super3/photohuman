@@ -24,11 +24,12 @@ def check(folder,name):
     ang={a:np.array(v) for a,v in d['angles'].items()}; r=np.array(d['root'])
     if d['loops']: a=max(abs(v[-1]-v[0]) for x,v in ang.items() if x[0]!='t' or x=='tilt'); p=np.abs(r[-1]-r[0]-[0,0,d['stride_m']]).max()*1e3; say.append('loop closes within %.2f degrees, %.2f mm%s%s'%(a,p,ok(a,LIMIT['angle']),ok(p,LIMIT['place_mm'])))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
-    moves=json.load(open(HERE+'/moves.json')); at=lambda n,f:(lambda e:(np.concatenate([np.array(e['pose'][k][f]) for k in sorted(e['pose'])]),np.array(e['root'][f])))(json.load(open(f'{folder}/{n}.json')))
+    moves=json.load(open(HERE+'/moves.json')); pick=lambda y,f:np.array(y[f]) if isinstance(f,int) else (lambda g:(1-g%1)*np.array(y[int(g)])+(g%1)*np.array(y[min(int(g)+1,len(y)-1)]))(f*(len(y)-1)); at=lambda n,f:(lambda e:(np.concatenate([pick(e['pose'][k],f) for k in sorted(e['pose'])]),pick(e['root'],f)))(json.load(open(f'{folder}/{n}.json')))          # f: a picture, or a part of the movement
     def join(a,fa,b,fb):
         if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']),ok(q,LIMIT['place_mm'])))
     m=moves.get(name,{})
     if 'then' in m: join(name,-1,m['then'],0)
+    if 'leave' in m: E=[float(x) for x in d.get('exits',m.get('exits',[0.]))]; L=m['leave'] if isinstance(m['leave'],list) else [m['leave']]*len(E); [join(name,e,l,0) for e,l in zip(E,L)]
     if name in('squat_in','side_in','jump'): join(name,0,'stand',0)
     def leg(f): x=places(TT[f],J); v=x[IX['right_knee']]-x[IX['right_leg']]; return np.degrees(np.arctan2(v[2],-v[1])) # thigh against the vertical, forwards
     i=int(np.argmin(r[:,1])); have=dict(speed=d.get('speed'),step=d['stride_m']/2,floor=100*np.mean(fl['right'][:-1]>.03),seconds=d['seconds'],air=np.mean((fl['right']+fl['left'])<.03)*d['seconds'],knee=ang['knee_r'].max(),thigh=leg(i))
