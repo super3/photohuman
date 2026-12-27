@@ -102,7 +102,7 @@ def tight(kind,t):
 def over_feet(kind,t): return 1-ease(t,.9,1.3) if kind=='down' else ease(t,3.1,3.5)          # the knees stay nearly straight while the trunk folds or comes up
 OVER=.045                                                # m before the ankles: where the weight is while she bends down
 def write(B,kind,npz,out):
-    W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide',deep=True)
+    W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',more=dict(tips={o:[[h[0][1],round(W['tips'][1]/T,4)]] for o in('left','right')}) if 'tips' in W else {},notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide',deep=True)
 if __name__=='__main__':
     if sys.argv[1]=='save': write(Person(),*sys.argv[2:5]); sys.exit()
     kind,out=sys.argv[1:3]; rest=sys.argv[3:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d)); W=DOWN if kind=='down' else UP; T=W['T']

@@ -6,9 +6,9 @@ from app import *
 FLAT=[[-.71,.04,-.12],[-.07,.01,-.01],[-.14,.03,-.02],[-.15,.02,.35],[-.04,-.02,.28],[-.01,-.01,.1],[-.05,.02,.43],[-.04,.01,.35],[-.02,.01,.14],[.05,-.01,.51],[-.03,.06,.41],[-.01,.02,.17],[.22,-.04,.57],[.01,.08,.43],[.01,.03,.17]]
 def stands(d,s,f): t=f/(d['frames']-1); return any(a-1e-4<=t<=b+1e-4 for a,b in d['hands'][s])
 def fingers(p,d,f):
-    """the pose with flat fingers while a palm stands; they are flat already .1 s before, and open in .15 s before that"""
+    """the pose with flat fingers while a palm stands; they are flat already .1 s before, and open in .15 s before that; while only their tips touch they are bent back a fifth further"""
     for s,m in(('left',1),('right',-1)):
-        t=f/(d['frames']-1); w=max([0.]+[float(np.clip(1-(max(a-t,t-b,0)*d['seconds']-.1)/.15,0,1)) for a,b in d.get('hands',{}).get(s,[])])
+        t=f/(d['frames']-1); w=max([0.]+[(1.2 if k=='tips' else 1)*float(np.clip(1-(max(a-t,t-b,0)*d['seconds']-.1)/.15,0,1)) for k in('hands','tips') for a,b in d.get(k,{}).get(s,[])])
         for i,v in enumerate(FLAT): p[f"{s}_hand_{('thumb','index','middle','ring','pinky')[i//3]}_{i%3+1}"]=np.array(v)*[1,m,m]*w
     return p
 def elbow(d,B,Q,o):
@@ -37,7 +37,7 @@ def check(d,P,J,bad,say,LIMIT):
                 for e in(-.08,.08): u=(S-p)@R-GRIP-[0,0,e]; c=u[abs(u[:,2])<.02]; w=r-np.hypot(c[:,0],c[:,1]); most=max(most,(float(w.max(initial=0)),f))
         say.append('dumbbell %.1f cm in the body at %.2f s%s'%(most[0]*100,d['time'][most[1]],ok(most[0]*100,.5)))
     for o in('r','l') if not d['loops'] else('r',):
-        a=np.array(d['torque']['elbow_'+o]); b=elbow(d,B,Q,o); far=np.array([min([1.]+[abs(f/(F-1)-x)*d['seconds'] for y in d.get('hands',{}).get('left',[]) for x in y if 0<x<1]) for f in range(F)])>.06; m=np.where(far)[0][4:-4]; e=np.abs(a-b)[m].max()/max(np.abs(b[m]).max(),1e-9);          # not within .06 s of a hand that lands or leaves: there the file smooths the push of the floor
+        a=np.array(d['torque']['elbow_'+o]); b=elbow(d,B,Q,o); far=np.array([min([1.]+[abs(f/(F-1)-x)*d['seconds'] for k in('hands','tips') for y in d.get(k,{}).get('left',[]) for x in y if 0<x<1]) for f in range(F)])>.06; m=np.where(far)[0][4:-4]; e=np.abs(a-b)[m].max()/max(np.abs(b[m]).max(),1e-9);          # not within .06 s of a hand that lands or leaves: there the file smooths the push of the floor
         S=strength(B)[D2['elbow_'+o]]; say.append('elbow %s: most %.1f Nm, by hand %.1f, apart at most %.0f %% of that%s; %.2f of its strength'%(o,np.abs(a[m]).max(),np.abs(b[m]).max(),e*100,ok(e if np.abs(a-b)[m].max()>.2 else 0,.10),max((a[m]/S[1]).max(),(-a[m]/S[0]).max())))
 def packed(folder,name):
     """a movement read from the packed files as the app does: poses, places of the hips (m), entry of the index"""

@@ -6,7 +6,7 @@ from hands import *
 rad=np.radians
 TIMES={1:(1.15,.30,1.28,.40),5:(1.35,.30,1.45,.73),10:(1.75,.30,1.65,1.53)}; TOP,HANG=126,9       # elbow, degrees
 HEAD={1:.030,5:.050,10:.065}                             # m, how thick the heads of the dumbbells are (half of it)
-OUT={1:9,5:10,10:12}                                      # degrees the arms hang further out than when standing: the heads clear the thighs
+OUT={1:7,5:10,10:12}                                      # degrees the arms hang further out than when standing: the heads clear the thighs
 def wave(kg,t):
     """1 at the top, 0 hanging; the lift begins at 0"""
     u,k,d,h=TIMES[kg]; T=u+k+d+h; t=np.asarray(t,float)%T; return ease(t,0,u)-ease(t,u+k,u+k+d)
@@ -24,7 +24,9 @@ if __name__=='__main__':
     stand=lambda t:{k:(np.tile(v,(len(t),1)),np.ones(len(t))) for k,v in feet.items()}
     def extra(s,q,v,a,tau,o,p):
         """eyes ahead; both heads of the dumbbell stay outside of hips and chest, two upright ovals"""
-        K=o['K']; hd=K['head']['R'][:,0]; h=K['hand_r']; g=h['pos']+ca.mtimes(h['R'],ca.DM(GRIP)); r=1.1*HEAD[kg]; far=[]
+        K=o['K']; hd=K['head']['R'][:,0]; h=K['hand_r']
+        if kg<5: return .05*(hd[1]/.08)**2,[],[]          # small heads clear the body by themselves
+        g=h['pos']+ca.mtimes(h['R'],ca.DM(GRIP)); r=1.1*HEAD[kg]; far=[]
         for bone,x0,x1,z1 in(('pelvis',0.,.14,.185),('chest',.035,.12,.16)):
             for e in(-.08,.08): u=ca.mtimes(K[bone]['R'].T,g+e*h['R'][:,2]-K[bone]['pos']); far.append(((u[0]-x0)/(x1+r))**2+(u[2]/(z1+r))**2)
         return .05*(hd[1]/.08)**2,far,[1.]*4

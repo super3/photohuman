@@ -46,9 +46,9 @@ class Person(Body):
         for o,f in(('r',1),('l',-1)):
             sd='right' if f>0 else 'left'; h=J[sd+'_foot'][1]; r=.012; t=J[sd+'_toe_base'][1]; S['heel_'+o]=('foot_'+o,np.array([-.018,-h+r,.004*f]),r)
             for n,x,z in(('in',.0,-.028),('out',-.012,.034),('toe',.040,-.012)): S[n+'_'+o]=('toes_'+o,np.array([x,-t+r,z*f]),r)
-            for n,p in zip(('palm','index','little','tip'),PALM+(TIP,)): S[n+'_'+o]=('hand_'+o,np.array(p)*[1,1,f],0.)
+            for n,p in zip(('palm','index','little','tip'),PALM+(TIP,)): S[n+'_'+o]=('hand_'+o,np.array(p if n!='tip' else END)*[1,1,f],0. if n!='tip' else .008)
         s.site=S
-GRIP=np.array([.034,-.082,0.]); TIP=(.0002,-.165,-.004); PALM=((.0284,-.0209,.0134),(.0168,-.0884,.0215),(.0132,-.0726,-.0343))       # in the frame of the hand: middle of a grip; heel of the hand, ball of the index and of the little finger, and the tip of the middle finger, measured on the skin of the flat hand
+GRIP=np.array([.034,-.082,0.]); TIP=(-.0011,-.1719,-.0039); END=(-.0089,-.1704,-.0029); PALM=((.0284,-.0209,.0134),(.0168,-.0884,.0215),(.0132,-.0726,-.0343))       # in the frame of the hand: middle of a grip; heel of the hand, ball of the index and of the little finger, and the tip of the middle finger, measured on the skin of the flat hand; END: middle of the ball in that tip, 8 mm, on which a steep hand stands
 FLAT=[40,11,0,-4,-8,-11,2,2,6,-11,2,2,0,-12,2,2,6,-14,2,2,14]          # fingers of a hand that lies flat on the floor, in the numbers of the plan's hand poses (degrees; thumb: out, front, roll, middle, end; fingers: base, middle, end, spread)
 def laws(B,q,v,a,F,g=9.81):
     """Newton and Euler from the hips outwards and back. F: site -> force of the floor in the room (3). Returns the torque of every angle (the first six must be 0: nobody holds the hips) and where everything is."""
