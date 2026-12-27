@@ -20,7 +20,7 @@ const FAB = {
 const GAIN = { jersey: 1.1, rib: 1.2, wool: 1.12, denim: 1.08, twill: 1.03, leather: 1.03, poplin: 1.02, fleece: 1.04 };
 /** Cloth the main pieces of a top can be cut from, whatever its pattern. */
 const FABRICS = { heavy: 'Sweatshirt jersey', jersey: 'Light jersey', wool: 'Wool knit', fleece: 'Fleece', poplin: 'Cotton poplin', twill: 'Brushed twill', denim: 'Denim' };
-const SOCK = .28;  // how much narrower a sock is drawn in inside a trouser leg
+const BARE = .3, SOCK = [.28, .06];  // how much narrower a bare leg and a sock are drawn in inside a trouser leg, and how far the sock's top is pulled up (m)
 const SPARE = 2;   // garments no longer worn that stay ready for a change back; the folds of each take 11 MB of graphics memory
 /** Garments: file, menu, per-slot fabrics. A slot colour that is missing uses the garment's own colour; `mix` moves it towards `to` (a light grey if not given). */
 export const GARMENTS = {
@@ -73,14 +73,14 @@ export async function create(engine) {
   async function wear(ids) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
-      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); const h = g.def.kind === 'bottom' ? legs(g.hidden) : g.hidden; for (let i = 0; i < hid.length; i++) hid[i] |= h[i]; }
+      while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); const h = g.def.kind === 'bottom' ? legs(g.hidden, bare() ? .27 : .15) : g.hidden; for (let i = 0; i < hid.length; i++) hid[i] |= h[i]; }
       masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
   function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
-  /** What trousers hide once legs move: all skin from the thighs to the belt, also the few points between the legs that no cloth lies on (they would hang out of a long stride), but none within a hand's breadth of the hem, which rises when a knee bends (with shoes on they hide it there) */
-  function legs(hid) { const { skinIdx: I, skinWgt: V } = human.a, T = human.template; return hid.map((h, i) => { const y = T[i * 3 + 1]; if (y < .15) return 0; if (h || y < .45 || y > .95 || i < human.nHead) return h; let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (human.isArm[I[k]]) w += V[k]; return +(w < 80); }); }
+  /** What trousers hide once legs move: all skin from the thighs to the belt, also the few points between the legs that no cloth lies on (they would hang out of a long stride), but none lower than `from`, because the hem rises when a knee bends (shoes hide it there; bare legs are drawn further up, see tuck()) */
+  function legs(hid, from) { const { skinIdx: I, skinWgt: V } = human.a, T = human.template; return hid.map((h, i) => { const y = T[i * 3 + 1]; if (y < from) return 0; if (h || y < .45 || y > .95 || i < human.nHead) return h; let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (human.isArm[I[k]]) w += V[k]; return +(w < 80); }); }
   /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up; on the side towards the trunk nearly down to its edge, or it shows when they swing. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. Without a top nothing moves, and the skin stays hidden as far as the waistband covers it: a raised thigh would push it through. */
   function open(hid, top) {
     if (!top) return [hid, hid];
@@ -95,7 +95,7 @@ export async function create(engine) {
     const cut = (g, keep) => { const q = g.idx, o = new Uint32Array(q.length); let n = 0; for (let i = 0; i < q.length; i += 3) if (keep(g.rGeo[q[i]]) || keep(g.rGeo[q[i + 1]]) || keep(g.rGeo[q[i + 2]])) { o[n++] = q[i]; o[n++] = q[i + 1]; o[n++] = q[i + 2]; } gl.bindVertexArray(g.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, o); gl.bindVertexArray(null); g.count = n; g.shown = o; };
     for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : !loose ? top.meta.hem + .09 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
       else if (g.def.kind === 'shoes') {
-        const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .07; });   /* the hem rises by up to a hand's breadth when the leg bends */
+        const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .16; });   /* the hem rises by 8 cm when the leg bends, and tilts */
       }
   }
   /** Height of the lower trouser edge round each ankle, in 24 directions. */
@@ -198,10 +198,16 @@ export async function create(engine) {
       for (let i = 0; i < n; i++) if (b[i * 3] * s > 0) { const q = i * 3, x = b[q], y = b[q + 1], z = b[q + 2], w = smooth(.055, .10, y); for (let k = 0; k < 3; k++) rest[o + q + k] = b[q + k] + (M[k] * x + M[3 + k] * y + M[6 + k] * z + M[9 + k]) * (1 - w) + E[q + k] * w; }
     }
   }
-  /** In a trouser leg the sock is drawn in above the shoe: with the foot bent up it would come through the cloth. */
+  const bare = () => worn.some(g => g.def.kind === 'bottom') && !worn.some(g => g.def.kind === 'shoes');
+  /** Bare legs inside trousers get narrower upwards from where only somebody who sits shows them: there they can be drawn without coming through the cloth, and nobody looks into an empty trouser leg. */
+  human.tuck = ({ rest, template: T, nBody }) => {
+    if (!bare()) return; const L = human._shins ||= [1, -1].map(s => { const o = []; for (let i = human.nHead; i < nBody; i++) if (T[i * 3] * s > 0 && T[i * 3 + 1] > .12 && T[i * 3 + 1] < .32) o.push(i); return o; });
+    for (const l of L) { const m = [[0, 0, 0], [0, 0, 0]]; for (const i of l) { const y = T[i * 3 + 1], c = y < .17 ? m[0] : y > .25 && y < .3 ? m[1] : null; if (c) { c[0] += rest[i * 3]; c[1] += rest[i * 3 + 2]; c[2]++; } } for (const i of l) { const y = T[i * 3 + 1], t = (y - .145) / .13, w = BARE * smooth(.13, .22, y); for (const [k, c] of [[0, 0], [2, 1]]) { const a = m[0][c] / m[0][2], b = m[1][c] / m[1][2]; rest[i * 3 + k] += w * (a + (b - a) * t - rest[i * 3 + k]); } } }
+  };
+  /** In a trouser leg the sock is drawn in above the shoe: with the foot bent up it would come through the cloth. It also reaches higher, or its end would show below the hem of somebody who sits. */
   function sock({ rest }, g) {
     if (!worn.some(g => g.def.kind === 'bottom')) return; const b = g.base, o = g.off * 3; for (const s of [1, -1]) {
-      let x = 0, z = 0, m = 0; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0 && b[i * 3 + 1] > .11) { x += rest[o + i * 3]; z += rest[o + i * 3 + 2]; m++; } x /= m || 1; z /= m || 1; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0) { const q = o + i * 3, w = SOCK * smooth(.09, .14, b[i * 3 + 1]); rest[q] += w * (x - rest[q]); rest[q + 2] += w * (z - rest[q + 2]); }
+      let x = 0, z = 0, m = 0; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0 && b[i * 3 + 1] > .11) { x += rest[o + i * 3]; z += rest[o + i * 3 + 2]; m++; } x /= m || 1; z /= m || 1; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0) { const q = o + i * 3, w = SOCK[0] * smooth(.09, .14, b[i * 3 + 1]); rest[q] += w * (x - rest[q]); rest[q + 1] += SOCK[1] * smooth(.12, .2, b[i * 3 + 1]); rest[q + 2] += w * (z - rest[q + 2]); }
     }
   }
   /** Inverse of the sums of products of (x, y, z, 1) over the listed points. */

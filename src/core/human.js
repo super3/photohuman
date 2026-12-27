@@ -168,6 +168,7 @@ export class Human {
       for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
       g.afterShape?.(this, g); for (let i = g.off - g.lead, v = g.off + g.like; i < g.off; i++) for (let k = 0; k < 3; k++) rest[i * 3 + k] = rest[v * 3 + k];
     }
+    this.tuck?.(this);                       // clothes.js: bare legs inside trousers
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));
     this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids();
