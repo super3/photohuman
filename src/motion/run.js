@@ -12,7 +12,7 @@ class Run {
     this.m = m; this.e = m.e; this.ix = index; this.files = {}; const h = this.h = this.e.human, p = this.p = new Player(index); this.plant = new Plant(h); this.steps = new Steps(p, m.opts); this.busy = this.held = false;
     this.base = { pose: p.out, joints: Int16Array.from(p.names, n => h.jointIndex[n]), root: [0, 0, 0], yaw: 0, weight: 0, turn: k => p.face(k), hands: null }; m.list = p.list(LABELS); m.effort = p.effort; this.who = this.e.people?.current?.id; this._bind();
   }
-  _bind() { if (this.h.dirtyShape) this.h.shape(); this.plant.bind(); this.p.leg = this.plant.leg; }
+  _bind() { if (this.h.dirtyShape) this.h.shape(); this.plant.bind(); this.plant._knows(this.p); this.p.leg = this.plant.leg; }
   /** Fetches the files a movement needs. */
   need(id) { return Promise.all(this.p.needs(id).map(n => this.files[n] ||= fetch(this.e.base + 'motion/' + this.ix.moves[n].file).then(async r => { if (!r.ok) throw new Error('load: ' + r.url); this.p.add(n, await plain(await r.arrayBuffer())); }).catch(e => { delete this.files[n]; throw e; }))); }
   play(id) { this._begin(); return new Promise(r => this.steps.play(id, r)); }

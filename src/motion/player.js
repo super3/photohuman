@@ -111,7 +111,7 @@ export class Player {
   }
   // ---------- on the spot ----------
   /** Begins a movement on the spot, from standing. */
-  start(id) { this.clip = this.clips[id]; this.mode = 'move'; this.id = id; this.t = 0; this.way = this.rate1 = 1; this.leaving = false; this.fresh = true; this.load = this.clip.meta.load || 0; }
+  start(id) { this.clip = this.clips[id]; this.fit?.(this.clip); /* plant.js: how high the body is with these legs and shoes */ this.mode = 'move'; this.id = id; this.t = 0; this.way = this.rate1 = 1; this.leaving = false; this.fresh = true; this.load = this.clip.meta.load || 0; }
   /** Ends it: what has begun is finished, or taken back if that is shorter and nothing has left the floor. */
   leave() { if (this.leaving || this.mode !== 'move') return; this.leaving = true; const c = this.clip, u = this.t / c.seconds; if (c.loop && u < .5 && this._stood(c, u)) this.way = -clamp(u * c.seconds / 1.25, 1, 1.5); else if (c.loop) this.way = clamp((1 - u) * c.seconds / 1.25, 1, 1.5); }
   _stood(c, u) { return Object.values(c.meta.planted).every(P => P.some(([a, b]) => a <= .001 && b >= u)); }
