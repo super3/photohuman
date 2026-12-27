@@ -59,15 +59,18 @@ def extra(W,B,M):
         h=[M.names.index(n+'_'+sd) for sd in 'rl' for n in HAM]
         for i,k in enumerate(h): l=l+W['ham']*(s.act[k]-s.px[i//3])**2
         for i,k in enumerate(M.names.index(n+'_'+sd) for sd in 'rl' for n in QUAD): l=l+W['quad']*(s.act[k]-s.px[2+i//3])**2
+        if W['roll']: l=l+W['roll']*sum(((-tau[D['ankle_'+sd]]/B.mass-s.px[4+i])/.2)**2 for i,sd in enumerate('rl'))
         d=[(n[i]+n[j])*50 for n in(o['deep']['r'],o['deep']['l']) for i,j in((0,1),(3,5),(6,7))]; return l,d,[-np.inf]*6
     return f
 if __name__=='__main__':
     f,kv,g=args(); N=int(f[0]); run='run' in kv; v=g('speed',2.64 if run else 1.13); B=Body(); M=Muscles(); T=g('T',RUN['T'](v) if run else av.step(v)/v); off=g('off',RUN['off'](v) if run else av.toe_off(v))
-    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),quad=g('quad',.02 if run else .05),skid=g('skid',.2 if run else .05))
-    Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=4)
+    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),quad=g('quad',.02 if run else .05),skid=g('skid',.2 if run else .05),roll=g('roll',0.))
+    Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=6)
     d=Drive(pt,N,T,low=g('low',.03),rate=g('rate',6.)); x=d.tau/2; fit=settle(B,v,off) if run else None; gd=(lambda x:guide_run(B,x,v,fit)) if run else (lambda x:guide_walk(B,x,v)); Q,Wt=gd(x); W0=Wt.copy(); W0[:,[0,2]]=0
     # muscles at the back and the front of the thigh: average share of their largest activity (11 walkers, 7 runners; Scherpereel et al. 2023)
     ham,quad=[av.per(av.level(v,n,run)) for n in('biceps_femoris','vastus_lateralis')]; PX=np.maximum(np.c_[ham(x),ham(x+.5),quad(x),quad(x+.5)],g('low',.03))
+    # how soon the weight rolls from the heel to the ball: average torque at the ankle, Nm per kg
+    an=av.per((av.run if run else av.walk)(v,'ankle_moment')); PX=np.c_[PX,an(x),an(x+.5)]
     if len(f)>2: d.guess(old=f[2])
     else:
         fine=np.linspace(0,1,300); Qf,_=gd(fine/2); Qf[:,0]=fine*v*T; Qf[:,2]=0
