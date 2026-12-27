@@ -1,10 +1,10 @@
-# Licence of anatomy.json and anatomy.bin
+# Licence of anatomy.json, anatomy.bin.gz and groups.csv
 
-Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/ (full text: https://creativecommons.org/licenses/by-sa/4.0/legalcode).
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/ (full text: `CC-BY-SA-4.0.txt` in this folder).
 
 Écorché (github.com/Charleeh/ecorche), CC BY-SA 4.0. Based on BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International, and Z-Anatomy by Gauthier Kervyn, CC BY-SA 4.0.
 
-**Modified.** Left half only, mirrored when loaded. Moved, turned, stretched and bent into the resting body of this app. Fewer triangles. Tendons cut at wrist and ankle; the tendon sheet over the straight muscle of the belly removed. Muscles of face, hands and feet, teeth, eyes and ears left out. Added: skinning weights, fibre courses, muscle groups.
+**Modified.** Left half only, mirrored when loaded. Moved, turned, stretched and bent into the resting body of this app. Fewer triangles. Tendons cut at wrist and ankle; the tendon sheet over the straight muscle of the belly removed. The tendons of the thigh at the kneecap have the colour of tendon. Muscles of face, hands and feet, eyes and ears left out. Pushed inwards by a few millimetres where they came through the skin of a moving body. Added: skinning weights, fibre courses, muscle groups.
 
 Whoever changes this data and passes it on must do so under the same licence, with this credit. The code of the app, including the code that reads these files, is separate and under the MIT licence.
 

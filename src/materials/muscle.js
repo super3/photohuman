@@ -40,7 +40,7 @@ const SHELL_FS = `in vec3 vP,vN;in vec4 vC,vQ;in float vKeep;layout(location=0) 
 export function createMuscles(engine, g) {
   const gl = engine.gl, H = engine.human, eff = new Float32Array(100), both = ['muscles', 'bones'], bare = () => engine.view === 'bones';
   const flesh = new MeshMaterial(engine, { name: 'muscles', views: both, vertex: VERT, fragment: FRAG, visible: () => g.body.set,
-    uniforms: (e, pass) => { if (pass === 'SHADE') { const E = g.effort; for (let i = 0; i < 100; i++) eff[i] = Math.sqrt(Math.min(1, Math.max(0, E[i]))); } return { ...g.body.textures, uEff: eff, uBare: bare() ? 1 : 0, uFine: g.weak ? 0 : 1 }; },
+    uniforms: (e, pass) => { if (pass === 'SHADE') { const E = g.effort; for (let i = 0; i < 100; i++) eff[i] = Math.sqrt(Math.min(1, Math.max(0, E[i]))); } return { ...g.body.textures, uEff: eff, uBare: bare() ? 1 : 0, uFine: 1 }; },
     draw: () => g.body.draw(bare() ? ['bone', 'kept'] : g.weak ? ['top', 'bone'] : ['top', 'deep', 'bone']) });
   const draw = flesh.draw; flesh.draw = (e, pass, sh) => { if (pass !== 'SHADOW' || e.photo || sh.uLight < e.lamps.length) draw.call(flesh, e, pass, sh); }; // the light of the room throws no shadow of muscles on muscles: 280,000 triangles four times over; stored shade does
   // the skin that stays: only the triangles that show, with a soft edge

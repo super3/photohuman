@@ -8,7 +8,7 @@ const FADE = .2, FREE = 60e3, FLOOR = toned('#19191c'), LINE = toned('#303034');
 const FS = `uniform sampler2D tOld,tOldV;uniform float uT;layout(location=0) out vec4 o;layout(location=1) out vec4 oV;void main(){ivec2 q=ivec2(gl_FragCoord.xy);if(ign(gl_FragCoord.xy,uTime.z)<uT)discard;o=texelFetch(tOld,q,0);oV=texelFetch(tOldV,q,0);}`;
 export class Look {
   constructor(engine, muscles) {
-    this.e = engine; this.view = 'skin'; this.from = null; this.t = 1; this.grid = [0, 0, 0, 0]; this.done = false; this.muscles = muscles; this.body = new Body(engine); const M = createMuscles(engine, this); this.mats = M.mats;
+    this.e = engine; this.view = 'skin'; this.from = null; this.t = 1; this.grid = [0, 0, 0, 0]; this.done = false; this.muscles = muscles; this.body = new Body(engine); const M = createMuscles(engine, this); this.mats = M.mats; this.bare = Object.create(engine.human, { nGeo: { get: () => engine.human.nBody }, extras: { value: [] } }); // the body without clothes and shoes, for the floor
     this.floor = new Program(engine.gl, 'muscles floor', FULL_VS, engine.prefix + COMPOSITE, { STAGE: 1 }); this.mix = new Program(engine.gl, 'muscles fade', FULL_VS, engine.prefix + FS); this.programs = [...M.programs, this.floor, this.mix, this.body.pass];
   }
   get effort() { return this.muscles.effort; }

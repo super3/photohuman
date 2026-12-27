@@ -132,8 +132,8 @@ export class Engine {
   }
   /** Where the soles touch the floor, what stands on it, and everything about this camera that the room and the floor need. */
   _ground(eye, view, proj, tan, asp) {
-    const H = this.human, G = this.ground ||= {}; if (G.v !== H.shapeVersion) {
-      G.v = H.shapeVersion; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
+    const H = this.stands, G = this.ground ||= {}; if (G.v !== H.shapeVersion || G.of !== H) {
+      G.v = H.shapeVersion; G.of = H; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
       G.foot = [1, -1].map(s => { // the outline of each sole: a capsule that may be wider at the toes
         const P = low.filter(p => p[0] * s > 0), n = P.length; if (!n) return [s * .1, .02, 0, .1, .04, .04]; let X = 0, Z = 0, xx = 0, zz = 0, xz = 0; for (const [x, z] of P) { X += x / n; Z += z / n; } for (const [x, z] of P) { xx += (x - X) ** 2; zz += (z - Z) ** 2; xz += (x - X) * (z - Z); }
         const a = .5 * Math.atan2(2 * xz, zz - xx), u = Math.sin(a), v = Math.cos(a); let l0 = 0, l1 = 0; const w = [.02, .02]; for (const [x, z] of P) { const t = (x - X) * u + (z - Z) * v, q = Math.abs((x - X) * v - (z - Z) * u), k = t > 0 ? 1 : 0; l0 = Math.min(l0, t); l1 = Math.max(l1, t); w[k] = Math.max(w[k], q); }
@@ -149,9 +149,11 @@ export class Engine {
   }
   /** The dark line where the shoes touch the floor (see sole.js). Made again when the feet have changed and nobody is dragging a slider any more. */
   _soles() {
-    const H = this.human, G = this.ground, now = performance.now(); if (G.sv !== H.shapeVersion) { G.sv = H.shapeVersion; G.at = now; G.due = true; } if (!G.due || this.soleTex && !this.photo && now - G.at < 150) return; G.due = false; const mark = trace(H); if (mark === G.mark) return; G.mark = mark;
+    const H = this.stands, G = this.ground, now = performance.now(); if (G.sv !== H.shapeVersion || G.on !== H) { G.sv = H.shapeVersion; G.on = H; G.at = now; G.due = true; } if (!G.due || this.soleTex && !this.photo && now - G.at < 150) return; G.due = false; const mark = trace(H); if (mark === G.mark) return; G.mark = mark;
     const gl = this.gl, S = soles(H, G.y), { w, h, data } = sheet(S); G.sole = S.map(s => s.box); if (this.soleTex) freeTex(gl, this.soleTex); this.soleTex = texture(gl, w, h, 'R8', data, { filter: 'linear' });
   }
+  /** What the floor carries: in muscle and bones view nobody wears shoes. */
+  get stands() { return this.view === 'skin' ? this.human : this.inside.bare; }
   /** Whether a material belongs into the present view: `views` names them, without it only 'skin'. */
   sees(m) { return m.views ? m.views.includes(this.view) : this.view === 'skin'; }
   _each(fn) { for (const m of this.materials) if (this.sees(m) && m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }

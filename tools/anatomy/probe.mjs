@@ -27,7 +27,7 @@ export async function probe(dir) {
     return { count, of, worst, who: Object.entries(who).sort((a, b) => b[1][1] - a[1][1]).slice(0, 4).map(([k, [c, d]]) => `${k} ${d.toFixed(1)} mm x${c}`).join('; ') };
   }
   /** Somebody: a name from assets/people, or sliders of the bare base body. */
-  const be = async who => { if (typeof who === 'string') await person(h, who); else { h.setPerson(null); for (const k in h.sliders.body) h.setBody(k, who[k] || 0); } h.shape(); atOnce(fit.run(state(h))); };
+  const be = async who => { if (typeof who === 'string') await person(h, who); else { h.setPerson({ base: h.template, joints: h.templateJoints, eyes: h.meta.eyes.map(e => e.slice()) }); for (const k in h.sliders.face) h.setFace(k, 0); for (const k in h.sliders.body) h.setBody(k, who[k] || 0); } h.shape(); atOnce(fit.run(state(h))); };
   /** The skin (V) and the anatomy (X) in a pose, with the matrices (M) and those of the stiff bones (S). seat: see stiff(). */
   const pose = ({ root: r, pose: p }, seat) => { h.pose.fill(0); for (const k in p) h.pose.set(p[k], h.jointIndex[k] * 3); h.root.set(r); h._rig(); const c = new Float32Array(h.nBody * 4); for (let i = 0; i < h.nBody; i++) c.set(h.rest.subarray(i * 3, i * 3 + 3), i * 4); const S = stiff(h, an, seat), M = [...h.J, ...[0, 1, 2, 3].map(i => S.subarray(i * 16, i * 16 + 16))]; return { V: skinned(c, h.skinI, h.skinW, h.J, h.nBody, 4), X: skinned(an.rest, an.idx, an.wgt, M, n, 3), M, S }; };
   return { h, an, meta, fit, tris, part, SHOWN, cubes, closest, wind, outside, be, pose };

@@ -1,7 +1,7 @@
 """Step 3c: fewer triangles, parts in the order of the panel, everything a vertex needs. Reads fit, fibres and fields, writes out/small.npz and out/small.json (still plain arrays; pack.mjs turns them into the file for the web)."""
 import os; from left import *; from groups import GROUPS, PASSIVE, meshes; from geo import Surface; from draw import normals; from body import J0, X, FULL; import fast_simplification as fs, re
 from scipy.sparse.csgraph import connected_components; import scipy.sparse as sp
-EDGE2 = dict(top=20, deep=60, bone=30, skull=17, inner=50, small=7)       # mm2 of surface for one triangle
+EDGE2 = dict(top=20, deep=60, bone=20, skull=12, inner=50, small=6)       # mm2 of surface for one triangle
 SMALL = re.compile('phalanx|metacarp|metatars|carp|scaphoid|lunate|hamate|capitate|pisiform|trapez|triquetr|calcaneus|talus|navicular|cuneiform|cuboid', re.I); INNER = re.compile('ethmoid|vomer|sphenoid|palatine|concha', re.I)
 V, F, C, P = load_left(); z = np.load(A + '/out/fit.npz'); Y = z['Y'].astype(float); bone = z['bone']; fb = np.load(A + '/out/fibres.npz'); fd = np.load(A + '/out/fields.npz'); v_, pq, D = fb['v'], fb['pq'], fb['D']; I4, W4, SH = fd['idx'].astype(int), fd['wgt'].astype(float), fd['share']
 grp = {meshes(m, 'left'): i for i, (k, t, ms, n) in enumerate(GROUPS) for m in ms}; pas = {meshes(m, 'left'): k for k, ms in PASSIVE.items() for m in ms}; GI = {k: i for i, (k, *_ ) in enumerate(GROUPS)}
