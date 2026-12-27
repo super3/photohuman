@@ -15,9 +15,9 @@ def drawn(B,q0,feet,R,t):
         up=e(0,UP*.86,T-DOWN*.9,T); fo=e(UP*.12,UP,T-DOWN,T-DOWN*.1); body=e(0,UP*1.5,T-DOWN*1.4,T); u=x-UP; ph=lambda u:np.clip(u,0,SWING*TIMES)/SWING*2*np.pi; on=float(ease(u,0,.25)-ease(u,SWING*TIMES-.25,SWING*TIMES)); ang=rad((OUT-IN)/2-(OUT+IN)/2*c(ph(u))); late=-rad(11)*on*s(ph(u-.07))
         q=q0.copy(); [q.__setitem__(D2[k],q[D2[k]]+rad(v)*body) for k,v in dict(lumbar_bend=-6,lumbar_rot=-3,neck_bend=9,neck_rot=-10,neck_ext=-1,arm_add_l=-14).items()]; q[D2['collar_up_r']]=rad(11)*up; q[D2['collar_fwd_r']]=rad(3)*up
         q=R(q,dict(feet,com=((mid[0],nan,mid[2]),.001)),loose,q,.0,.0005,20)
-        S=B.fk(q)['upperarm_r'][1]; f1=np.array([.10,c(ang),s(ang)]); E=S+L1*between(a0,a1,up); d=between(f0,un(f1),fo); q=aim(B,q,'r',E,E+L2*d,between(p0,np.array([1.,.0,-.12]),fo),last); q[D2['wrist_side_r']]+=late; Q.append(q); last=q
+        S=B.fk(q)['upperarm_r'][1]; f1=np.array([.10,c(ang),s(ang)]); E=S+L1*between(a0,a1,up); d=between(f0,un(f1),fo); q=aim(B,q,'r',E,E+L2*d,between(p0,np.array([1.,.0,-.12]),fo),last); hand0=(q[HANDS]-q0[HANDS]).copy() if last is None else hand0; q[HANDS]-=hand0*(1-fo); q[D2['wrist_side_r']]+=late; Q.append(q); last=q
     return np.array(Q)
-nan=np.nan
+nan=np.nan; HANDS=[D2[k+'_r'] for k in('turn','wrist_side','wrist')]
 if __name__=='__main__':
     npz,out=sys.argv[1:3]; kv=dict(a.split('=') for a in sys.argv[3:]); B=Person(); q0,feet,R=standing(B,kv.get('stand','stand.npz')); T=round(UP+SWING*TIMES+DOWN,4); n=int(round(T*60)); t=np.arange(n+1)*T/n; Q=drawn(B,q0,feet,R,t)
     if 'show' in kv: glance(B,t,Q,out); sys.exit()

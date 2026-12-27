@@ -61,6 +61,10 @@ def guess(B,kind,K,S,R,n):
     Q=gaussian_filter1d(np.array(out),.05/t[1],axis=0,mode='nearest')
     for i in range(n): g={k:p[i] for k,(p,on) in C.items() if on[i]>.5}; Q[i]=R(Q[i],g,free,None,0,.0005,15)          # smoothed; what stands is put back in its place
     Q[0],Q[-1]=K[WAY[kind][0][1]],K[WAY[kind][-1][1]]; return t,Q
+def tight(kind,t):
+    """both ends are held more closely: a slow start and a soft arrival"""
+    T=(DOWN if kind=='down' else UP)['T']; return 1+7*(1-ease(t,.05,.45)+ease(t,T-.35,T-.02))
+def over_feet(kind,t): return 1-ease(t,.9,1.3) if kind=='down' else ease(t,3.1,3.5)          # the knees stay nearly straight while the trunk folds or comes up
 OVER=.045                                                # m before the ankles: where the weight is while she bends down
 def write(B,kind,npz,out):
     W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide')
@@ -71,13 +75,13 @@ if __name__=='__main__':
     t,Q=guess(B,kind,K,S,R,int(T*20)+1)
     if 'show' in kv: glance(B,t,Q,kv['show']); [print(n.ljust(18),{a:round(float(np.degrees(q[D2[a]]))) for a in('tilt','lumbar_ext','hip_flex_r','hip_flex_l','knee_r','knee_l','ankle_r','ankle_l','arm_flex_r','elbow_r','wrist_r')},R.where(q)['hips'].round(2),'com',R.where(q)['com'].round(2)) for n,q in K.items()]; sys.exit()
     from scipy.interpolate import CubicSpline; cs=CubicSpline(t,Q,bc_type='clamped'); sd=dict({n:14. for n in RANGE},neck_ext=7,neck_bend=4,neck_rot=4,list=5,rot=5,lumbar_ext=9,lumbar_bend=5,lumbar_rot=5,hip_rot=8,hip_add=8,subtalar=6,wrist_side=8,collar_up=4,collar_fwd=5,mtp=25,arm_rot=16)
-    wt=np.array([(1/.15 if n in('tx','ty','tz') else 1/rad(sd[base(n)]))**2 for n in DOF2]); m=Move(B,T,N,lambda t:(cs(t),np.tile(wt,(len(t),1))),lambda t:contacts(kind,S,t),W=dict(track=g_('track',.02),acc=g_('acc',.02),stay=g_('stay',1.),headrate=.02),ends=((q0,0*q0),(top,vtop)) if kind=='down' else ((top,vtop),(q0,0*q0)))
+    knees=[D['knee_r'],D['knee_l']]; wt=np.array([(1/.15 if n in('tx','ty','tz') else 1/rad(sd[base(n)]))**2 for n in DOF2]); m=Move(B,T,N,lambda t:(cs(t),tight(kind,t)[:,None]*np.tile(wt,(len(t),1))*np.where(np.isin(np.arange(N2),knees)[None],1+4*over_feet(kind,t)[:,None],1.)),lambda t:contacts(kind,S,t),W=dict(track=g_('track',.02),acc=g_('acc',.03),stay=g_('stay',1.),hard=g_('hard',1.),neck_ext=3.,headrate=.02),ends=((q0,0*q0),(top,vtop)) if kind=='down' else ((top,vtop),(q0,0*q0)))
     for i,x in enumerate(m.t):                          # a foot on its way stays clear of the floor
         for s,name in(('r','right'),('l','left')):
             a,b=W[name]
             if a+.13<x<b-.13: m.pr.special+=[(i,2*m.sites.index(k+'_'+s),.25,np.inf) for k in('heel','in','out','toe')]
     j=m.pr.oZ+(np.arange(m.pr.P)[:,None]*m.pt.nz+np.arange(3,N2)).ravel(); m.lb[j]-=rad(6); m.ub[j]+=rad(6)          # a little more room than the poses take: from the very edge the solver cannot start
-    m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
+    m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.acceptable_tol':4e-3,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
     if ini: m.start(ini[0])
     m.opt.update({k.replace('_','.',1):(v if v[0].isalpha() else float(v)) for k,v in kv.items() if k[:6]=='ipopt_'}); d=m.solve(out,int(g_('iter',250))); bw=B.mass*9.81; n=list(B.site); up=lambda ks,o:(d['F'][:,[n.index(k+'_'+o) for k in ks],1].sum(1)/bw*100).round().astype(int)[::3].tolist(); print('time',d['t'][::3].round(2).tolist()); [print(a,o,up(k,o)) for a,k in(('hand',('palm','index','little','tip')),('foot',('heel','in','out','toe'))) for o in 'rl']
     a=np.abs(d['tau']/np.where(d['tau']>0,strength(B)[:,1],strength(B)[:,0])).max(0); print('largest share of strength:',{x:round(float(a[i]),2) for i,x in enumerate(DOF2) if i>5})

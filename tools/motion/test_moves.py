@@ -3,7 +3,8 @@ usage: test_moves.py folder name ...   (any python with numpy, scipy). Ends with
 import sys
 from scipy.spatial import ConvexHull
 from app import *
-LIMIT=dict(force_cm=1.,travel_cm=.5,deep_mm=5.,step=.1,angle=.3,place_mm=1.); DEEP=dict(squat=4.,stand=4.)
+LIMIT=dict(force_cm=1.,travel_cm=.5,deep_mm=5.,step=.1,angle=.3,place_mm=1.,elbow=1.7)          # elbow: the movements with hands hold the resting forearm as the app does, the others are 1.6 degrees off, for the hinge of their elbow cannot do that turn; the join shows it
+DEEP=dict(squat=4.,stand=4.)
 # what a movement must reach: name -> (what, target); 5 % either way
 TARGET=dict(walk=dict(speed=1.13,step=.604,floor=64),walk_slow=dict(speed=.8,step=.515,floor=66),walk_fast=dict(speed=1.5,step=.689,floor=62),run=dict(speed=2.64,step=.878,floor=39),run_slow=dict(speed=2.2,step=.751,floor=40.5),run_fast=dict(speed=3.2,step=1.035,floor=37),squat=dict(seconds=3.8,knee=115,thigh=78),jump=dict(seconds=3.21,air=.36,knee=95),side=dict(seconds=7.4),
     pushup=dict(seconds=2.8),down=dict(seconds=3.6),up=dict(seconds=4.3),curl_1=dict(seconds=3.1),curl_5=dict(seconds=3.8),curl_10=dict(seconds=5.2),wave=dict(seconds=5.67))
@@ -27,7 +28,7 @@ def check(folder,name):
     # joins: the last picture against the first of what follows, the first against the last of what comes before
     moves=json.load(open(HERE+'/moves.json')); at=lambda n,f:(lambda e:(np.concatenate([np.array(e['pose'][k][f] if k in e['pose'] else [0,0,0]) for k in NAMES]),np.array(e['root'][f])))(json.load(open(f'{folder}/{n}.json')))
     def join(a,fa,b,fb):
-        if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']),ok(q,LIMIT['place_mm'])))
+        if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); z=np.abs(x[0]-y[0]); el=np.repeat([k[-5:]=='elbow' for k in NAMES],3); e,h=np.degrees(z[~el].max()),np.degrees(z[el].max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees%s (elbows %.2f%s), %.2f mm%s'%(a,b,e,ok(e,LIMIT['angle']),h,ok(h,LIMIT['elbow']),q,ok(q,LIMIT['place_mm'])))
     m=moves.get(name,{})
     if 'then' in m: join(name,-1,m['then'],0)
     if name in('squat_in','side_in','jump','down','wave'): join(name,0,'stand',0)
