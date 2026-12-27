@@ -69,10 +69,15 @@ export class Bend {
         if (!e) continue; let s = 0, f = 0, nx = 0, ny = 0, nz = 0; for (let k = 0; k < e; k++) { if (Q[k] > m + 5e-4) continue; const p = L[k], q = Math.exp((m - Q[k]) / 1.2e-4), a = N[p], b = N[p + 1], c = N[p + 2]; s += q; f += q * ((px - y[p]) * a + (py - y[p + 1]) * b + (pz - y[p + 2]) * c); nx += q * a; ny += q * b; nz += q * c; } const l = Math.hypot(nx, ny, nz) || 1; D[i] = f / s; O[o] = nx / l; O[o + 1] = ny / l; O[o + 2] = nz / l;
       } return [D, O];
     };
-    const straight = pose([0, 0].map(() => ({ hip: 0, out: 0, knee: 0 }))), keep = off(put(g, near, [], [], straight)[0], put(low, some, [], [], straight)[0])[0].map(d => Math.max(.001, Math.min(d, .005))), layers = a.made.map(L => ({ ...L })), m = { ...a.m, out: [0, WIDE] }; yield;
+    const straight = pose([0, 0].map(() => ({ hip: 0, out: 0, knee: 0 }))), keep = off(put(g, near, [], [], straight)[0], put(low, some, [], [], straight)[0])[0].map(d => Math.max(.001, Math.min(d, .005))), layers = a.made.map(L => ({ ...L })), from = a.from || a.m /* as the file has it: this can be the second time */, m = { ...from, hip: [...from.hip], out: [0, WIDE] };
+    /* past a right angle the thigh comes up in an arc and a straight blend would cut through it: a pose in between, which starts halfway between its neighbours */
+    for (let e = m.hip.length - 1; e > 0 && m.hip[e - 1] >= 90; e--) {
+      m.hip.splice(e, 0, (m.hip[e - 1] + m.hip[e]) / 2); for (const l of layers) if (l.hip >= e) l.hip++; for (const A of layers.filter(l => l.hip === e - 1)) { const B = layers.find(l => l.hip === e + 1 && l.leg === A.leg); if (!B) continue; const v = Float32Array.from(A.d, (x, i) => (x * A.scale + B.d[i] * B.scale) / 2); let most = 1e-9; for (const x of v) most = Math.max(most, Math.abs(x)); layers.push({ ...A, hip: e, scale: most / 127, d: Int8Array.from(v, x => Math.round(x / most * 127)) }); }
+    }
+    yield;
     for (const out of [0, 1]) for (const legs of [[1, 0], [0, 1], [1, 1]]) for (const [at, hip] of m.hip.entries()) {   // knees apart: only what has to be lifted besides, as a layer of its own
-      let L = layers.find(l => l.hip === at && l.leg === (legs[0] ? legs[1] ? 'both' : 'left' : 'right')); if (!L || hip <= 0) continue; if (out) layers.push(L = { ...L, out, scale: 0, d: new Int8Array(n * 3) }); const angles = legs.map(l => ({ hip: hip * l, out: WIDE * out * l, knee: hip * l })), J = pose(angles);
-      for (let round = 0; round < 4; round++) {   // again if something is still inside: where thighs meet the belly what is moved can meet the next thing
+      let L = layers.find(l => l.hip === at && l.leg === (legs[0] ? legs[1] ? 'both' : 'left' : 'right')); if (!L || hip <= 0) continue; if (!out && hip > 90 && L.leg !== 'both') { const { scale, d } = layers.find(l => l.hip === at - 1 && l.leg === L.leg); Object.assign(L, { scale, d }); /* one leg alone was only made up to 90 degrees: go on from the pose before */ } if (out) layers.push(L = { ...L, out, scale: 0, d: new Int8Array(n * 3) }); const angles = legs.map(l => ({ hip: hip * l, out: WIDE * out * l, knee: hip * l })), J = pose(angles);
+      for (let round = 0; round < 8; round++) {   // again if something is still inside: where thighs meet the belly what is moved can meet the next thing
       const on = (m, layers) => Array.from(this.weights({ m, layers, w: new Float32Array(layers.length) }, angles), (f, l) => [l, f]).filter(([, f]) => f > LEAST), [x, M] = put(g, near, layers, on(m, layers), J), [y] = put(low, some, b.made, on(b.m, b.made), J), [D, O] = off(x, y), u = new Float32Array(n * 3), need = near.filter(i => D[i] < keep[i] - 1e-4); if (!need.some(i => !round || D[i] < 0)) { yield; break; }
         let far = need, box = new Uint8Array(n); for (const i of need) box[i] = 1; for (let r = 0; r < 12 && far.length; r++) { const next = []; for (const i of far) for (let k = i * 8; k < i * 8 + 8; k++) if (!box[R[k]]) { box[R[k]] = 1; next.push(R[k]); } far = next; } const around = near.filter(i => box[i]);
         for (let r = 0; r < 40; r++) { for (const i of around) { let p = 0, q = 0, s = 0; for (let k = i * 8; k < i * 8 + 8; k++) { const j = R[k] * 3; p += u[j]; q += u[j + 1]; s += u[j + 2]; } const v = i * 3; u[v] = p * .122; u[v + 1] = q * .122; u[v + 2] = s * .122; } for (const i of need) { const o = i * 3, f = keep[i] - D[i] - u[o] * O[o] - u[o + 1] * O[o + 1] - u[o + 2] * O[o + 2]; if (f > 0) { u[o] += f * O[o]; u[o + 1] += f * O[o + 1]; u[o + 2] += f * O[o + 2]; } } }
@@ -80,7 +85,7 @@ export class Bend {
         for (const v of e) if (v > most) most = v; else if (-v > most) most = -v; L.scale = most / 127; L.d = Int8Array.from(e, v => Math.round(v / L.scale)); yield;
       }
     }
-    const it = this._item(m, layers.filter(l => l.scale), g.off, n); it.made = a.made; it.amount = a.amount; a.free(); g.bend = it;
+    const it = this._item(m, layers.filter(l => l.scale), g.off, n); it.made = a.made; it.from = from; it.amount = a.amount; a.free(); g.bend = it;
   }
   /** Has the top lifted once clothes and shape have not changed for a frame; `all`: now and to the end. */
   _fitted(all) {
