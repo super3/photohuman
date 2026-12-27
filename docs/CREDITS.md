@@ -27,6 +27,8 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Face follower for videos | [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 0.10.21 and its Face Landmarker model, by Google | Apache 2.0 | `vendor/mediapipe/` (unchanged except that the source-map comment was removed), the runtime also finds hair and skin in photos, the face follower is loaded only when a video is chosen; works on the device, sends nothing. The WebAssembly file as published by Google contains TensorFlow Lite, OpenCV, Abseil, ruy, gemmlowp (Apache 2.0), XNNPACK, Protocol Buffers (BSD 3-Clause) and Eigen (MPL 2.0, source at https://gitlab.com/libeigen/eigen) |
 | Skin maps (pores, masks, wrinkles) | Procedural, placed with the mesh, regions and skinning weights of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 | `assets/tex/skin_*`, made by `tools/bake_skin.py` |
 | Eye and mouth maps | Procedural, placed with the mesh of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (mesh) | `assets/tex/eye_*`, `assets/tex/mouth_*`, made by `tools/bake_eyes.py` |
+| Which leg muscle pulls how hard and at what lever | The model RajagopalLaiUhlrich2023 of [OpenSim](https://github.com/opensim-org/opensim-models) by Stanford University (Rajagopal et al. 2016; Lai, Arnold, Wakeling 2017; Uhlrich et al. 2022) | MIT, text below | `LEG` in `src/motion/strength.js`: fitted to our own body, added up to the groups of the panel and rounded |
+| How strong people are | Single numbers from published studies, listed under "Muscle effort" below | facts, with their sources | `src/motion/strength.js` |
 | Two noise functions for the shaders | [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins | MIT, text below | `hash2` and `hash33` in `src/shaders/common.glsl.js`, renamed and shortened |
 | Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
 | Moving cloth: solver | [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Öztürk, after [NeDO](https://github.com/zhojyu/nedo), the Neural Deformable Optimizer by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen ([paper](https://zhoujingyu.com/nedo/)) | Apache 2.0, notice below | `src/cloth/nedo.js`: energies, network and step control rewritten as WebGL2 fragment passes. Changed: folds rest at the angle they were draped with and get harder the sharper they are, vertices can be held partly, contact planes move within a step, the first guess can go along with the body, a sheet torn far apart is taken back, no contact of cloth with itself. `tools/cloth_ref.py` is the same in Python, for tests |
@@ -79,6 +81,33 @@ hierarchy, a divergence guard, collision margins, contact rules for cloth betwee
 parts of a collider, and the demos.
 
 (What Photohuman changed is in the table above. The collider, the self-contact and the demos of three-drape are not used.)
+
+## Muscle effort
+
+Numbers in `src/motion/strength.js` and where they were read. "Assumed" in that file means that nobody was found who measured it.
+
+| Source | Licence of the paper | What it gave |
+|---|---|---|
+| Barrue-Belou S et al. (2024), PMC10823066 | see there | knee, trained women and men |
+| Alvarenga G et al. (2019), PMC6442714 | CC BY | hip of women, forwards and back |
+| PMC6405087 | CC BY 4.0 | hip of women, to the side |
+| Avin KG et al. (2010), PMC2917609 | see there | ankle, elbow |
+| Moreno Catalá M et al. (2018) Front Neurosci 12:436, [doi](https://doi.org/10.3389/fnins.2018.00436) | CC BY 4.0 | trunk, 5 women and 9 men |
+| Anders C et al. (2026) J Funct Morphol Kinesiol 11(2):212, [doi](https://doi.org/10.3390/jfmk11020212) | CC BY 4.0 | back, standing |
+| Lecoq L et al. (2021) Maximum isometric strength of the trunk muscles, poster, Belgian Back Society, [hdl](https://hdl.handle.net/2268/267839) | none stated | trunk of 23 women |
+| Vasavada AN et al. (2001) | publisher | neck |
+| Aronis G et al. (2026) J Funct Morphol Kinesiol 11(1):20, [doi](https://doi.org/10.3390/jfmk11010020) | CC BY 4.0 | raised arm, 90 to 160 degrees |
+| Kritzer TD et al. (2024) PeerJ 12:e16968 | see there | arms of women against men |
+| Holzbaur KRS et al. (2005) and (2007) | publisher | pull and levers of the arm muscles, shoulder, wrist |
+| Donkers MJ et al. (1993) J Biomech 26:625 | publisher | elbow in the push-up |
+| Muyor JM et al. (2020) PLoS One 15(4):e0230841 | CC BY 4.0 | way down against way up |
+| de Leva P (1996) J Biomech 29:1223 | publisher | weights of the parts of a body (only for bodies without a shape) |
+| Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) Sci Data 10:924, [data](https://doi.org/10.35090/gatech/70296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | how active leg muscles are in walking, running and squatting, averaged by us: only to set how high the estimate for the legs is (`LEGS`), no curve is stored |
+| Deering RE et al. (2017), PMC5393031 | CC BY 4.0 | for comparison |
+
+## OpenSim leg model
+
+Copyright (c) 2015, 2016, 2020, Stanford University. The MIT License, with the same permission text as above ("Tongue of the GNM head").
 
 ## Hash without Sine
 

@@ -132,6 +132,7 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
 | earrings | `src/earrings.js`, `src/jewels.js`, `src/readearrings.js`, `src/materials/jewel.js` |
 | acting | `src/acting/*`, `src/core/legs.js`, `vendor/*`, `assets/voice/*` |
+| muscle effort | `src/motion/{effort,strength,weigh}.js`, `src/ui/effort.js`, `tools/effort_page.js`, `tools/test_effort.mjs`, `tools/effort_check.json` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
 
 ### Cloth solver (`src/cloth/nedo.js`)
@@ -186,6 +187,30 @@ Only tops move. The solver never sees the garment that is drawn but a coarse she
 - **Both eyes** meet at the point looked at, less `KAPPA`: the pupils of real people point a little outwards of what they see, and without that everybody looks slightly cross-eyed.
 - **Lids** stay where they are on the iris while it moves up and down (`LIDS`). `Face.wake` lifts an upper lid that hangs low at rest by most of what it lacks to 4.3 mm above the pupil, 0.9 mm at most.
 - **Neutral** in `feelings.js` has a slight tension, well below what reads as an expression. This and `wake` go with "Alive": switched off, the face is exactly the one that was measured.
+
+### Muscle effort (`src/motion/effort.js`)
+How hard each of 50 muscle groups works, left and right, 0 to 1 of its full power: 100 numbers, 2 x group + side (0 left, 1 right), groups in the order of `GROUPS` in `src/motion/strength.js`. **An estimate, not a medical measurement.** It knows the pose of every picture and what the floor and the hands carry, nothing else. No graphics, nothing of the engine: it runs in plain node.
+```
+const effort = new Effort(human, human.sliders.body, weigh(human));   // again after every change of shape
+effort.prime(human.J, o, out)            // the first picture, and after every cut of the pose
+effort.update(human.J, dt, o, out)       // every picture; dt = seconds of the movement, 0 while it is paused
+o = { floor, floorAt, hands, load, solved, mix, place }   // all of it optional, see the comment at update()
+```
+1. **Weighing** (`weigh.js`): the closed skin is cut at the joints into 19 parts; volume times density gives mass, middle and how the mass is spread. 10 to 50 ms, once per shape. A body of which only joints and kilograms are known gets the shares of a textbook.
+2. **Movement**: every part is four points of equal mass that turn and speed up exactly as the part does. A damped follower (`LAG`, .038 s) gives their speed and acceleration. It is solved for a bow through the last three pictures, and below 90 pictures a second the way is gone in up to four steps, so 30 and 144 pictures a second give the same.
+3. **Floor**: from the file of the movement, or shared among the feet and palms that are down so that the whole body is held. Feet lean on each other, palms push along the body (`AIM`).
+4. **Turning forces** at every joint, summed up from hands, head and feet inwards. Then divided by what the joint can do (`TORQUE`, `ANGLE`, `SPEED`).
+5. **Sharing**: `share()` finds the efforts with the smallest sum of squares, each between 0 and 1, that together give the turning forces of a limb, muscles over two joints included. A small dual problem, a few rounds of Newton, starting from the last picture. The busiest muscle is at full effort when the joint is at its limit (`_ball`).
+6. **What this leaves out** is added by table: some tension on the other side of a joint (`AGAINST`), tone (`TONE`), the time a muscle needs to tense (.05 s) and to let go (.1 s). No effort changes faster than 5.4 a second (.09 in a picture at 60 a second); without this limit a start or a change of movement would jump by .16 to .26.
+7. **Efforts that came with a movement** (`o.solved`, `spread()`) take the place of the estimate. An effort e counts as 1 - (1 - e)^s, s = mass x height over strength against the woman they were worked out for (.7 to 1.6). They are evened out over .05 s and come and go within .2 s.
+
+**How high it should be**: measured activity of seven leg muscles in walking (1.2 m/s, 11 people), running (2.5 m/s, 7 people) and squatting (12 people), averages we made from Scherpereel 2023, percent of the largest value of each person. The peaks of the estimate are on average 1.03 times, those of the efforts that came with the movements .96 times as high; three single ones are four to six times off (rectus femoris in walking and the big gluteus in the squat too high, the front of the shin in the squat too low). `LEGS` (1.5) was set by this comparison, so the 1.03 is a fit, not a check. **When** is weaker: the estimate comes .1 to .2 s after the measured activity (it follows the force, and is looked at late); moved back by that, calf, thigh and buttocks in walking and running rise and fall like the measured ones (r .76 to .99), as they are they do not. The front of the shin and rectus femoris do not fit either way.
+
+Weak points: the files of the movements hold force and place for each foot, not how the foot twists on the floor (up to 9 Nm in a deep squat), so drawing the leg in is up to 7 Nm off there; arms and shoulder blade rest on attachment points set by hand; hands that hold on to something, a chair or a wall are unknown; hip turning, the forearm and half of the men's strengths are assumed (each number says so).
+
+**Panel** (`src/ui/effort.js`): `new EffortPanel(stage)`, `show(on)`, `update(effort, dt)` per picture. Length and colour are the square root of the effort, for everybody and every movement the same. One canvas, drawn at most 30 times a second; names are written again only when they light up. Under 700 px of picture width, or where 50 rows do not fit, it shows the six busiest groups. The line of text beside the canvas names the three busiest, renewed every 2 seconds, not read out by itself. `SCALE` in `strength.js` holds the colours.
+
+`dev.html?effort` plays walk, run and squat on a stick figure beside the panel, without drawing a person; `node tools/test_effort.mjs` checks the numbers; it says so when the movements have changed since its turning forces were taken (`--renew`).
 
 ### Voice
 `engine.acting.say(text, {voice})` speaks any English text on the device; `play('speech')` plays the recorded speech of the chosen voice, which needs no model.

@@ -53,6 +53,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `evaluate/models.mjs --all`, `evaluate/evaluate.mjs --write-cohort` | `assets/likeness/*`: the networks behind "Show likeness" in the app, and what strangers score |
 | `evaluate/evaluate.mjs`, `evaluate/compare.mjs` | how close people made from photos come to their photos, in percent, and what a change did to it: [`../docs/LIKENESS.md`](../docs/LIKENESS.md) |
 | `evaluate/app.mjs` | does "Show likeness" in the app come to the same percentage as the tool, and does it leave the picture alone? |
+| `test_effort.mjs` (with `effort_check.json`) | checks of the muscle effort in a few seconds and without a browser: worked examples, turning forces of the legs against those the movements were made with, a push-up, evenness at 30, 60 and 144 pictures a second, mirror, time, memory. `effort_page.js` is the test page `dev.html?effort`. After new movements: `--renew <folder>` with the output of the solver |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
