@@ -114,7 +114,7 @@ def settle(B,g,up=.35,rounds=1500):
 
 # ====================================================================== tank top
 TANK=dict(hem=.895,neck=(bez([0,1.325],[.050,1.325],[.072,1.362],[.080,1.44]),bez([0,1.366],[.050,1.366],[.074,1.386],[.080,1.44])),      # front, back; lines as seen from the front, right half mirrored
-    arm=(join(bez([.1300,1.45],[.128,1.39],[.1255,1.350],[.1275,1.312]),bez([.1275,1.312],[.1300,1.272],[.143,1.247],[.176,1.245])),join(bez([.1300,1.45],[.122,1.39],[.1135,1.350],[.1145,1.312]),bez([.1145,1.312],[.1155,1.268],[.136,1.247],[.176,1.245]))))
+    arm=(join(bez([.1300,1.45],[.131,1.395],[.1335,1.362],[.1385,1.332]),bez([.1385,1.332],[.1437,1.300],[.1535,1.2635],[.176,1.262])),join(bez([.1300,1.45],[.122,1.39],[.1140,1.352],[.1155,1.318]),bez([.1155,1.318],[.1172,1.280],[.138,1.264],[.176,1.262]))))      # high under the arm and far out in front: with the elbows out the skin there gets much longer. Not into the fold of the armpit, which bulges
 def beside(c):
     """How far a place lies to the right of a line that is drawn in the view from the front, on both halves of the body."""
     def f(x): q=np.c_[np.abs(x[:,0]),x[:,1]]; d,_,s=G.segdist(c,q,extend=True); return d*s
@@ -128,8 +128,8 @@ def tank(B):
         who=lambda t,p:('neck' if t>>1&1 else ('arm' if t>>2&1 else 'hem' if t>>3&1 else 'shoulder' if p[1]>1.33 else 'side')+('' if t>>3&1 else 'R' if p[0]<0 else 'L')); pt.add(piece(('front','back')[back],X,F,U,T,who))
     for s in 'LR': pt.sew+=[(('front',k+s),('back',k+s),True) for k in ('side','shoulder')]
     lay=[(0,.55,0),(.0005,0,0)]; e={'neck':lay,'armL':lay,'armR':lay,'hem':[(0,1,.0006),(.0005,1,.0012),(.006,1,.0013),(.022,1,.0013)]}
-    def least(P): d=np.minimum(np.abs(np.where(P[:,2]>zs(P),beside(TANK['neck'][0])(P),beside(TANK['neck'][1])(P))),np.abs(np.where(P[:,2]>zs(P),beside(TANK['arm'][0])(P),beside(TANK['arm'][1])(P)))); return .0012+.0008*smooth(.004,.03,d)*smooth(1.28,1.20,P[:,1])+.0022*smooth(1.16,1.05,P[:,1])
-    return pt,S,dict(id='tank',h=.0092,fine={'neck':.0058,'armL':.0058,'armR':.0058,'hem':.0085,'shoulderL':.007,'shoulderR':.007},least=least,edges=e,clear=.032,meta=dict(kind='top',hem=TANK['hem']))
+    def least(P): d=np.minimum(np.abs(np.where(P[:,2]>zs(P),beside(TANK['neck'][0])(P),beside(TANK['neck'][1])(P))),np.abs(np.where(P[:,2]>zs(P),beside(TANK['arm'][0])(P),beside(TANK['arm'][1])(P)))); return .0012+.0008*smooth(.004,.03,d)*smooth(1.28,1.20,P[:,1])+.0022*smooth(1.16,1.05,P[:,1])+.0022*smooth(.135,.155,np.abs(P[:,0]))*smooth(1.232,1.258,P[:,1])      # looser right under the arm, where raised arms push the skin out
+    return pt,S,dict(id='tank',h=.0092,fine={'neck':.0058,'armL':.0058,'armR':.0058,'hem':.0085,'shoulderL':.007,'shoulderR':.007},least=least,edges=e,clear=.032,neck=.06,meta=dict(kind='top',hem=TANK['hem']))
 
 # ====================================================================== sport shorts
 TRUNKS=dict(waist=lambda x:.985-.004*smooth(-.05,.12,x[:,2]),band=.034,hem=.645)
@@ -194,7 +194,9 @@ def save(g,meta,id):
     ix=f'{G.OUT}/index.json'; J=json.load(open(ix)); J[id]=dict(meta,snug=1,stance=G.B_STANCE,main=g['nMain'],n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB')
 def bake(id,B,preview=None):
     pt,S,o=MAKERS[id](B); g,R=make(pt,S,o); g['ring']=G.rings(len(g['P']),g['F']); g['P']=settle(B,g); g['N']=G.ring_normals(g['P'],g['ring']); G.tangents(g); print('   tight on the neutral body',flush=True)
-    g['hidden']=G.hidden(B,g,[(g['P'][r],o['clear']) for r in g['rims']]); fold_map(g,id,dict(tank=tank_folds,trunks=trunks_folds)[id]); save(g,dict(o['meta'],map=id+'.jpg'),id); return g,pt,R,o
+    g['hidden']=G.hidden(B,g,[(g['P'][r],o['clear']) for r in g['rims']])
+    for r in g['rims']: c=g['P'][r]; g['hidden'][cKDTree(c).query(B.P)[0]<(o.get('neck',0) if abs(c[:,0].mean())<.02 and c[:,1].mean()>1.3 else 0)]=0      # leaning forwards one looks a little way into the neck
+    fold_map(g,id,dict(tank=tank_folds,trunks=trunks_folds)[id]); save(g,dict(o['meta'],map=id+'.jpg'),id); return g,pt,R,o
 if __name__=='__main__':
     q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); a=q.parse_args(); B=G.Body()
     for id in a.ids or MAKERS: bake(id,B,a.preview)

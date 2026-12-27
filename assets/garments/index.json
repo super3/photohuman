@@ -2469,9 +2469,9 @@
 "map": "tank.jpg",
 "snug": 1,
 "stance": 3,
-"main": 5286,
-"n": 6454,
-"nr": 7714,
+"main": 5415,
+"n": 6547,
+"nr": 7796,
 "centre": [
 0.0,
 0.9,
@@ -2481,139 +2481,139 @@
 "arrays": {
 "pos": {
 "shape": [
-6454,
+6547,
 3
 ],
-"scale": 1.6789520668496116e-05,
+"scale": 1.6789339508847368e-05,
 "dtype": "int16",
 "off": 0
 },
 "ring": {
 "shape": [
-6454,
+6547,
 8
 ],
 "dtype": "uint16",
-"off": 38724
+"off": 39284
 },
 "bindIdx": {
 "shape": [
-6454,
+6547,
 4
 ],
 "dtype": "uint16",
-"off": 141988
+"off": 144036
 },
 "bindWgt": {
 "shape": [
-6454,
+6547,
 4
 ],
 "dtype": "uint16",
-"off": 193620
+"off": 196412
 },
 "least": {
 "shape": [
-5286
+5415
 ],
 "scale": 1.2817773522883785e-07,
 "dtype": "int16",
-"off": 245252
+"off": 248788
 },
 "mateIdx": {
 "shape": [
-1168,
+1132,
 3
 ],
 "dtype": "uint16",
-"off": 255824
+"off": 259620
 },
 "mateWgt": {
 "shape": [
-1168,
+1132,
 3
 ],
 "dtype": "uint16",
-"off": 262832
+"off": 266412
 },
 "turn": {
 "shape": [
-1168,
+1132,
 2
 ],
 "scale": 3.051850947599719e-05,
 "dtype": "int16",
-"off": 269840
+"off": 273204
 },
 "rims": {
 "shape": [
-476
+458
 ],
 "dtype": "uint16",
-"off": 274512
+"off": 277732
 },
 "rGeo": {
 "shape": [
-7714
+7796
 ],
 "dtype": "uint16",
-"off": 275464
+"off": 278648
 },
 "rUV": {
 "shape": [
-7714,
+7796,
 2
 ],
 "dtype": "float32",
-"off": 290892
+"off": 294240
 },
 "rTan": {
 "shape": [
-7714
+7796
 ],
 "dtype": "uint16",
-"off": 352604
+"off": 356608
 },
 "rAng": {
 "shape": [
-7714,
+7796,
 2
 ],
-"scale": 9.587642471553325e-05,
+"scale": 9.587585958091744e-05,
 "dtype": "int16",
-"off": 368032
+"off": 372200
 },
 "rSeam": {
 "shape": [
-7714,
+7796,
 2
 ],
 "scale": 3.051850947599719e-05,
 "dtype": "int16",
-"off": 398888
+"off": 403384
 },
 "rInfo": {
 "shape": [
-7714,
+7796,
 2
 ],
 "dtype": "uint8",
-"off": 429744
+"off": 434568
 },
 "idx": {
 "shape": [
-11496,
+11736,
 3
 ],
 "dtype": "uint16",
-"off": 445172
+"off": 450160
 },
 "hidden": {
 "shape": [
 4639
 ],
 "dtype": "uint8",
-"off": 514148
+"off": 520576
 }
 }
 },
