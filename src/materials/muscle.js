@@ -36,7 +36,7 @@ void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);float v=
 const SHELL_VS = `${VERTEX}uniform sampler2D tKeep;out vec3 vP,vN;out vec4 vC,vQ;out float vKeep;void main(){uint i=uint(gl_VertexID);vP=geoPos(i);vN=geoNrm(i);vKeep=texelFetch(tKeep,gt(i),0).r;gl_Position=uVP*vec4(vP,1.);vC=uVPnj*vec4(vP,1.);vQ=uPrevVP*vec4(geoPrev(i),1.);}`;
 const SHELL_FS = `in vec3 vP,vN;in vec4 vC,vQ;in float vKeep;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;void main(){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);float f=1.-abs(dot(N,V)),a=(.025+.62*pow(f,3.5))*(1.-vKeep);o0=vec4(vec3(.34,.46,.56)*a,a);o1=vec4((vC.xy/vC.w-vQ.xy/vQ.w)*.5,-(uView*vec4(vP,1.)).z,1.)*a;}`;
 
-/** g: the module (src/muscles.js): body = the anatomy, effort() = 100 numbers. */
+/** g: the module (src/muscles.js): body = the anatomy, effort = 100 numbers. */
 export function createMuscles(engine, g) {
   const gl = engine.gl, H = engine.human, eff = new Float32Array(100), both = ['muscles', 'bones'], bare = () => engine.view === 'bones';
   const flesh = new MeshMaterial(engine, { name: 'muscles', views: both, vertex: VERT, fragment: FRAG, visible: () => g.body.set,

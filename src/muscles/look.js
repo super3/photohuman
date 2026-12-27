@@ -12,7 +12,7 @@ export class Look {
     this.floor = new Program(engine.gl, 'muscles floor', FULL_VS, engine.prefix + COMPOSITE, { STAGE: 1 }); this.mix = new Program(engine.gl, 'muscles fade', FULL_VS, engine.prefix + FS); this.programs = [...M.programs, this.floor, this.mix, this.body.pass];
   }
   get effort() { return this.muscles.effort; }
-  /** The lowest two steps of quality do without fibres and without the muscles under other muscles. */
+  /** The lowest two steps of quality do without the muscles that lie under other muscles. */
   get weak() { return this.e.params.hairSamples < 4; }
   /** Resolves when the next frame can show it without waiting. */
   async ready() {
