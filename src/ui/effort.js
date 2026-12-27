@@ -18,10 +18,10 @@ export class EffortPanel {
   /** Size and order of everything, from the size of the picture. */
   fit() {
     const W = this.stage.clientWidth, H = this.stage.clientHeight, sheet = parseFloat(getComputedStyle(this.stage).getPropertyValue('--sheet')) || 0, room = H - sheet - 70 - 66; if (!W || !H) return; // name above, bar below
-    const few = this.few = W < NARROW || room < 470, S = this.S = few ? 1.08 : Math.min(1.3, Math.max(.86, room / 603)), px = this.px = Math.min(2, devicePixelRatio || 1);
+    const few = this.few = W < NARROW || room < 540, S = this.S = few ? 1.18 : Math.min(1.3, Math.max(.86, room / 603)), px = this.px = Math.min(2, devicePixelRatio || 1);
     const row = this.row = Math.round(11 * S * px) / px, x = this.x = few ? { name: 12, left: 118 * S + 8, right: 172 * S + 8, long: 42 * S } : { block: 14, name: 14 + 60 * S, left: 14 + 164 * S, right: 14 + 230 * S, long: 50 * S }, top = this.top = (few ? 28 : 38) * S;
     let y = top; this.y = new Float32Array(few ? FEW : N); this.heads = []; if (few) for (let i = 0; i < FEW; i++, y += row * 1.18) this.y[i] = y; else for (let b = 0, k = 0; b < BLOCKS.length; b++, y += row * .5) { this.heads.push(y); for (let i = 0; i < BLOCKS[b]; i++, y += row) this.y[k++] = y; }
-    const w = x.right + x.long + 26, hi = y + 7; this.w = Math.ceil(w); this.h = Math.ceil(hi); const c = this.canvas; c.width = Math.round(this.w * px); c.height = Math.round(this.h * px); c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; this.el.classList.toggle('few', few);
+    const w = x.right + x.long + (few ? 14 : 26), hi = y + 7; this.w = Math.ceil(w); this.h = Math.ceil(hi); const c = this.canvas; c.width = Math.round(this.w * px); c.height = Math.round(this.h * px); c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; this.el.classList.toggle('few', few);
     if (few && this.rows.length !== FEW) this.rows = [...Array(FEW).keys()]; this.rest(); this.draw();
   }
   font(size, weight) { this.g.font = `${weight} ${size * this.S}px ${FONT}`; }
@@ -47,8 +47,8 @@ export class EffortPanel {
     for (let turn = 0; turn < 2; turn++) { let low = 0, best = -1; for (let i = 1; i < FEW; i++) if (busy[rows[i]] < busy[rows[low]]) low = i; for (let k = 0; k < N; k++) if (!rows.includes(k) && (best < 0 || busy[k] > busy[best])) best = k; if (busy[best] < busy[rows[low]] + .06) break; rows[low] = best; this.name(low); }
   }
   draw() {
-    const { g, x, row, y, len, peak, px, few } = this; if (!y) return; const b = Math.round(row * .6 * px) / px, off = (row - b) / 2, end = y[y.length - 1] + row; g.clearRect(x.left - 2, this.top - 1, this.w - x.left + 2, end - this.top + 2);
-    for (let s = 0; s < 2; s++) { const at = s ? x.right : x.left; g.fillStyle = '#ffffff14'; for (const m of MARKS) g.fillRect(at + Math.sqrt(m) * x.long, this.top - 1, 1 / px, end - this.top);
+    const { g, x, row, y, len, peak, px, few } = this; if (!y) return; const b = Math.round(row * .6 * px) / px, off = (row - b) / 2, end = y[y.length - 1] + row; const y0 = Math.round((this.top - 1) * px) / px; g.clearRect(x.left - 2, y0 - 1, this.w - x.left + 2, end - y0 + 3);
+    for (let s = 0; s < 2; s++) { const at = s ? x.right : x.left; g.fillStyle = '#ffffff14'; for (const m of MARKS) g.fillRect(Math.round((at + Math.sqrt(m) * x.long) * px) / px, y0, 1 / px, end - y0);
       for (let i = 0; i < y.length; i++) { const k = 2 * (few ? this.rows[i] : i) + s, l = len[k], p = peak[k]; if (l > .02) { g.fillStyle = heat(l); g.fillRect(at, y[i] + off, l * x.long, b); } if (p > l + .02) { g.fillStyle = heat(Math.max(.35, p)); g.fillRect(at + p * x.long - 1, y[i] + off, 1, b); } } }
   }
   /** For whoever listens: the three busiest, in words. Not read out by itself. */
