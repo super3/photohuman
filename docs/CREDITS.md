@@ -6,7 +6,7 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 
 | What | Source | Licence | How it is used |
 |---|---|---|---|
-| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
+| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `assets/bend.*`, the shape of bent knees, worked out from that body by `tools/bake_bend.py`, with bones that are simple solids of our own; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
 | Photo-to-mesh fitting | [Google GNM Prediction](https://github.com/google/GNM) (GLR v4, GMR v4) | Apache 2.0 | Offline only, `tools/people/fit.py` |
 | Head points in visitors' photos | GNM Landmark Regressor (GLR small) from [Google GNM Prediction](https://github.com/google/GNM) | Apache 2.0 | `assets/photo/glr.*`: the published network rebuilt as ONNX with 12-bit weights by `tools/photo/convert_glr.py`; runs on the device |
 | Finding faces in photos | BlazeFace (short range) by Google, taken from the MediaPipe Face Landmarker model in `vendor/mediapipe/` | Apache 2.0 | `assets/photo/faces.onnx`, converted by `tools/photo/convert_glr.py`; runs on the device |

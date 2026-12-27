@@ -2,6 +2,7 @@
 import { clamp, smooth } from '../core/math.js';
 const COLS = [-.015, -.0075, 0, .0075, .015];                          // where the gap between the lips is measured (metres from the middle)
 export const SEAL = 2;                                                 // index of the middle column
+const AWAKE = .0043;                                                   // metres from the middle of the pupil up to the lid of somebody awake (4 to 5 mm in adults). Resting faces from portraits have 2 to 3.4; most of what is missing, but never more than 0.9 mm, is made up for while they are alive
 
 /** Names -> weights ("smile" shorthand: a name without _l/_r sets both sides, `lip_funneler_t`/`_b` both halves). */
 export function weights(human, spec, out = new Float32Array(68), k = 1) {
@@ -18,7 +19,7 @@ export class Face {
     // edges of the upper front teeth and how the lower lip moves against them
     const teeth = [...new Set(Array.from(human.a.idx_teeth, i => human.a.rGeo[i]))].filter(v => v >= nM); this.edge = COLS.map(x => { let zm = 0, b = -1; const at = teeth.filter(v => Math.abs(T[v * 3] - cx - x) < .003); for (const v of at) zm = Math.max(zm, T[v * 3 + 2]); for (const v of at) if (T[v * 3 + 2] > zm - .004 && (b < 0 || T[v * 3 + 1] < T[b * 3 + 1])) b = v; return b; }); this.under = COLS.map(() => 0);
     this.lowRow = this.lip.map(([, l]) => { const r = new Float32Array(68); for (let s = 0; s < 68; s++) for (let k = O[s]; k < O[s + 1]; k++) if (I[k] === l) r[s] = D[k * 3 + 1]; return r; });
-    this.lipRow = row(this.lip); this.lidRow = row(this.lid); this.lip0 = new Float32Array(5); this.lid0 = new Float32Array(2); this.gaps = new Float32Array(5); this.ok = this.lip.concat(this.lid).every(p => p[0] >= 0 && p[1] >= 0); this._lining();
+    this.lipRow = row(this.lip); this.lidRow = row(this.lid); this.lip0 = new Float32Array(5); this.lid0 = new Float32Array(2); this.wake = [0, 0]; /* how much upper_lid_raiser it takes to look awake */ this.gaps = new Float32Array(5); this.ok = this.lip.concat(this.lid).every(p => p[0] >= 0 && p[1] >= 0); this._lining();
   }
   /** A hard smile drags the lining of the mouth out through the skin beside the chin. Let the lining travel with the skin in front of it and a little deeper, and remember which lining point meets which skin point there, per side. */
   _lining() {
@@ -40,7 +41,7 @@ export class Face {
     const v = {}; for (const { near, pose } of this.side) { for (const [q, L] of this.use) { let x = R[q * 3], y = R[q * 3 + 1], z = R[q * 3 + 2]; for (const [s, a, b, c] of L) { const w = pose[s]; if (w) { x += a * w; y += b * w; z += c * w; } } v[q * 3] = x; v[q * 3 + 1] = y; v[q * 3 + 2] = z; } for (const c of near) { const n = this._normal(v, c.tri); c.rest = 0; for (let i = 0; i < 3; i++) c.rest += (R[c.p * 3 + i] - R[c.b * 3 + i]) * n[i]; c.row.fill(0); for (const [s, x, y, z] of this.use.get(c.p)) c.row[s] += x * n[0] + y * n[1] + z * n[2]; for (const [s, x, y, z] of this.use.get(c.b)) c.row[s] -= x * n[0] + y * n[1] + z * n[2]; } }
   }
   /** Rest gaps depend on the person and the face sliders. */
-  refresh() { const h = this.h; if (this.ver === h.shapeVersion) return; this.ver = h.shapeVersion; const R = h.shapeVersion ? h.rest : h.template, y = v => R[v * 3 + 1]; /* before the first frame the person's shape is not built yet */ this.lip.forEach(([u, l], i) => this.lip0[i] = Math.min(.0002, y(u) - y(l))); this.lip.forEach(([, l], i) => this.under[i] = this.edge[i] < 0 ? -1 : y(l) - y(this.edge[i])); this.lid.forEach(([u, l], i) => this.lid0[i] = clamp(y(u) - y(l), .004, .014)); this._depths(R); }
+  refresh() { const h = this.h; if (this.ver === h.shapeVersion) return; this.ver = h.shapeVersion; const R = h.shapeVersion ? h.rest : h.template, y = v => R[v * 3 + 1]; /* before the first frame the person's shape is not built yet */ this.lip.forEach(([u, l], i) => this.lip0[i] = Math.min(.0002, y(u) - y(l))); this.lip.forEach(([, l], i) => this.under[i] = this.edge[i] < 0 ? -1 : y(l) - y(this.edge[i])); this.lid.forEach(([u, l], i) => { this.lid0[i] = clamp(y(u) - y(l), .004, .014); this.wake[i] = u < 0 ? 0 : clamp(.7 * (AWAKE - y(u) + h.eyes[i][1]), 0, .0009) / Math.max(.001, this.lidRow[i][h.exprIndex['upper_lid_raiser' + (i ? '_r' : '_l')]]); }); this._depths(R); }
   dot(r, w) { let g = 0; for (let s = 0; s < 68; s++) g += r[s] * w[s]; return g; }
   /** Final pass over the 68 weights. blink [l,r] 0..1 closes that much of whatever opening is left; seal 0..1 presses the lips together; quiet 0..1 keeps a mere slit between them shut. */
   finish(w, blink, seal, quiet = 0) {

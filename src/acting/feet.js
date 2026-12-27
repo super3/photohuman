@@ -50,14 +50,17 @@ export class Feet {
   /** Once per frame. wish: where the body is now, { x, z } metres from where it stands at rest, and which way the pelvis faces. Without the lean this class itself asks for (`lean`, metres for the root during a step). */
   update(dt, wish) {
     const w = this.wish, was = [w.x, w.z, w.yaw]; w.x = wish.x; w.z = wish.z; w.yaw += wrap(wish.yaw - w.yaw); if (dt > 0) [w.x, w.z, w.yaw].forEach((x, k) => { this.pace[k] += (clamp((x - was[k]) / dt, -2, 2) - this.pace[k]) * (1 - Math.exp(-dt * 10)); });
-    if (this.goals || !this._ours(0) || !this._ours(1)) { this.step = null; return; } this.since += dt; if (!this.step) this._look(); const s = this.step; let to = [0, 0];
+    if (this.goals || !this._ours(0) || !this._ours(1)) { this.step = null; this._down(dt); this._lean([0, 0], dt); return; } this.since += dt; if (!this.step) this._look(); const s = this.step; let to = [0, 0];
     if (s) {
       const f = this[SIDES[s.i]], g = this[SIDES[1 - s.i]], u = Math.min(1, (s.t += dt) / STEP), k = smooth(.06, .94, u), A = s.from, B = s.to = this._home(s.i, this._soon((1 - u) * STEP + AHEAD)); f.x = A.x + (B.x - A.x) * k; f.z = A.z + (B.z - A.z) * k; f.yaw = A.yaw + (B.yaw - A.yaw) * k;
       f.up = A.up * (1 - k) + HIGH * Math.sin(Math.PI * u) ** 2; f.lift = A.lift * (1 - k) + HEEL * smooth(0, .3, u) * smooth(.85, .35, u); f.down = false; const [x, z] = [0, 2].map(c => this._goal(1 - s.i).ball[c] - this._goal(s.i).ball[c]), l = Math.hypot(x, z) || 1; if (u < .7) to = [x / l * OVER, z / l * OVER];
       if (u >= 1) { f.up = f.lift = 0; f.down = g.down = true; this.step = null; this.since = 0; }
     }
-    for (const k of [0, 1]) this.lean[k] = spring(this.sway[k], to[k], 9, 1, dt);
+    this._lean(to, dt);
   }
+  _lean(to, dt) { for (const k of [0, 1]) this.lean[k] = spring(this.sway[k], to[k], 9, 1, dt); }
+  /** A step that somebody else has broken off: the foot comes down where it is, or it would hang in the air for good. */
+  _down(dt) { const k = Math.exp(-dt * 14); for (const s of SIDES) { const f = this[s]; if (f.down && !f.up) continue; f.up *= k; f.lift *= k; if (f.up < 2e-4) { f.up = f.lift = 0; f.down = true; } } }
   _soon(t) { const w = this.wish, p = this.pace; return this._spot({ x: w.x + p[0] * t, z: w.z + p[1] * t, yaw: w.yaw + clamp(p[2] * t, -.8, .8) }); }
   /** Which spot is meant by a body that is here now: somebody who only sways stands where people stand when they appear, and not two centimetres beside it for good. */
   _spot({ x, z, yaw }) { const a = wrap(yaw), k = Math.max(smooth(.03, .06, Math.hypot(x, z)), smooth(.2, .4, Math.abs(a))); return { x: x * k, z: z * k, yaw: yaw - a + a * k }; }
