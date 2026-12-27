@@ -45,7 +45,7 @@ export class Steps {
     // sum of the shares of the steps = way in half strides; the first may be RAMP more than now, the last but one HALF
     const R = max(0, far / half - d / 2), d0 = d, share = (q, i, n) => min(T.d, q + RAMP, HALF + RAMP * (n - 1 - i)), cap = k => { let c = 0, q = d0; for (let i = 1; i < k; i++) c += q = share(q, i, k); return c; }; let n = d0 > .8 || R > .02 ? 2 : 1; while (cap(n) * 1.08 < R && n < 60) n++; const k = clamp(R / max(1e-6, cap(n)), 0, 1.08); let q = d0;
     for (let i = 1; i < n; i++) { q = share(q, i, n); if (L.length < 12) put(q * k, q * k, clamp(left, -BEND, BEND)); else L.push({ ...L.at(-1), a: q * k, d: q * k, yaw }); } put(0, 0, 0);
-    for (let i = 0; i < L.length; i++) { const a = i ? L[i - 1] : A, b = L[i], c = L[i + 1]; b.in = !(b.d - a.d > .15 && a.d > .1 || a.d - b.d > .15 && a.d < .8); b.out = !(c && (c.d - b.d > .15 && b.d > .1 || b.d - c.d > .15 && b.d < .8)); } return this._exact(L, w);
+    for (let i = 0; i < L.length; i++) { const a = i ? L[i - 1] : A, b = L[i], c = L[i + 1]; b.in = !(b.d - a.d > .15 && a.d > .1 || a.d - b.d > .15 && a.d < .8); b.out = !(c && (c.d - b.d > .15 && b.d > .1 || b.d - c.d > .15 && b.d < .8)); } if (g.keep) L[0].in = true; return this._exact(L, w);
   }
   /** Follows the plan in thought and spreads what is missing at its end over its steps, a hand's width for each at most: the rest is seen to at the next landing. */
   _exact(L, w) { const p = this.p, e = p.trace(L), x = w.to[0] - p.place[0] - e.x, z = w.to[1] - p.place[1] - e.z, n = L.length, m = max(1, L.filter(s => s.d > 0 || s === L[n - 1]).length), k = min(1, .08 * m / (hypot(x, z) || 1)); for (const s of L) if (s.d > 0 || s === L[n - 1]) { s.x = x * k / m; s.z = z * k / m; } return L; }

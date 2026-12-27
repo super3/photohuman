@@ -57,7 +57,7 @@ export class Player {
   /** Where in the half turn that belongs to a side its foot leaves the floor. */
   _leave(side) { let x = 0; this._mix(this.g.s); for (const n of this.nodes) if (n.w) x += n.w * (n.on[side][4] - 1 - side * .5); /* the left one lands at .5 and is up again by 1.09 */ return clamp(x, .01, .3); }
   /** Reads the plan for the step that begins now. */
-  _begin(keep = false) { const g = this.g; this.queue = this.plan?.() || []; g.B = this._full(g.A, this.queue.shift()); g.M = keep ? g.M : null; g.last = g.B.a <= 0 && !this.queue.length; this.stepNo++; }
+  _begin(keep = false) { const g = this.g; g.keep = keep; this.queue = this.plan?.() || []; g.B = this._full(g.A, this.queue.shift()); g.M = keep ? g.M : null; if (keep) g.B.in = true; /* it has its speed from M, not twice */ g.last = g.B.a <= 0 && !this.queue.length; this.stepNo++; }
   _full(A, B) { return B ? { x: 0, z: 0, in: true, out: true, b: B.a > 0 ? 1 : 0, ...B } : { ...A, x: 0, z: 0, in: false, out: false }; }
   /** The step that is on the way is planned again from here; what is changing goes on from the speed it has. */
   replan() { const g = this.g, q = this._now, M = {}, h = .004, l = (g.to - g.phi) / h, a = this._at(g.phi - h, {}), k = this._part(g.phi, g.B, g.from, g.to) - this._part(g.phi - h, g.B, g.from, g.to), j = this._slope(g.phi, g.from, g.to) - this._slope(g.phi - h, g.from, g.to); this._at(g.phi, q); for (const n of CH) M[n] = (q[n] - a[n]) * l; for (const n of ['x', 'z']) M[n] = (g.B[n] * k + (g.M ? g.M[n] * j : 0)) * l; g.M = M; g.A = { a: q.a, d: q.d, s: q.s, r: q.r, yaw: q.yaw, b: q.b }; g.from = g.phi; this._begin(true); }
