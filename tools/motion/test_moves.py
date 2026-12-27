@@ -5,7 +5,8 @@ from scipy.spatial import ConvexHull
 from app import *
 LIMIT=dict(force_cm=1.,travel_cm=.5,deep_mm=5.,step=.1,angle=.3,place_mm=1.); DEEP=dict(squat=4.,stand=4.)
 # what a movement must reach: name -> (what, target); 5 % either way
-TARGET=dict(walk=dict(speed=1.13,step=.604,floor=64),walk_slow=dict(speed=.8,step=.515,floor=66),walk_fast=dict(speed=1.5,step=.689,floor=62),run=dict(speed=2.64,step=.878,floor=39),run_slow=dict(speed=2.2,step=.751,floor=40.5),run_fast=dict(speed=3.2,step=1.035,floor=37),squat=dict(seconds=3.8,knee=115,thigh=78),jump=dict(seconds=3.21,air=.36,knee=95),side=dict(seconds=7.4))
+TARGET=dict(walk=dict(speed=1.13,step=.604,floor=64),walk_slow=dict(speed=.8,step=.515,floor=66),walk_fast=dict(speed=1.5,step=.689,floor=62),run=dict(speed=2.64,step=.878,floor=39),run_slow=dict(speed=2.2,step=.751,floor=40.5),run_fast=dict(speed=3.2,step=1.035,floor=37),squat=dict(seconds=3.8,knee=115,thigh=78),jump=dict(seconds=3.21,air=.36,knee=95),side=dict(seconds=7.4),
+    pushup=dict(seconds=2.8),down=dict(seconds=3.6),up=dict(seconds=4.3),curl_1=dict(seconds=3.1),curl_5=dict(seconds=3.8),curl_10=dict(seconds=5.2),wave=dict(seconds=5.67))
 def outside(poly,p): h=ConvexHull(poly); return max(0.,float((h.equations[:,:2]@p+h.equations[:,2]).max()))          # how far p lies outside a convex outline
 def check(folder,name):
     d=json.load(open(f'{folder}/{name}.json')); P,J=shape(d['person']['sliders']); bw=d['person']['mass_kg']*9.81; F=d['frames']; TT=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(F)]; bad=[]; n=out=0; far=go95=travel=0.; deep=-9.; say=[]; fl={}
@@ -24,15 +25,17 @@ def check(folder,name):
     ang={a:np.array(v) for a,v in d['angles'].items()}; r=np.array(d['root'])
     if d['loops']: a=max(abs(v[-1]-v[0]) for x,v in ang.items() if x[0]!='t' or x=='tilt'); p=np.abs(r[-1]-r[0]-[0,0,d['stride_m']]).max()*1e3; say.append('loop closes within %.2f degrees, %.2f mm%s%s'%(a,p,ok(a,LIMIT['angle']),ok(p,LIMIT['place_mm'])))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
-    moves=json.load(open(HERE+'/moves.json')); at=lambda n,f:(lambda e:(np.concatenate([np.array(e['pose'][k][f]) for k in sorted(e['pose'])]),np.array(e['root'][f])))(json.load(open(f'{folder}/{n}.json')))
+    moves=json.load(open(HERE+'/moves.json')); at=lambda n,f:(lambda e:(np.concatenate([np.array(e['pose'][k][f] if k in e['pose'] else [0,0,0]) for k in NAMES]),np.array(e['root'][f])))(json.load(open(f'{folder}/{n}.json')))
     def join(a,fa,b,fb):
         if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']),ok(q,LIMIT['place_mm'])))
     m=moves.get(name,{})
     if 'then' in m: join(name,-1,m['then'],0)
-    if name in('squat_in','side_in','jump'): join(name,0,'stand',0)
+    if name in('squat_in','side_in','jump','down','wave'): join(name,0,'stand',0)
+    if name=='up': join('pushup',0,'up',0)
     def leg(f): x=places(TT[f],J); v=x[IX['right_knee']]-x[IX['right_leg']]; return np.degrees(np.arctan2(v[2],-v[1])) # thigh against the vertical, forwards
     i=int(np.argmin(r[:,1])); have=dict(speed=d.get('speed'),step=d['stride_m']/2,floor=100*np.mean(fl['right'][:-1]>.03),seconds=d['seconds'],air=np.mean((fl['right']+fl['left'])<.03)*d['seconds'],knee=ang['knee_r'].max(),thigh=leg(i))
     for a,t in TARGET.get(name,{}).items(): e=abs(have[a]/t-1); say.append('%s %.3g (target %.3g)%s'%(a,have[a],t,ok(e,.05)))
     if name in('squat','jump','side'): y=lambda f:places(TT[f],J); w=lambda f:(lambda v:np.degrees(np.arctan2(np.array([v[2],v[0]]),v[1])))(y(f)[IX['neck']]-y(f)[IX['hips']]); z=w(0) if name!='side' else 0*w(0); say.append('hips %.1f cm lower, head %.1f; trunk (hips to neck) %.0f degrees forwards, most %.0f sideways'%(100*(r[0,1]-r[i,1]),100*(y(0)[IX['head'],1]-y(i)[IX['head'],1]),w(i)[0]-z[0],max(abs(w(f)[1]) for f in range(0,F,6))))
+    if d.get('collar'): import test_hands; test_hands.check(d,P,J,bad,say,LIMIT)          # movements with hands on the floor or a weight
     print(('RIGHT ' if not bad else 'WRONG ')+name+': '+'; '.join(say)); return len(bad)
 if __name__=='__main__': sys.exit(sum(check(sys.argv[1],n) for n in sys.argv[2:])>0)

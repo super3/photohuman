@@ -17,7 +17,7 @@ def planted(d,P,J):
     for s in('left','right'):
         own=np.isin(I,[IX[s+'_foot'],IX[s+'_toe_base']])*W; V=np.where((own.sum(1)>.6)&(P[:,1]<.03))[0]; z=P[V,2]; heel=V[z<np.percentile(z,25)]; ball=V[(z>np.percentile(z,55))&(z<np.percentile(z,80))]; load=np.array(d['floor'][s]['force'])[:F,1]>.04*bw
         for n,v in(('heel',heel),('ball',ball)):
-            y=np.array([np.percentile(skin(P[v],I[v],W[v],t)[:,1],10) for t in T]); on=load&(y<np.percentile(y,3)+.007); e=[]; k=np.where(on&~np.roll(on,1))[0] if d['loops'] else np.where(on&~np.r_[False,on[:-1]])[0]
+            y=np.array([np.percentile(skin(P[v],I[v],W[v],t)[:,1],10) for t in T]); on=load&(y<min(np.percentile(y,3)+.007,.02)); e=[]; k=np.where(on&~np.roll(on,1))[0] if d['loops'] else np.where(on&~np.r_[False,on[:-1]])[0]
             for a in k:
                 b=a
                 while on[(b+1)%F if d['loops'] else min(b+1,F-1)] and b-a<F and (d['loops'] or b<F-1): b+=1
@@ -30,23 +30,26 @@ def code(x):
 def pack(folder,name,out):
     d=json.load(open(f'{folder}/{name}.json')); P,J=shape(d['person']['sliders']); leg=float(np.linalg.norm(J[IX['left_leg']]-J[IX['left_knee']])+np.linalg.norm(J[IX['left_knee']]-J[IX['left_foot']])); loop=bool(d['loops']); n=max(8,round(d['seconds']*DENSE.get(name.split('_')[0],FPS))); n+=0 if loop else 1; F=d['frames']; st=d['stride_m']/leg
     A=np.concatenate([np.array(d['pose'].get(j,np.zeros((F,3)))) for j in JOINTS],1); R=np.array(d['root'])/leg; bw=d['person']['mass_kg']*9.81; lay=[['root',3,1e4],['pose',len(JOINTS)*3,1e4],['floor',10,1e4]]; step=np.zeros(3); step[2]=st
-    fl=[]
-    for s in('left','right'):
-        f=np.array(d['floor'][s]['force'])/bw; w=np.array([x if x else [np.nan,np.nan] for x in d['floor'][s]['where']],float)/leg; r=np.array(d['root'])/leg; w=np.c_[w[:,0]-r[:,2],-w[:,1]-r[:,0]]; ok=~np.isnan(w[:,0]); w=np.stack([np.interp(np.arange(F),np.where(ok)[0],w[ok,k]) for k in(0,1)],1) if ok.any() else np.zeros((F,2)); fl.append(np.c_[-f[:,2],f[:,1],f[:,0],w[:,1],w[:,0]])  # force sideways, up, forwards in body weights; place sideways, forwards from the hips' root in leg lengths
-    X=np.concatenate([resample(R,n,loop,step),resample(A,n,loop,0*A[0]),resample(np.concatenate(fl,1),n,loop,0)],1); Q=np.round(X*1e4).astype(int); assert abs(Q).max()<32768; b=b''.join(code(Q[:,k]) for k in range(Q.shape[1]))
-    has=[k for k in KEYS if k in d['groups']]; E=np.concatenate([np.stack([np.array(d['groups'][k][s]['activity']) for s in('left','right')],1) for k in has],1); E=np.clip(np.round(resample(E,n,loop,0)*255),0,255).astype(int); 
+    def push(D):                                        # what the floor gives feet or palms, left and right
+      fl=[]
+      for s in('left','right'):
+        f=np.array(D[s]['force'])/bw; w=np.array([x if x else [np.nan,np.nan] for x in D[s]['where']],float)/leg; r=np.array(d['root'])/leg; w=np.c_[w[:,0]-r[:,2],-w[:,1]-r[:,0]]; ok=~np.isnan(w[:,0]); w=np.stack([np.interp(np.arange(F),np.where(ok)[0],w[ok,k]) for k in(0,1)],1) if ok.any() else np.zeros((F,2)); fl.append(np.c_[-f[:,2],f[:,1],f[:,0],w[:,1],w[:,0]])
+      return np.concatenate(fl,1)                       # force sideways, up, forwards in body weights; place sideways, forwards from the hips' root in leg lengths
+    X=np.concatenate([resample(R,n,loop,step),resample(A,n,loop,0*A[0]),resample(push(d['floor']) if 'floor' in d else np.zeros((F,10)),n,loop,0)],1); Q=np.round(X*1e4).astype(int); assert abs(Q).max()<32768; b=b''.join(code(Q[:,k]) for k in range(Q.shape[1]))
+    has=[k for k in KEYS if k in d.get('groups',{})]; E=np.concatenate([np.zeros((F,0))]+[np.stack([np.array(d['groups'][k][s]['activity']) for s in('left','right')],1) for k in has],1); E=np.clip(np.round(resample(E,n,loop,0)*255),0,255).astype(int); 
     for k in range(E.shape[1]): v=np.diff(np.r_[0,E[:,k]]); v=(v+128)%256-128; b+=np.where(v<0,-2*v-1,2*v).astype(np.uint8).tobytes()
+    if 'palms' in d: Y=np.round(resample(push(d['palms']),n,loop,0)*1e4).astype(int); b+=b''.join(code(Y[:,k]) for k in range(10))        # the palms last: a reader that does not know them stops before
     with open(f'{out}/{name}.bin','wb') as f:
         with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=9,mtime=0) as z: z.write(b)
-    return dict(_leg=leg,file=name+'.bin',bytes=os.path.getsize(f'{out}/{name}.bin'),loop=loop,seconds=d['seconds'],frames=n,stride=round(st,4),speed=round(st/d['seconds'],4) if loop and st else 0,groups=has,planted=planted(d,P,J))
+    return dict(_leg=leg,file=name+'.bin',bytes=os.path.getsize(f'{out}/{name}.bin'),loop=loop,seconds=d['seconds'],frames=n,stride=round(st,4),speed=round(st/d['seconds'],4) if loop and st else 0,groups=has,planted=planted(d,P,J) if 'floor' in d else {})
 def unpack(path,m):
     """the file read again, as the app does: channels, effort"""
-    b=np.frombuffer(gzip.open(path).read(),np.uint8).astype(int); n=m['frames']; a=3+len(JOINTS)*3+10; g=len(m['groups'])*2; X=b[:2*n*a].reshape(a,2,n); z=X[:,0]|X[:,1]<<8; X=np.cumsum((z>>1)^-(z&1),1); X=((X+32768)%65536-32768)/1e4; z=b[2*n*a:].reshape(g,n); return X.T,((np.cumsum((z>>1)^-(z&1),1)&255)/255).T
+    b=np.frombuffer(gzip.open(path).read(),np.uint8).astype(int); n=m['frames']; a=3+len(JOINTS)*3+10; g=len(m['groups'])*2; X=b[:2*n*a].reshape(a,2,n); z=X[:,0]|X[:,1]<<8; X=np.cumsum((z>>1)^-(z&1),1); X=((X+32768)%65536-32768)/1e4; z=b[2*n*a:2*n*a+g*n].reshape(g,n); return X.T,((np.cumsum((z>>1)^-(z&1),1)&255)/255).T
 def error(d,m,path):
     """largest difference to the full file at its own moments: degrees, millimetres, effort"""
     X,E=unpack(path,m); n=m['frames']; F=d['frames']; L=m['loop']; t=np.arange(F)/(F-1)*(n if L else n-1); i=np.minimum(np.floor(t).astype(int),n-(1 if L else 2)); f=(t-i)[:,None]; st=np.zeros(X.shape[1]); st[2]=m['stride']; at=lambda Y,s,j:(Y[j%n]+(j//n)[:,None]*s if L else Y[np.clip(j,0,n-1)]); w=(-f**3+2*f**2-f)/2,(3*f**3-5*f**2+2)/2,(-3*f**3+4*f**2+f)/2,(f**3-f**2)/2; mix=lambda Y,s:sum(w[k]*at(Y,s,i+k-1) for k in range(4)); x,e=mix(X,st),np.clip(mix(E,0),0,1)
-    P=np.concatenate([np.array(d['pose'].get(j,np.zeros((F,3)))) for j in JOINTS],1); G=np.concatenate([np.stack([np.array(d['groups'][k][s]['activity']) for s in('left','right')],1) for k in m['groups']],1); return np.degrees(np.linalg.norm((x[:,3:3+P.shape[1]]-P).reshape(F,-1,3),axis=2).max()),np.linalg.norm(x[:,:3]*m['_leg']-np.array(d['root']),axis=1).max()*1e3,np.abs(e-G).max()
+    P=np.concatenate([np.array(d['pose'].get(j,np.zeros((F,3)))) for j in JOINTS],1); G=np.concatenate([np.zeros((F,0))]+[np.stack([np.array(d['groups'][k][s]['activity']) for s in('left','right')],1) for k in m['groups']],1); return np.degrees(np.linalg.norm((x[:,3:3+P.shape[1]]-P).reshape(F,-1,3),axis=2).max()),np.linalg.norm(x[:,:3]*m['_leg']-np.array(d['root']),axis=1).max()*1e3,np.abs(e-G).max(initial=0)
 if __name__=='__main__':
     out,folder,*names=sys.argv[1:]; os.makedirs(out,exist_ok=True); path=out+'/index.json'; old=json.load(open(path))['moves'] if os.path.exists(path) else {}; MOVES=json.load(open(HERE+'/moves.json')); new={}
-    for n in names: m=pack(folder,n,out); d=json.load(open(f'{folder}/{n}.json')); e=error(d,m,f'{out}/{n}.bin'); LEG=round(m.pop('_leg'),4); m.update({k:v for k,v in MOVES.get(n,{}).items() if k not in('loop','usual')}); m.update({k:d[k] for k in('exits','hands','free','load','joints') if k in d}); new[n]=m; print('%-15s %5d bytes, %3d pictures, %.2f s; error %.2f degrees, %.2f mm, effort %.3f; planted %s'%(n,m['bytes'],m['frames'],m['seconds'],*e,json.dumps(m['planted'])))
+    for n in names: m=pack(folder,n,out); d=json.load(open(f'{folder}/{n}.json')); e=error(d,m,f'{out}/{n}.bin'); LEG=round(m.pop('_leg'),4); m.update({k:v for k,v in MOVES.get(n,{}).items() if k not in('loop','usual')}); m.update({k:d[k] if k!='palms' else 1 for k in('exits','hands','free','load','joints','add','hold','marks','fingers','palms','collar') if k in d}); new[n]=m; print('%-15s %5d bytes, %3d pictures, %.2f s; error %.2f degrees, %.2f mm, effort %.3f; planted %s'%(n,m['bytes'],m['frames'],m['seconds'],*e,json.dumps(m['planted'])))
     old.update(new); order=[n for n in MOVES if n in old]+sorted(n for n in old if n not in MOVES); ix=dict(format=1,about='Movements worked out by our own solver from body weight, joints and muscles. Averages of published measurements guided walk, run and squat weakly. No recording of a person is played back.',joints=JOINTS,groups=KEYS,leg='leg length = hip to knee + knee to ankle (metres: of the body it was solved for); root, stride, speed (per second) and places on the floor are in leg lengths, forces in body weights, turns in radians (axis times angle, as human.pose)',metres=LEG,scale=1e4,moves={n:old[n] for n in order}); json.dump(ix,open(path,'w'),separators=(',',':')); print('index.json',os.path.getsize(path),'bytes; all together',sum(m['bytes'] for m in ix['moves'].values()))

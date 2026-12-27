@@ -88,7 +88,7 @@ class Moment:
         nq=s.nq=len(s.fd); s.nm=0; ns=3*len(sites); z=ca.SX.sym('z',3*nq+ns); s.nz=3*nq+ns; c=[0,nq,2*nq,3*nq,3*nq,3*nq,3*nq,3*nq,3*nq+ns]; s.sl=dict(zip(('q','v','a','act','F','dF','e','s'),[slice(c[i],c[i+1]) for i in range(8)])); S=ca.DM(sp.csc_matrix(s.S)); qr,vr,ar=[z[s.sl[k]]*f for k,f in(('q',1.),('v',SV),('a',SA))]; q,v,a=[ca.mtimes(S,x) for x in(qr,vr,ar)]; bw=B.total*9.81; F={}
         for i,n in enumerate(sites): F[n]=z[s.sl['s']][3*i:3*i+3]*bw/2; 
         if sym: F.update({n[:-1]+'l':F[n]*ca.DM([1,1,-1]) for n in sites})
-        tau,o=laws(B,q,v,a,F); p=ca.SX.sym('p',2*nq+4*len(sites)+nx+1); s.np=p.numel(); s.px=2*nq+4*len(sites); st=strength(B); eq=[tau[j]/50 for j in((0,1,3) if sym else range(6))]; eq=ca.vertcat(*eq); s.neq=eq.numel()
+        tau,o=laws(B,q,v,a,F); p=ca.SX.sym('p',2*nq+4*len(sites)+nx); s.np=p.numel(); s.px=2*nq+4*len(sites); st=strength(B); eq=[tau[j]/50 for j in((0,1,3) if sym else range(6))]; eq=ca.vertcat(*eq); s.neq=eq.numel()
         l=0; nt=0
         for j in range(6,N2):
             k=base(DOF2[j]); w=W.get(k,1.)
@@ -101,8 +101,7 @@ class Moment:
             for bd,d in(('foot',.085),('toes',.080),('shank',.095)): x=o['K'][bd+'_r']['pos']-o['K'][bd+'_l']['pos']; ineq.append(ca.sumsqr(x)*10); s.ilo.append(d*d*10)
             for k in 'rl': ineq.append(o['K']['shank_'+k]['pos'][1]*10); s.ilo.append(.62)       # a knee is 5 cm thick
         h=o['K']['head']; up=h['R'][:,1]; l=l+W.get('headrate',.01)*ca.sumsqr(h['w'])
-        if extra: l2,i2,lo2=extra(s,q,v,a,tau,o,p[s.px:-1]); l=l+l2; ineq+=i2; s.ilo+=lo2
-        l=l*p[-1]                                        # the share of time this moment stands for: without it the solver saves effort at every third point, which counts for little time, and the forces chatter
+        if extra: l2,i2,lo2=extra(s,q,v,a,tau,o,p[s.px:]); l=l+l2; ineq+=i2; s.ilo+=lo2
         s.nin=len(ineq); s.nc=s.neq+s.nin; con=ca.vertcat(eq,*ineq); lf=ca.SX.sym('lf'); lc=ca.SX.sym('lc',s.nc); t0=time.time(); Jc=ca.jacobian(con,z); s.f=ca.Function('f',[z,p],[l,con]); s.g=ca.Function('g',[z,p],[l,con,ca.gradient(l,z),Jc]); H=ca.triu(ca.hessian(lf*l+ca.dot(lc,con),z)[0]); s.h=ca.Function('h',[z,p,lf,lc],[H]); s.Jsp,s.Hsp=Jc.sparsity(),H.sparsity()
         s.out=ca.Function('out',[z],[q,v,a,tau,ca.horzcat(*[F[n] if n in F else ca.SX.zeros(3) for n in B.site]),ca.horzcat(*[o['at'][n] for n in B.site])],['z'],['q','v','a','tau','F','at']); print('moment: %d variables, %d conditions, %d %d %d nodes, %.0f s'%(s.nz,s.nc,s.f.n_instructions(),s.g.n_instructions(),s.h.n_instructions(),time.time()-t0),flush=True)
 class Move:
@@ -115,8 +114,7 @@ class Move:
         lo,hi=np.tile(lo,(P,1)),np.tile(hi,(P,1)); pr.special=[]; C=stand(t); near=stand(np.clip(t+.02,0,T)); back=stand(np.clip(t-.02,0,T)); Z=np.zeros((P,nz)); Z[:,pt.sl['q']]=cs(t); Z[:,pt.sl['v']]=cs(t,1)/5.; Z[:,pt.sl['a']]=cs(t,2)/50.; n_on=sum(C[n][1]>.5 for n in sites)
         for i,n in enumerate(sites):
             pl,on=C[n]; j=pt.sl['s'].start+3*i; p[:,2*nq+4*i:2*nq+4*i+3]=pl; p[:,2*nq+4*i+3]=on; off=on<.5; lo[:,j:j+3]=[-2,0,-2]; hi[:,j:j+3]=[2,3,2]; lo[off,j:j+3]=hi[off,j:j+3]=0; Z[:,j+1]=np.where(off,0,1/np.maximum(n_on,1)*(1 if sym else 2))
-        if xp is not None: p[:,pt.px:-1]=xp(t)
-        r6=np.sqrt(6); p[:,-1]=np.tile([(16-r6)/12,(16+r6)/12,1/3.],N)
+        if xp is not None: p[:,pt.px:]=xp(t)
         lb=np.full(pr.n,-np.inf); ub=np.full(pr.n,np.inf); x0=np.zeros(pr.n); x0[0]=lb[0]=ub[0]=T; o=pr.o0; m=pr.nx0; lb[o:o+m],ub[o:o+m]=lo[0][pr.st],hi[0][pr.st]; x0[o:o+m]=np.r_[cs(0),cs(0,1)/5.]; lb[pr.oZ:]=lo.ravel(); ub[pr.oZ:]=hi.ravel(); x0[pr.oZ:]=np.clip(Z,lo,hi).ravel(); a,b=pr.state(0),pr.state(N); k=np.arange(m)
         if loop: pr.linear(np.r_[k,k],np.r_[a,b],np.r_[np.ones(m),-np.ones(m)],0*k,0*k)
         if ends:                                        # first and last picture given: (angles, speeds) or None
@@ -197,7 +195,7 @@ def save(B,file,out,name,about,fps=60,hands=None,fingers=None,exits=None,smooth=
         k=[names.index(x+'_'+o) for x in kinds if x+'_'+o in names]; f=F[:,k].sum(1); w=[None if f_[1]<8 else [round(float((F[i,k,1]*at[i,k,0]).sum()/f_[1]),4),round(float((F[i,k,1]*at[i,k,2]).sum()/f_[1]),4)] for i,f_ in enumerate(f)]; return dict(force=r(f,1),where=w)
     deg=np.degrees(Q); deg[:,:3]=Q[:,:3]; J=dict(name=name,about=about+' Muscle effort is an estimate, not a medical measurement.',person=dict(height_m=round(B.height,3),mass_kg=round(B.mass,1),sliders=json.loads(str(np.load(B.file)['sliders']))),seconds=round(T,4),frames=n+1,frames_per_second=fps,loops=loop,stride_m=0,
       notes=dict(angles='as export.py; more: collar_up + lifts the shoulder, collar_fwd + forwards, turn + palm outwards and up, wrist + bends back, wrist_side + towards the thumb. Zero of these five = the standing pose.',palms='force of the floor on each palm, newton, and where, as floor',how=notes),time=r(g,4),rest={k:round(float(np.degrees(x)),2) for k,x in zip(DOF2,B.rest)},angles={k:r(deg[:,i],4 if i<3 else 2) for i,k in enumerate(DOF2)},pose={k:r(x,5) for k,x in pose.items()},root=r(root,5),
-      muscles={m:dict(name=FULL[m[:-2]],side='left' if m[-1]=='l' else 'right',strength_N=round(float(M.fmax[i])),activity=r(A[:,i],3),force=r(Fr[:,i]*M.fmax[i],1)) for i,m in enumerate(M.names)},groups=grp,floor={side:under(o,('heel','in','out','toe')) for side,o in(('left','l'),('right','r'))},torque={k:r(Tq[:,i],1) for i,k in enumerate(DOF2) if i>2},load=B.load,**({'palms':{side:under(o,('palm','index','little','tip')) for side,o in(('left','l'),('right','r'))},'hands':hands} if hands else {}),**({'fingers':fingers} if fingers else {}),**({'exits':exits} if exits else {}),**more)
+      muscles={m:dict(name=FULL[m[:-2]],side='left' if m[-1]=='l' else 'right',strength_N=round(float(M.fmax[i])),activity=r(A[:,i],3),force=r(Fr[:,i]*M.fmax[i],1)) for i,m in enumerate(M.names)},groups=grp,floor={side:under(o,('heel','in','out','toe')) for side,o in(('left','l'),('right','r'))},torque={k:r(Tq[:,i],1) for i,k in enumerate(DOF2) if i>2},load=B.load,collar=True,**({'palms':{side:under(o,('palm','index','little','tip')) for side,o in(('left','l'),('right','r'))},'hands':hands} if hands else {}),**({'fingers':fingers} if fingers else {}),**({'exits':exits} if exits else {}),**more)
     json.dump(J,open(out,'w'),separators=(',',':')); print(out,os.path.getsize(out)//1024,'KB',n+1,'frames; torque no muscle could give: most %.1f Nm (%s)'%(abs(Rest).max(),[DOF[j] for j in range(6,34) if j in static.MUS][int(np.unravel_index(abs(Rest).argmax(),Rest.shape)[1])])); return J
 def standing(B,file='stand.npz'):
     """the standing pose of spot.py with five more angles a side (0: as the app stands), and where its feet are"""

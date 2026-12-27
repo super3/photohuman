@@ -13,5 +13,14 @@
  "side_in": {"then": "side"},
  "side": {"enter": "side_in", "leave": ["side_out_right", "side_out_left"]},
  "side_out_right": {"then": "stand"},
- "side_out_left": {"then": "stand"}
+ "side_out_left": {"then": "stand"},
+ "down": {"then": "pushup"},
+ "pushup": {"enter": "down", "leave": "up"},
+ "up": {"then": "stand"},
+ "curl_1": {"family": "curl"},
+ "curl_5": {"family": "curl", "usual": true},
+ "curl_10": {"family": "curl"},
+ "wave": {"then": "stand"},
+ "arms_up": {"layer": true},
+ "arms_out": {"layer": true}
 }
