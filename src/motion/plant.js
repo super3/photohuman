@@ -64,7 +64,7 @@ export class Plant {
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
       else { if (f.down || f.n !== c.n) { if (f.down) { this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true); } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) { f.stamp = p.stepNo; this._landing(k, p, f); } this._flies(k, f, own, c.u, c); }
       if (n.pitch < -.06) c.ball = false; // it rolls off over the toes
-      f.n = c.n; if (!c.down) this._near(L, n, own, D); else if (c.set < 1) this._heels(k, f, own, D, 1 - c.set, c.toe);
+      f.n = c.n; if (!c.down) this._near(L, n, own, D); else if (c.set < 1) { this._heels(k, f, own, D, 1 - c.set, c.toe); if (c.toe && c.set === 0) this._near(L, n, own, D + .001); } // on the very tip of the toes no heel can help any more: the last millimetres the foot comes along
       const G = this.goals[SIDES[k]]; G.ball[0] = n.x - X; G.ball[1] = n.y; G.ball[2] = n.z - Z; for (let i = 0; i < 4; i++) G.q[i] = T[8 + i]; G.lift = n.lift;
       // is the leg long enough for this?
       rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); const ax = n.x + v[0] - own.hx, ay = n.y + v[1] - own.hy, az = n.z + v[2] - own.hz, flat = ax * ax + az * az, miss = -ay - sqrt(max(0, D * D - flat)); f.short = miss; need = this._most(need, miss - (c.down ? 0 : .03));

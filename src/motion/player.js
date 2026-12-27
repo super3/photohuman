@@ -20,7 +20,7 @@ export class Player {
     this.pose = new Float32Array(this.nP); this.root = new Float32Array(3); this.yaw = 0; this.went = new Float64Array(2); this.place = new Float64Array(2); // place: how far she has come, metres; went: in this picture
     this.last = new Float32Array(this.nP + 3); this.off = new Float32Array(this.nP + 3); this.offV = new Float32Array(this.nP + 3); this.vel = new Float32Array(this.nP + 3); this.offOn = false;
     this.effort = new Float32Array(index.groups.length * 2); this.feet = SIDES.map((_, i) => ({ i, down: true, heel: true, ball: true, flat: 1, set: 1, u: 0, land: null, lead: 0, n: 0, from: 0, to: 0 }));
-    this.out = new Float32Array(this.nP); this.nh = new Float32Array(6); this.free = false; this.hands = [false, false]; this.load = 0; this.hang = [[.29, -.95, -.05], [-.29, -.95, -.05]]; this._now = {}; this._L = { pose: new Float32Array(this.nP), root: new Float32Array(3), x: 0, z: 0, yaw: 0, home: null, lead: 0, H: { x: 0, z: 0, yaw: 0 } };
+    this.out = new Float32Array(this.nP); this.nh = new Float32Array(6); this.free = false; this.go = [1, 0]; this.hands = [false, false]; this.load = 0; this.hang = [[.29, -.95, -.05], [-.29, -.95, -.05]]; this._now = {}; this._L = { pose: new Float32Array(this.nP), root: new Float32Array(3), x: 0, z: 0, yaw: 0, home: null, lead: 0, H: { x: 0, z: 0, yaw: 0 } };
     this.leg = REF; this.t = 0; this.stepNo = 0; this.nodes = []; this.arm = new Float64Array(2); this.look = new Float64Array(4); this.w = new Float32Array(this.nP + 3).fill(1); this.Q = new Float64Array(32); this.up = new Float64Array(4); this.wantUp = 0; this.reset();
   }
   /** At rest, facing the front, no way gone. */
@@ -111,7 +111,7 @@ export class Player {
   }
   // ---------- on the spot ----------
   /** Begins a movement on the spot, from standing: its way in first, if it has one. */
-  start(id) { const m = this.ix.moves[id]; this.mode = 'move'; this.id = id; this.way = this.rate1 = 1; this.leaving = false; this.load = m.load || 0; this._clip(this.clips[m.enter] ? m.enter : id); }
+  start(id) { const m = this.ix.moves[id]; this.mode = 'move'; this.id = id; this.way = this.go[0] = 1; this.go[1] = 0; this.leaving = false; this.load = m.load || 0; this._clip(this.clips[m.enter] ? m.enter : id); }
   /** Kilograms in the hands, for movements that are made with a weight. */
   setLoad(w) { const m = this.ix.moves[this.id]; if (this.mode === 'move' && m?.load) this.load = w ?? m.load; }
   _clip(name, t = 0) { this.clip = this.clips[name]; this.part = name; this.fit?.(this.clip); /* plant.js: how high the body is with these legs and shoes */ this.t = t; this.fresh = true; }
@@ -128,7 +128,7 @@ export class Player {
   /** The way out that belongs to the k-th of these moments. */
   _out(k) { const L = this.ix.moves[this.id].leave; return Array.isArray(L) ? L[max(0, k)] : L; }
   _move(dt) {
-    let c = this.clip, T = c.seconds; this.rate1 += (this.way - this.rate1) * (1 - exp(-dt * 11)); const u0 = this.t / T; this.t += dt * this.rate1; let u = this.t / T; if (u <= 0 && this.rate1 < 0) { const n = this.ix.moves[this.id].enter; if (this.part !== this.id || !this.clips[n]) return this._stop(); this._clip(n); this.t = this.clip.seconds; } // back through the way in
+    let c = this.clip, T = c.seconds; const v = follow(this.go, 0, this.way, 12, 1, dt); /* turning round in the middle takes its time */ const u0 = this.t / T; this.t += dt * v; let u = this.t / T; if (u <= 0 && v < 0) { const n = this.ix.moves[this.id].enter; if (this.part !== this.id || !this.clips[n]) return this._stop(); this._clip(n); this.t = this.clip.seconds; } // back through the way in
     if (c !== this.clip) { } else if (c.loop) { if (this.leaving) { const E = this._exits(c), k = E.findIndex(e => u0 <= e && u >= e || u >= e + 1 || this.way < 0 && e > 0 && u0 >= e && u <= e), n = this._out(k); if (k >= 0) { if (!this.clips[n]) return this._stop(); this._clip(n, 0); this.out1 = n; this.way = clamp(this.clip.seconds / 1.1, 1, 1.5); } } if (this.clip === c && u >= 1) { this.t -= T; u -= 1; } }
     else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); const rest = this.t - T; this._clip(this.id, rest); if (this.leaving) { const k = this._exits(this.clip).indexOf(0), n = this._out(k); if (k >= 0 && this.clips[n]) { this._clip(n, rest); this.out1 = n; } else { this.leaving = false; this.leave(); } } }
     if (c !== this.clip) { c = this.clip; T = c.seconds; } u = clamp(this.t / T, 0, 1);
