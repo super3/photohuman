@@ -7,11 +7,14 @@ import { keepSkin } from '../muscles/anatomy.js';
 
 /** Colours of effort: [square root of the effort, colour], the same for everybody and every movement. Our own scale: lightness rises all the way, so it also works without colour vision. */
 export const SCALE = [[0, '#3a1f1d'], [.05, '#4a2320'], [.15, '#6d2a1c'], [.25, '#9a3416'], [.35, '#c84412'], [.45, '#e65f10'], [.55, '#f77f12'], [.7, '#fda31c'], [.85, '#fdc53a'], [1, '#f9e27a']];
-const REST = .03, TENDON = '#b9b3a4', BONE = '#d8d2c2', GRISTLE = '#c4c6be', luma = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
-/** The light that the film curve of the last pass (post.glsl.js, TONEMAP) turns into this colour on the screen: its steps backwards, at the usual settings. */
+const REST = .03, TENDON = '#b9b3a4', BONE = '#d8d2c2', GRISTLE = '#bdb8a8', TOOTH = '#e4e0d4', luma = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+const lin = hex => [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, pale = l => .89 * (1 - .8 * smooth((l - .5) / .4));
+/** The film curve of the last pass (post.glsl.js, TONEMAP) at the usual settings, and the same backwards: the light it turns into colour c. */
+const film = c => { c = c.map(x => x + .0045); let l = luma(c); c = c.map(x => { x = l + (x - l) * .91; return Math.min(1, x * (1.2236 * x + .0298) / (x * (1.1879 * x + .0492) + .0999)); }); l = luma(c); return c.map(x => l + (x - l) * pale(l)); };
+const light = c => { let l = luma(c); const s = pale(l); c = c.map(x => { const y = Math.min(.98, Math.max(0, l + (x - l) / s)), a = 1.2236 - 1.1879 * y, b = .0298 - .0492 * y; return (-b + Math.sqrt(b * b + 4 * a * .0999 * y)) / (2 * a); }); l = luma(c); return c.map(x => Math.max(0, l + (x - l) / .91 - .0045)); };
+/** The light that ends up as this colour on the screen. The curve lets no colour through that has hardly any blue: then as much more green that an orange stays an orange and does not turn pink. */
 export function toned(hex) {
-  let c = [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), l = luma(c); const t = Math.min(1, Math.max(0, (l - .5) / .4)), s = .89 * (1 - .8 * t * t * (3 - 2 * t));
-  c = c.map(x => { const y = Math.min(.98, Math.max(0, l + (x - l) / s)), a = 1.2236 - 1.1879 * y, b = .0298 - .0492 * y; return (-b + Math.sqrt(b * b + 4 * a * .0999 * y)) / (2 * a); }); l = luma(c); return c.map(x => Math.max(0, l + (x - l) / .91 - .0045));
+  const to = lin(hex), c = to.slice(), g = 1 / 2.2, h = v => (v[1] ** g - v[2] ** g) / (v[0] ** g - v[2] ** g); if (film(light(to))[2] > to[2] + .004) for (let i = 0; i < 12; i++) { const o = film(light(c)), b = o[2] ** g; c[1] *= ((b + (o[0] ** g - b) * h(to)) ** 2.2 / o[1]) ** .7; } return light(c);
 }
 const vec = c => `vec3(${c.map(x => x.toFixed(5)).join()})`, col = h => vec(toned(h));
 const VERT = `layout(location=0) in vec2 aFib;layout(location=1) in vec4 aLook;layout(location=2) in uvec4 aWho;uniform sampler2D tAPos,tAPrev,tANrm;uniform vec4 uEff[25];out vec4 vLook;out vec3 vFib,vDir;flat out uint vKind;
@@ -23,7 +26,7 @@ const FRAG = `in vec4 vLook;in vec3 vFib,vDir;flat in uint vKind;uniform float u
 const float AT[${SCALE.length}]=float[](${SCALE.map(s => s[0].toFixed(2)).join()});const vec3 CO[${SCALE.length}]=vec3[](${SCALE.map(s => col(s[1])).join()});
 vec3 heat(float d){vec3 c=CO[0];for(int i=1;i<${SCALE.length};i++)c=mix(c,CO[i],saturate((d-AT[i-1])/(AT[i]-AT[i-1])));return c;}
 void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);float v=vLook.x,ten=vLook.y,ao=vLook.z,d=vLook.w,nz=ign(gl_FragCoord.xy,uTime.z),glow=0.,rough=.52,F0=.035;vec3 base;bool bony=vKind>1u;
- if(bony){base=vKind==2u?${col(BONE)}:${col(GRISTLE)};ao=mix(ao,1.,uBare);rough=.6;}
+ if(bony){base=vKind==2u?${col(BONE)}:vKind==4u?${col(TOOTH)}:${col(GRISTLE)};ao=mix(ao,1.,uBare);rough=.6;}
  else{base=heat(d);glow=smoothstep(.3,.9,d);
   float w=max(length(fwidth(vFib)),1e-4),on=uFine*(1.-smoothstep(.5,1.6,w));if(on>0.){float n=.6*vnoise(vFib)+.4*vnoise(vFib*vec3(2.3,2.3,1.5)+9.);base*=1.+.75*(n-.5)*on;ao*=1.-.25*on*(1.-n);}
   float t=vKind==1u?max(.5,ten):ten;base=mix(base,${col(TENDON)},.85*t);glow*=1.-t;}
