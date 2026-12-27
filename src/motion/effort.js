@@ -208,8 +208,8 @@ export class Effort {
       for (let i = 0; i < 4; i++) M[i] = T[t + 6 + i] * u; share(R, M, A, price[2 + s], 4, m); this._put(L, s);
       // hand and forearm: bending the wrist (one that is bent far back lies in its ligaments, assumed), turning the palm, holding on
       const hand = (T[t + 10] > 0 ? T[t + 10] * (1 - .6 * smooth(40, 80, D[d + 10])) : T[t + 10]) / c.wrist, held = load[s] * G / c.grip; U[s * 6 + 5] = abs(hand); want[INNER + s] = max(0, hand) + .6 * held; want[OUTER + s] = max(0, -hand) + .6 * held; want[TWIST + s] = abs(D[d + 14]) / c.forearm_turn;
-      // shoulder blade: carries the arm, pushes it forwards, turns upwards under a raised arm
-      const B = this.blade, bm = B.length, need = max(0, rise * v + sqrt(px * px + pz * pz) * (1 - v)); for (let q = 0; q < bm; q++) for (let i = 0; i < 3; i++) R[i * bm + q] = B[q].v[i]; M[0] = C[s * 3 + 1] / c.shoulder_up; M[1] = C[s * 3 + 2] / c.shoulder_forward; M[2] = .6 * need * U[s * 6 + 3]; share(R, M, A, price[6 + s], 3, bm, .02); this._put(B, s);
+      // shoulder blade: carries the arm, pushes it forwards, turns upwards under a raised arm and has to be held there (.1, assumed)
+      const B = this.blade, bm = B.length, need = max(0, rise * v + sqrt(px * px + pz * pz) * (1 - v)); for (let q = 0; q < bm; q++) for (let i = 0; i < 3; i++) R[i * bm + q] = B[q].v[i]; M[0] = C[s * 3 + 1] / c.shoulder_up; M[1] = C[s * 3 + 2] / c.shoulder_forward; M[2] = .6 * need * U[s * 6 + 3] + .1 * smooth(60, 160, lift); share(R, M, A, price[6 + s], 3, bm, .02); this._put(B, s);
     }
     this._middle(this.trunk, 22, 20, 12, c.trunk_flexion, c.trunk_extension, c.trunk_side, c.trunk_turn, price[4]); this._middle(this.neck, 25, 23, 13, c.neck_flexion, c.neck_extension, c.neck_side, c.neck_turn, price[5]);
   }
