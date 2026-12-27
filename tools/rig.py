@@ -1,4 +1,4 @@
-"""The skeleton of the app, in one place: 54 joints that can be posed and 16 helpers that spread a twist along thigh, shin, upper arm and forearm.
+"""The skeleton of the app, in one place: 54 joints that can be posed, how far each can go, and 16 helpers that spread a twist along thigh, shin, upper arm and forearm.
 Joints 0-15 are the ones the app always had (`joints` in human.json); numbers, names and places never change, because saved people hold these 16. Legs and fingers come after them, then
 the helpers, which nobody poses: src/core/human.js works them out. A vertex may hang on any of the 70. Only made() needs the GNM model; the rest is for whoever makes or reads weights."""
 import numpy as np
@@ -14,6 +14,12 @@ HELPERS = [dict(name=f'{s}_{p}_t{round(f * 10)}', of=f'{s}_{p}', by=f'{s}_{by}',
 ALL = NAMES + [h['name'] for h in HELPERS]; at = ALL.index
 MAIN = np.array([*range(len(NAMES))] + [at(h['of']) for h in HELPERS])      # the joint whose place and bend each of them shares
 _SHARE = np.array([0.] * len(NAMES) + [h['share'] for h in HELPERS])
+# How far a joint goes from where it is in the standing pose, in degrees: bend, to the side, about its own length (what is meant for which joint: docs/DESIGN.md, "Skeleton"). Usual ranges of healthy adults, less what the standing pose has already used up; the trunk's are shared out among its joints. The hips carry the whole person, who may also lie down.
+_O = 0, 0; LIMITS = dict(hips=((-180, 180),) * 3, spine_1=((-15, 30), (-12, 12), (-8, 8)), spine_2=((-15, 30), (-12, 12), (-12, 12)), spine_3=((-15, 25), (-15, 15), (-25, 25)), neck=((-40, 30), (-25, 25), (-40, 40)), head=((-30, 25), (-20, 20), (-40, 40)), eye=((-30, 40), _O, (-40, 40)),
+    shoulder=((-15, 25), (-10, 35), (-15, 30)), arm=((-50, 170), (-35, 165), (-75, 80)), elbow=((-16, 130), _O, _O), hand=((-70, 75), (-30, 20), (-65, 110)), leg=((-25, 125), (-25, 50), (-45, 50)), knee=((-2, 145), _O, (-15, 25)), foot=((-50, 30), (-30, 20), (-20, 25)), toe_base=((-35, 65), _O, _O),
+    hand_1=((-30, 80), (-8, 20), _O), hand_2=((-20, 90), _O, _O), hand_3=((-12, 65), _O, _O), hand_thumb_1=((-60, 40), (-25, 90), (-60, 45)), hand_thumb_2=((-20, 70), _O, _O), hand_thumb_3=((-25, 85), _O, _O))
+def limits(n):
+    n = n.replace('left_', '').replace('right_', ''); return LIMITS[n] if n in LIMITS else LIMITS['hand_' + n[-1]]
 def part(side, *names): return [i for i, n in enumerate(ALL) if any(n == f'{side}_{k}' or n.startswith(f'{side}_{k}_') for k in names)]
 ARM = {s: part(s, 'arm', 'elbow', 'hand') for s in SIDES}; LEG = {s: part(s, 'leg', 'knee', 'foot', 'toe_base') for s in SIDES}; ARMS = ARM['left'] + ARM['right']; LEGS = LEG['left'] + LEG['right']
 def spread(I, W, n=len(ALL)):
@@ -74,6 +80,23 @@ def soften(kind, kept, skin, ring, P):
     return four(out)
 
 # ---------- from the model ----------
+def axes(BK, T):
+    """Three unit axes per joint in the standing pose, along which it bends, goes to the side and turns about its own length; positive means the same on both sides of the body. In GNM's own frames (T: how the pose turned them) y is the hinge and z the length of the bone. Foot and hand turn about shin and forearm, as their helpers do."""
+    F = {n: T[BK.JN.index(n)] @ BK.O[BK.JN.index(n)] for n in NAMES}; un = lambda v: v / np.linalg.norm(v); out = np.zeros((len(NAMES), 3, 3))
+    for j, n in enumerate(NAMES):
+        if n.startswith('right_'): continue
+        x, y, z = F[n].T; p = n.replace('left_', ''); a = (y, -x, z)                                        # trunk, arms and most fingers: forwards or closing; to their left, away from the body; to their left, outwards
+        if 'eye' in p: a = (np.eye(3)[0], -np.eye(3)[2], np.eye(3)[1])
+        if p in ('leg', 'toe_base'): a = (-y, x, z)                                                          # thigh forwards, toes up
+        if p == 'knee': a = (y, x, z)
+        if p == 'foot': z = F['left_knee'][:, 2]; y = un(y - z * (y @ z)); a = (-y, np.cross(z, -y), z)       # toes up; the sole looks outwards; the toes point outwards
+        if p == 'hand': z = F['left_elbow'][:, 2]; y = F['left_hand_middle_1'][:, 1]; y = un(y - z * (y @ z)); a = (y, np.cross(z, y), z)      # towards the palm; towards the thumb; the palm to the front
+        if '_hand_' in n and 'thumb' not in n:
+            f, i = p.split('_')[1:]; q = np.radians(BK.FINGER[f][1]) if i == '1' else 0; a = (F[n] @ [0, np.cos(q), -np.sin(q)], x if f in ('ring', 'pinky') else -x, z)      # away from the middle finger
+        out[j] = a
+    for j, n in enumerate(NAMES):
+        if n.startswith('right_'): out[j] = out[at(n.replace('right', 'left'))] * [1, -1, -1]
+    return out
 def made(base, joints, order, rounds=200):
     """Weights, joints and what sliders do to them, for the body in human.bin (base: its neutral vertices, joints: its 16 joints, order: which vertex of GNM each is). Needs the GNM model (gnmio.py)."""
     import bodykit as BK, bodyshape as S; from scipy.optimize import nnls
@@ -88,7 +111,7 @@ def made(base, joints, order, rounds=200):
         if t < 0: W[:, at(n)] += w[order]; continue
         a, b, x = (0, .5, f * 2) if f <= .5 else (.5, 1, f * 2 - 1); own = c == t; name = lambda q: at(n if q == (1 if own else 0) else f'{n}_t{round(q * 10)}'); W[:, name(a)] += w[order] * (1 - x); W[:, name(b)] += w[order] * x
     I, V = four(W.copy()); Q = spread(I, V); print('rig: largest share of a vertex that four joints cannot hold', np.abs(fold(Q) - fold(W)).sum(1).max().round(4) / 2)
-    axes = [(P0.T[JN.index(h['of'])] @ BK.O[JN.index(h['of'])])[:, 2] for h in HELPERS]
+    along = [(P0.T[JN.index(h['of'])] @ BK.O[JN.index(h['of'])])[:, 2] for h in HELPERS]
     # what the sliders do
     d2 = []
     for n, (dv, dj, *_) in SL.items():
@@ -99,4 +122,4 @@ def made(base, joints, order, rounds=200):
         c = np.where((M[:, j] > .15) & (M[:, PARENTS[j]] > .15))[0]; d = np.linalg.norm(base[c] - jp[j], axis=1); c = c[d <= np.sort(d)[min(len(d) - 1, rounds)]]; X = base[c] - jp[j]; s = np.abs(X).mean(); q = nnls(np.r_[X.T / s, np.full((1, len(c)), 3.), np.eye(len(c)) * .02], np.r_[0, 0, 0, 3., np.zeros(len(c))])[0]; k = np.argsort(-q)[:16]
         A = np.r_[X[k].T / s, np.ones((1, 16))]; q = q[k]; q += np.linalg.pinv(A) @ (np.r_[0, 0, 0, 1] - A @ q); fi[i] = c[k]; fw[i] = q
     print('rig: joints from vertices, error on the neutral body', max(np.abs(fw[i] @ base[fi[i]] - jp[j]).max() for i, j in enumerate(new)) * 1e3, 'mm')
-    return dict(skinIdx=I, skinWgt=V, joints2=jp[16:].astype(np.float32), bodyJoint2=np.array(d2)[:, 16:].astype(np.float32), fitIdx=fi.astype(np.uint16), fitWgt=fw.astype(np.float32)), dict(version=1, joints=NEW, parents=PARENTS[16:], helpers=[dict(h, axis=[round(float(x), 6) for x in a]) for h, a in zip(HELPERS, axes)]), np.array(d2)[:, :16]
+    return dict(skinIdx=I, skinWgt=V, joints2=jp[16:].astype(np.float32), bodyJoint2=np.array(d2)[:, 16:].astype(np.float32), fitIdx=fi.astype(np.uint16), fitWgt=fw.astype(np.float32), axes=axes(BK, P0.T).astype(np.float32), limits=np.array([limits(n) for n in NAMES], np.int16)), dict(version=1, joints=NEW, parents=PARENTS[16:], helpers=[dict(h, axis=[round(float(x), 6) for x in a]) for h, a in zip(HELPERS, along)]), np.array(d2)[:, :16]

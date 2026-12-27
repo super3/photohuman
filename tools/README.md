@@ -29,7 +29,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | Tool | Makes |
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
-| `bake_rig.py` (with `rig.py`) | adds to `assets/human.*` the joints of legs and fingers and helpers against twisting, with new skin weights; no vertex moves. Needs `models/gnm/` but not Google's package. `bake_geometry.py` runs it by itself. `--garments [ids]` gives finished clothes the weights that go with it, in seconds and without draping; it needs only `assets/`. `rig.py` has the list of joints and the rules by which clothes follow them, also for `bake_garments.py` |
+| `bake_rig.py` (with `rig.py`) | adds to `assets/human.*` the joints of legs and fingers, axes and limits of all joints and helpers against twisting, with new skin weights; no vertex moves. Needs `models/gnm/` but not Google's package. `bake_geometry.py` runs it by itself. `--garments [ids]` gives finished clothes the weights that go with it, in seconds and without draping; it needs only `assets/`. `rig.py` has the list of joints and the rules by which clothes follow them, also for `bake_garments.py` |
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
@@ -43,6 +43,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
+| `test_rig.mjs` (with `nogl.mjs`) | checks of the skeleton in a second and without a browser: what the angles of a joint mean, limits, mirror images, weights of body and clothes. `nogl.mjs` is the body in plain Node, without a graphics chip, for other tests as well |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).

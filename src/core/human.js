@@ -7,12 +7,12 @@ const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint1
 export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
-const MATS = 70;                            // joints and helpers together, see _rig()
+const MATS = 70, DEG = Math.PI / 180;       // joints and helpers together, see _rig()
 /** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton.
- *  Nobody moves the legs yet, so for now stand() keeps the feet where they stand while the hips move; what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights. Gives what to add to the matrix of the joints.
- *  It works on everything that hangs on hips and legs (`human.isLeg`: joints 0, 16 to 23 and their helpers), as if the legs were straight. Once feet are held by the joints of the legs this has to go, or they would move twice. */
+ *  As long as nobody moves the legs, stand() keeps the feet where they stand while the hips move; what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights. Gives what to add to the matrix of the joints.
+ *  It works on everything that hangs on hips and legs (`human.isLeg`: joints 0, 16 to 23 and their helpers), as if the legs were straight. Whoever moves the legs by their joints sets `human.stand` (uLegs.z) to 0, or they would move twice. */
 export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}];vec4 uLegs;}; vec4 onLegs(uvec4 i){return vec4(equal(i,uvec4(0)))+vec4(greaterThan(i,uvec4(15)))*vec4(lessThan(i,uvec4(24)))+vec4(greaterThan(i,uvec4(53)))*vec4(lessThan((i+2u)&7u,uvec4(4)));}
-mat4 stand(float y,uvec4 i,vec4 w){return (1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,onLegs(i))*(mat4(1.)-uJ[0]);}\n`;
+mat4 stand(float y,uvec4 i,vec4 w){return uLegs.z*(1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,onLegs(i))*(mat4(1.)-uJ[0]);}\n`;
 const FS_SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -49,6 +49,7 @@ export class Human {
     this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this._skeleton(m);
     this.pose = new Float32Array(this.nJ * 3); // axis-angle per joint, in rest (world-aligned) axes; all zero = standing
+    this.stand = 1; this.held = new Map();   // see BONES and hold()
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.capacity = W * 256;
@@ -72,6 +73,21 @@ export class Human {
   }
   /** Which arm a joint or helper belongs to, fingers included: 1 left, -1 right, 0 none. Ask this and never the number: legs come after the arms. */
   arm(j) { return this._arm[j]; }
+  /** Moves one joint, for whoever does so in every frame before update(). The angles are what people mean by them, in radians: how far it bends, goes to the side and turns about its own length, the same signs left and right (docs/DESIGN.md, "Skeleton", has the list). They stop where a joint stops (`a.limits`, degrees).
+   *  Written is one turn: about its length first, then to the side, then the bend, the order in which gait laboratories give the angles of a hip. */
+  move(name, bend = 0, side = 0, turn = 0, out = this.pose, at = -1) {
+    const j = this.jointIndex[name], { axes: A, limits: L } = this.a; if (j == null) throw new Error('no joint is called ' + name); let x = 0, y = 0, z = 0, w = 1;
+    for (let k = 0; k < 3; k++) { const o = j * 9 + k * 3, l = j * 6 + k * 2, a = Math.min(L[l + 1] * DEG, Math.max(L[l] * DEG, k ? k > 1 ? turn : side : bend)) / 2; if (!a) continue; const s = Math.sin(a), c = Math.cos(a), X = s * A[o], Y = s * A[o + 1], Z = s * A[o + 2]; [x, y, z, w] = [w * X + x * c + y * Z - z * Y, w * Y - x * Z + y * c + z * X, w * Z + x * Y - y * X + z * c, w * c - x * X - y * Y - z * Z]; }
+    if (w < 0) { x = -x; y = -y; z = -z; w = -w; } const n = Math.hypot(x, y, z), k = n < 1e-9 ? 2 : 2 * Math.atan2(n, w) / n; if (at < 0) at = j * 3; out[at] = x * k; out[at + 1] = y * k; out[at + 2] = z * k; return out;
+  }
+  /** Moves joints from outside and keeps them there, whatever breathing, gestures or gaze want of them: hold({ left_knee: [1.2], left_arm: [.5, .3, 0], root: [0, -.05, 0] }), angles as for move(), root in metres. Again with other numbers moves on, null in place of the numbers lets go of one, hold() of all. */
+  hold(joints) {
+    const H = this.held, free = n => { H.delete(n); if (n === 'root') this.root.fill(0); else this.pose.fill(0, this.jointIndex[n] * 3, this.jointIndex[n] * 3 + 3); }; if (!joints) [...H.keys()].forEach(free);
+    for (const n in joints) { const v = joints[n]; if (!v) { if (H.has(n)) free(n); } else H.set(n, n === 'root' ? [v[0] || 0, v[1] || 0, v[2] || 0] : this.move(n, v[0], v[1], v[2], [0, 0, 0], 0)); }
+    this.stand = [...H.keys()].some(n => n === 'root' || n !== 'hips' && this.isLeg[this.jointIndex[n]]) ? 0 : 1; this.keep();
+  }
+  /** Puts back what hold() holds, after somebody else has written the pose. */
+  keep() { for (const [n, v] of this.held) if (n === 'root') for (let k = 0; k < 3; k++) this.root[k] = v[k]; else this.pose.set(v, this.jointIndex[n] * 3); }
   /** Uploads skinning and, if given, ring data for vertices [off, off+n). lead: how many vertices before them repeat vertex `like` of these. */
   _static(off, n, idx, wgt, ring, lead = 0, like = 0) {
     const gl = this.gl; const up = (t, fmt, type, src, C, key) => { const y0 = (off - lead) >> 9, y1 = (off + n - 1) >> 9; const full = this[key] ||= new C(this.capacity * 4); full.set(src, off * 4); for (let i = off - lead; i < off; i++) for (let k = 0; k < 4; k++) full[i * 4 + k] = ring && t === this.tRing ? i | i << 16 : src[like * 4 + k]; gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y0, W, y1 - y0 + 1, gl[fmt], gl[type], full.subarray(y0 * W * 4, (y1 + 1) * W * 4)); };
@@ -165,11 +181,11 @@ export class Human {
     const { J, parents: N, joints: p, pose: q, root: r } = this; this.prevHead.set(this.head);
     for (let j = 0, o = 0; j < this.nJ; j++, o += 3) if (N[j] >= 0) bend(J[N[j]], q[o], q[o + 1], q[o + 2], p, o, J[j]); else { const m = rotAbout(q.subarray(o, o + 3), p.subarray(o, o + 3), J[j]); m[12] += r[0]; m[13] += r[1]; m[14] += r[2]; }
     for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
-    this.bones.set('uLegs', [.08, 1 / (p[1] - .08), 0, 0]); this.head.set(J[5]);
+    this.bones.set('uLegs', [.08, 1 / (p[1] - .08), this.stand, 0]); this.head.set(J[5]);
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this.keep(); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.bonesLast.data.set(this.bones.data); this.first = false; }
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }
@@ -182,7 +198,7 @@ export class Human {
   posed(i, out = [0, 0, 0]) {
     const { cur: c, skinI: I, skinW: V, J } = this, o = i * 4, x = c[o], y = c[o + 1], z = c[o + 2], put = (m, w) => { a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); d += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); }; let a = 0, b = 0, d = 0, s = 0, leg = 0;
     for (let k = o; k < o + 4; k++) { const w = V[k]; if (!w) continue; s += w; put(J[I[k]], w); if (this.isLeg[I[k]]) leg += w; }
-    if (leg) { const [low, f] = this.bones.get('uLegs'), w = leg * (1 - Math.min(1, Math.max(0, (y - low) * f))); a += w * x; b += w * y; d += w * z; put(J[0], -w); } /* as stand() in the shader */ out[0] = a / s; out[1] = b / s; out[2] = d / s; return out;
+    if (leg) { const [low, f, on] = this.bones.get('uLegs'), w = on * leg * (1 - Math.min(1, Math.max(0, (y - low) * f))); a += w * x; b += w * y; d += w * z; put(J[0], -w); } /* as stand() in the shader */ out[0] = a / s; out[1] = b / s; out[2] = d / s; return out;
   }
   /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
   restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }
