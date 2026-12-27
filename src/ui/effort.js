@@ -19,7 +19,7 @@ export class EffortPanel {
   fit() {
     const W = this.stage.clientWidth, H = this.stage.clientHeight, sheet = parseFloat(getComputedStyle(this.stage).getPropertyValue('--sheet')) || 0, room = H - sheet - 70 - 66; if (!W || !H) return; // name above, bar below
     const few = this.few = W < NARROW || room < 470, S = this.S = few ? 1.08 : Math.min(1.3, Math.max(.86, room / 603)), px = this.px = Math.min(2, devicePixelRatio || 1);
-    const row = this.row = Math.round(11 * S * px) / px, x = this.x = few ? { name: 12, left: 118 * S + 8, right: 172 * S + 8, long: 42 * S } : { block: 14, name: 14 + 60 * S, left: 14 + 164 * S, right: 14 + 230 * S, long: 50 * S }, top = this.top = (few ? 27 : 38) * S;
+    const row = this.row = Math.round(11 * S * px) / px, x = this.x = few ? { name: 12, left: 118 * S + 8, right: 172 * S + 8, long: 42 * S } : { block: 14, name: 14 + 60 * S, left: 14 + 164 * S, right: 14 + 230 * S, long: 50 * S }, top = this.top = (few ? 28 : 38) * S;
     let y = top; this.y = new Float32Array(few ? FEW : N); this.heads = []; if (few) for (let i = 0; i < FEW; i++, y += row * 1.18) this.y[i] = y; else for (let b = 0, k = 0; b < BLOCKS.length; b++, y += row * .5) { this.heads.push(y); for (let i = 0; i < BLOCKS[b]; i++, y += row) this.y[k++] = y; }
     const w = x.right + x.long + 26, hi = y + 7; this.w = Math.ceil(w); this.h = Math.ceil(hi); const c = this.canvas; c.width = Math.round(this.w * px); c.height = Math.round(this.h * px); c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; this.el.classList.toggle('few', few);
     if (few && this.rows.length !== FEW) this.rows = [...Array(FEW).keys()]; this.rest(); this.draw();
@@ -28,7 +28,7 @@ export class EffortPanel {
   /** What does not change from picture to picture: headings, names, the colour strips with their marks. */
   rest() {
     const { g, px, S, x, w, h: H, top, few } = this; g.setTransform(px, 0, 0, px, 0, 0); g.clearRect(0, 0, w, H); g.textBaseline = 'middle'; g.textAlign = 'left'; const line = (few ? 9 : 11) * S;
-    this.font(8.4, 600); g.fillStyle = '#ecebe6'; g.fillText('MUSCLE EFFORT', few ? x.name : x.block, line); this.font(7.6, 450); g.fillStyle = '#a3a29c'; if (!few) g.fillText('100% = full power, estimated', x.block, line + 11 * S);
+    this.font(8.4, 600); g.fillStyle = '#ecebe6'; g.fillText('MUSCLE EFFORT', few ? x.name : x.block, line); this.font(7.6, 450); g.fillStyle = '#a3a29c'; g.fillText(few ? 'full bar = full power, estimated' : '100% = full power, estimated', few ? x.name : x.block, line + (few ? 10 : 11) * S, x.left - 18);
     for (const [at, name] of [[x.left, 'LEFT'], [x.right, 'RIGHT']]) { this.font(8, 550); g.fillStyle = '#c9c8c2'; g.textAlign = 'left'; g.fillText(name, at, line); const y = line + 6.5 * S; for (let i = 0; i < x.long; i++) { g.fillStyle = heat(i / x.long); g.fillRect(at + i, y, 1.2, 2.6 * S); } if (few) continue; this.font(6.6, 450); g.fillStyle = '#a3a29c'; g.textAlign = 'center'; for (const m of MARKS) g.fillText(String(m * 100), at + Math.sqrt(m) * x.long, y + 8 * S); }
     if (!few) { this.font(8, 500); g.fillStyle = '#8f8e88'; g.textAlign = 'left'; this.heads.forEach((y, i) => g.fillText(WHERE[i].toUpperCase(), x.block, y + this.row / 2)); }
     for (let i = 0; i < this.y.length; i++) this.name(i); this.top = top;
