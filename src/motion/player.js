@@ -20,7 +20,7 @@ export class Player {
     this.pose = new Float32Array(this.nP); this.root = new Float32Array(3); this.yaw = 0; this.went = new Float64Array(2); this.place = new Float64Array(2); // place: how far she has come, metres; went: in this picture
     this.last = new Float32Array(this.nP + 3); this.off = new Float32Array(this.nP + 3); this.offV = new Float32Array(this.nP + 3); this.vel = new Float32Array(this.nP + 3); this.offOn = false;
     this.effort = new Float32Array(index.groups.length * 2); this.feet = SIDES.map((_, i) => ({ i, down: true, heel: true, ball: true, flat: 1, set: 1, u: 0, land: null, lead: 0, n: 0, from: 0, to: 0 }));
-    this.out = new Float32Array(this.nP); this.nh = new Float32Array(6); this.free = false; this.go = [1, 0]; this.hands = [false, false]; this.load = 0; this.hang = [[.29, -.95, -.05], [-.29, -.95, -.05]]; this._now = {}; this._L = { pose: new Float32Array(this.nP), root: new Float32Array(3), x: 0, z: 0, yaw: 0, home: null, lead: 0, H: { x: 0, z: 0, yaw: 0 } };
+    this.out = new Float32Array(this.nP); this.nh = new Float32Array(6); this.free = false; this.go = [1, 0]; this.hands = [false, false]; this.load = 0; this.hang = [[.29, -.95, -.05], [-.29, -.95, -.05]] /* from shoulder to hand */; this.upper = [[.153, -.987, -.045], [-.153, -.987, -.045]] /* to the elbow */; this.crook = [[-.991, -.132, -.019], [-.991, .132, .019]] /* what it bends about */; this._now = {}; this._L = { pose: new Float32Array(this.nP), root: new Float32Array(3), x: 0, z: 0, yaw: 0, home: null, lead: 0, H: { x: 0, z: 0, yaw: 0 } };
     this.leg = REF; this.t = 0; this.stepNo = 0; this.nodes = []; this.arm = new Float64Array(2); this.look = new Float64Array(4); this.w = new Float32Array(this.nP + 3).fill(1); this.Q = new Float64Array(32); this.up = new Float64Array(4); this.wantUp = 0; this.reset();
   }
   /** At rest, facing the front, no way gone. */
@@ -166,13 +166,13 @@ export class Player {
   _raise(dt, O) {
     const { Q } = this; for (let k = 0; k < 2; k++) {
       const u = follow(this.up, k * 2, this.wantUp, 6.8 - k * .4, 1, dt); if (u < 1e-4) continue; const { arm: a, elbow: e } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; // from where the arm hangs over (side, front) to nearly straight up: a turn about one axis
-      const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] *= 1 - .75 * u;
+      const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] += u * (-.75 * O[e + i] - .19 * this.crook[k][i]); /* stretched further than when it hangs, or the hands would meet over the head */
     }
   }
   /** From 30 degrees on collar bone and shoulder take a fifth of an arm's lift, 24 degrees at most, and the arm keeps its direction in the room. Some movements bring collar bones of their own: these get what is missing. The shoulder blade turns further, by three tenths: that is in the shape of the raised arm (tools/bake_arms.py). */
   _girdle(O) {
     const { Q } = this; for (let k = 0; k < 2; k++) {
-      const { shoulder: s, arm: a } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; quat(O, s, Q, 8); quat(O, a, Q, 12); mul(Q, 8, Q, 12, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = min(max(0, acos(clamp(-Q[5], -1, 1)) - .5236) / 5, .42) - f * O[s + 2]; if (up <= 0) continue; const fw = max(0, Q[6]);
+      const { shoulder: s, arm: a } = this.arms[k], d = this.upper[k], f = k ? -1 : 1; quat(O, s, Q, 8); quat(O, a, Q, 12); mul(Q, 8, Q, 12, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = min(max(0, acos(clamp(-Q[5], -1, 1)) - .5236) / 5, .42) - f * O[s + 2]; if (up <= 0) continue; const fw = max(0, Q[6]);
       O[s + 1] += -f * up * .5 * fw; O[s + 2] += f * up; quat(O, s, Q, 8); inv(Q, 8, Q, 8); mul(Q, 8, Q, 0, Q, 12); axis(Q, 12, O, a);
     }
   }
