@@ -4,7 +4,7 @@ import sys,json,gzip,os,numpy as np
 from app import *
 from groups import KEYS
 FPS=30; JOINTS=['hips','spine_1','spine_2','spine_3','neck','head']+[s+j for s in('left_','right_') for j in('shoulder','arm','elbow','hand','leg','knee','foot','toe_base')]
-DENSE=dict(run=60,walk=45,jump=60)          # pictures a second where 30 would cut the peaks
+DENSE=dict(run=60,walk=45,jump=60,down=35)          # pictures a second where 30 would cut the peaks
 def resample(x,n,loop,step):
     """x[frames,channels] at any rate -> n frames; loop: last frame = first + step"""
     from scipy.interpolate import CubicSpline
