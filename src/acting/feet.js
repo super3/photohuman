@@ -16,9 +16,9 @@ export class Feet {
     this.goals = null; this.lean = [0, 0]; this.sway = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.slack = 0; this.wish = { x: 0, z: 0, yaw: 0 }; this.pace = [0, 0, 0]; this.seen = -1; this.stand(); human.feet = this;
   }
   /** Both feet at once to where they belong under the body, side by side as at rest. */
-  stand() { SIDES.forEach((s, i) => { this[s] = { ...this._home(i, this.wish), lift: 0, up: 0, down: true }; }); this.step = null; this.since = 9; this.pace.fill(0); }
+  stand() { SIDES.forEach((s, i) => { this[s] = { ...this._home(i, this._spot(this.wish)), lift: 0, up: 0, down: true }; }); this.step = null; this.since = 9; this.pace.fill(0); }
   /** Ends a step that is on the way: for photos, where everybody stands still. */
-  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; for (const k of [0, 1]) this.sway[k].x = this.sway[k].v = this.lean[k] = 0; }
+  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; }
   /** Somebody else says where the feet are (a movement, live capture): { left, right }, each a goal as for solveLeg() of core/legs.js, { ball, q, lift, follow }, or null for a foot that goes on standing. hold() ends it: a foot in the air comes down where it is. */
   hold(goals = null) {
     const was = this.goals; this.goals = goals; if (goals || !was) return; this.step = null; let air = null;
@@ -47,7 +47,7 @@ export class Feet {
     if (!S.length) return 0; const [s, t = s] = S, d = S.length > 1 ? Math.min(.02, Math.abs(s - t)) : 0; this.slack = Math.max(d, this.slack * Math.exp(-dt / 1.5)); const e = this.slack * .4; return .5 * (s + t + Math.sqrt((s - t) ** 2 + e * e));
   }
   _hips() { const o = this.h.jointIndex.hips * 3, p = this.h.pose; return [p[o], p[o + 1], p[o + 2]]; }
-  /** Once per frame. wish: where the body is now, { x, z } metres from where it stands at rest, and which way the pelvis faces. */
+  /** Once per frame. wish: where the body is now, { x, z } metres from where it stands at rest, and which way the pelvis faces. Without the lean this class itself asks for (`lean`, metres for the root during a step). */
   update(dt, wish) {
     const w = this.wish, was = [w.x, w.z, w.yaw]; w.x = wish.x; w.z = wish.z; w.yaw += wrap(wish.yaw - w.yaw); if (dt > 0) [w.x, w.z, w.yaw].forEach((x, k) => { this.pace[k] += (clamp((x - was[k]) / dt, -2, 2) - this.pace[k]) * (1 - Math.exp(-dt * 10)); });
     if (this.goals || !this._ours(0) || !this._ours(1)) { this.step = null; return; } this.since += dt; if (!this.step) this._look(); const s = this.step; let to = [0, 0];
@@ -58,10 +58,12 @@ export class Feet {
     }
     for (const k of [0, 1]) this.lean[k] = spring(this.sway[k], to[k], 9, 1, dt);
   }
-  _soon(t) { const w = this.wish, p = this.pace; return { x: w.x + p[0] * t, z: w.z + p[1] * t, yaw: w.yaw + clamp(p[2] * t, -.8, .8) }; }
+  _soon(t) { const w = this.wish, p = this.pace; return this._spot({ x: w.x + p[0] * t, z: w.z + p[1] * t, yaw: w.yaw + clamp(p[2] * t, -.8, .8) }); }
+  /** Which spot is meant by a body that is here now: somebody who only sways stands where people stand when they appear, and not two centimetres beside it for good. */
+  _spot({ x, z, yaw }) { const a = wrap(yaw), k = Math.max(smooth(.03, .06, Math.hypot(x, z)), smooth(.2, .4, Math.abs(a))); return { x: x * k, z: z * k, yaw: yaw - a + a * k }; }
   /** Does a foot stand too far from where it belongs? The one that is further off goes first; if both are, the one on the side the body goes or turns to. */
   _look() {
-    const w = this.wish, far = SIDES.map((s, i) => { const f = this[s], g = this._home(i, w); return Math.max(Math.hypot(g.x - f.x, g.z - f.z) / FAR, Math.abs(g.yaw - f.yaw) / ROUND); }); if (Math.max(...far) > LEAP / FAR) { const p = [...this.pace]; this.stand(); this.pace = p; return; }
+    const w = this._spot(this.wish), far = SIDES.map((s, i) => { const f = this[s], g = this._home(i, w); return Math.max(Math.hypot(g.x - f.x, g.z - f.z) / FAR, Math.abs(g.yaw - f.yaw) / ROUND); }); if (Math.max(...far) > LEAP / FAR) { const p = [...this.pace]; this.stand(); this.pace = p; return; }
     const f = this.left, g = this._home(0, w), left = Math.cos(w.yaw) * (g.x - f.x) - Math.sin(w.yaw) * (g.z - f.z) + .2 * (g.yaw - f.yaw), i = far[0] + (left > 0 ? .05 : -.05) > far[1] ? 0 : 1;
     for (const k of [i, 1 - i]) if (far[k] > (this.since < WAIT && this.last !== k ? AGAIN : 1)) { this._start(k); return; }
   }
