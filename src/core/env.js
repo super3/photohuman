@@ -20,10 +20,11 @@ export class Environment {
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
     while (this.hold) await this.hold; const late = this.wanted !== m.id; if (!late) { this.cur = c; this.version++; } this.used = [...new Set(late ? [...this.used, m.id] : [m.id, ...this.used])]; // a place that somebody has already clicked away from is the first to go
-    const keep = this.used.filter((x, i) => i < KEEP || x === this.wanted), out = this.used.filter(x => !keep.includes(x)); this.used = keep; for (const x of out) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return this.cur;
+    const keep = this.used.filter((x, i) => i < KEEP || x === this.wanted), out = this.used.filter(x => !keep.includes(x)); this.used = keep; for (const x of out) { const p = this.cache[x]; delete this.cache[x]; p?.then(o => { if (o.model) freeModel(this.gl, o.model); freeTex(this.gl, o.cube); return o.wait; }).then(t => freeTex(this.gl, t)).catch(() => {}); } return this.cur;
   }
+  /** m.bytes: a light that was worked out here (photo/stand.js) and not loaded. It has no walls, so it only goes with a plain backdrop. */
   async _load(m) {
-    const gl = this.gl, [bin, model] = await Promise.all([fetchBytes(this.url + m.id + '.bin'), loadModel(gl, this.url + m.id, m.room)]);
+    const gl = this.gl, [bin, model] = m.bytes ? [m.bytes] : await Promise.all([fetchBytes(this.url + m.id + '.bin'), loadModel(gl, this.url + m.id, m.room)]);
     const q = new Uint8Array(bin), [w, h] = this.index.size, f = new Float32Array(w * h * 4), lum = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) { const e = q[i * 4 + 3] ? Math.pow(2, q[i * 4 + 3] - 136) : 0; for (let k = 0; k < 3; k++) f[i * 4 + k] = (q[i * 4 + k] + .5) * e; f[i * 4 + 3] = 1; lum[i] = .2126 * f[i * 4] + .7152 * f[i * 4 + 1] + .0722 * f[i * 4 + 2]; }
     const eq = { tex: gl.createTexture(), target: gl.TEXTURE_2D, w, h, wrapT: 'clamp' }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, eq.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, f); sampling(gl, eq, { filter: 'mip', wrap: 'repeat' });

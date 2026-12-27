@@ -215,15 +215,15 @@ export class Engine {
   /** Photo mode: averages many jittered renders with sampled environment light, real lens blur and hard-edged shadow maps that add up to soft light.
       Yields to the page between samples. Returns {width,height,data: Uint8ClampedArray RGBA, top row first}. */
   renderPhoto(o) { return this.alone(photo => photo(o)); }
-  async _photo({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30 } = {}) {
+  async _photo({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30, ahead = 2 } = {}) {
     const gl = this.gl, fences = []; [width, height] = this.photoSize(width, height); if (signal?.aborted) return null;
     await Promise.race([this.settled(60000).then(() => Promise.race([this._floorReady(width, height), new Promise(r => setTimeout(r, FLOOR))])), new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); if (signal?.aborted) return null;
     let go; this.env.hold = new Promise(r => { go = r; }); this.photo = true; // a place or a floor that arrives half way would show twice in the picture
     try {
       const hair = this.params.hairSamples; let t = performance.now(); for (let i = 0; i < samples; i++) { // new targets half way would lose what has been added up
         if (signal?.aborted) return null; this.frameNo++; this._targets(width, height, true, hair); this._scene(width, height, { i, n: samples }); const R = this.rt, H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.ACCUM, H, { tCur: R.c.tex[0], tHist: O.tex[0], uN: i + 1 });
-        const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (f) fences.push(f);     // drawing calls return at once, so never let more than two passes queue up
-        while (fences.length > 2) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await breathe(); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
+        const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (f) fences.push(f);     // drawing calls return at once, so never let more than `ahead` passes queue up; with 0 another page or engine gets its turn after every pass
+        while (fences.length > ahead) { if (gl.clientWaitSync(fences[0], 0, 0) === gl.TIMEOUT_EXPIRED) { await breathe(); if (signal?.aborted) return null; } else gl.deleteSync(fences.shift()); }
         if (gl.isContextLost()) throw new Error('graphics context lost');
         if (performance.now() - t > budgetMs) { onProgress?.((i + 1) / samples); this._finish(H.tex[0], null, this.canvas.width, this.canvas.height); await breathe(); t = performance.now(); }
       }

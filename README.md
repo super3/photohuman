@@ -10,6 +10,7 @@
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
+- **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
 - **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
@@ -37,7 +38,7 @@ python3 -m http.server 8080
 
 Then open `http://localhost:8080`.
 
-The page itself is about 22 MB. The first photo loads about 55 MB more, the first spoken line about 50 MB. A graphics chip is strongly recommended. So far it has mostly been tried in Chromium-based browsers; reports from Safari, Firefox and phones are welcome.
+The page itself is about 22 MB. The first photo loads about 55 MB more, the first spoken line about 50 MB, and "Show likeness" 31 MB once it is switched on. A graphics chip is strongly recommended. So far it has mostly been tried in Chromium-based browsers; reports from Safari, Firefox and phones are welcome.
 
 To show it inside a sandboxed frame, the page around it needs `allow-same-origin` in the `sandbox` list, or a server that sends `Access-Control-Allow-Origin: *` with every file, because such a frame counts as a foreign site. Without `allow-downloads` the browser blocks the save button without a word, so the app then tells the visitor to save the picture by hand.
 

@@ -1,0 +1,5 @@
+<!DOCTYPE html><meta charset="utf-8"><title>evaluate</title><canvas id="c" width="256" height="256"></canvas>
+<script type="module">
+window.errors = []; addEventListener('error', e => errors.push(e.message)); addEventListener('unhandledrejection', e => errors.push(String(e.reason?.stack || e.reason)));
+try { const p = await import('/__t/page.js'); window.tool = p; await p.start(); } catch (x) { errors.push(String(x.stack || x)); } window.ready = true;
+</script>

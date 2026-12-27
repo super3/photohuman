@@ -135,6 +135,8 @@ export function neutral(H, B, X) {
   return { base: out, joints, eyes: E };
 }
 /** Turns the line of sight to the head into the z axis, so that yaw and pitch are what the picture shows even at its edge. */
+/** From the few numbers of a fit { identity, expression, rotations, translation } once more all of its vertices: posed as in the photo, and base, the head at rest as fit() gave it. */
+export function rebuild(H, B, f) { const p = new Float64Array(H.dirs.length); H.idKeep.forEach((k, i) => p[i] = f.identity[k]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) p[o++] = f.expression[k0 + i]; const S = { p, R: [0, 3, 6, 9].map(i => exp(f.rotations.slice(i, i + 3))), t: Array.from(f.translation) }; return { posed: posed(H, S), base: neutral(H, B, resting(H, B, S)).base }; }
 const facing = S => { let x = 0, y = 0; const L = S.u.length / 2; for (let i = 0; i < L; i++) { x += (S.u[i * 2] - S.c[0]) / S.f / L; y += (S.u[i * 2 + 1] - S.c[1]) / S.f / L; } const l = Math.hypot(x, y); if (l < 1e-6) return exp([0, 0, 0]); const a = Math.atan(l); return exp([y / l * a, -x / l * a, 0]); };
 /** Largest part of the face, in widths or heights of it, that lies beyond an edge of the picture. */
 const beyond = ([x, y, w, h], { width: W, height: H }) => Math.max(-x / w, (x + w - W) / w, -y / h, (y + h - H) / h);

@@ -6,7 +6,7 @@ import { F, download, imageTexture, picture, plainPixels, freeTex, sampling } fr
 import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
-  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = () => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson).sort((a, b) => (b === 'acting') - (a === 'acting')); /* acting first: nobody shows up with the last one's voice while the clothes are still on their way */
+  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), photos = new WeakMap(), others = () => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson).sort((a, b) => (b === 'acting') - (a === 'acting')); /* acting first: nobody shows up with the last one's voice while the clothes are still on their way */
   const mine = shelf.cards(), [all, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null, bag = [], had = [];
   const list = all.filter(x => !x.more), more = all.filter(x => x.more);
   const find = id => list.find(x => x.id === id) || more.find(x => x.id === id);
@@ -80,9 +80,15 @@ export async function create(engine) {
     /** Makes a person from a photo, shows them and keeps them on this device. A second call replaces one that is still running. */
     async fromPhoto(source, opts = {}) {
       const before = self.making, ctl = new AbortController(), job = self.making = { ctl }; before?.ctl.abort(); const stop = () => ctl.abort(); if (opts.signal?.aborted) stop(); opts.signal?.addEventListener('abort', stop);
-      job.done = (async () => { await before?.done.catch(() => {}); const m = await import('./photo/person.js'); return m.fromPhoto(engine, source, { ...opts, signal: ctl.signal }); })();
+      job.done = (async () => { await before?.done.catch(() => {}); const m = await import('./photo/person.js'); let seen; const e = await m.fromPhoto(engine, source, { ...opts, signal: ctl.signal, inspect: x => { seen = { which: x.which, fit: m.essence(x.fit) }; opts.inspect?.(x); } }); if (source instanceof Blob) photos.set(e, { file: source, ...seen }); return e; })();
       try { return await job.done; } finally { opts.signal?.removeEventListener('abort', stop); if (self.making === job) self.making = null; }
     },
+    /** Where somebody made during this visit came from, for whoever wants to compare: { file, which: number of the face, fit: how the head stands in it }. Only in memory, never stored: gone when the page is closed. */
+    photo(id, set) { const e = list.find(x => x.id === id && x.local); if (e && set !== undefined) photos.set(e, set); return e && photos.get(e) || null; },
+    /** Everything another engine needs to draw the local person who is on screen, as they look now. */
+    async figure() { const e = list.find(x => x.id === self.current?.id && x.local); return e && { params: look(e), ...(e.data || await shelf.body(e.id)) }; },
+    /** Notes how close a local person came to the photo (ui/likeness.js): finished numbers and nothing else. */
+    async rate(id, likeness) { const e = list.find(x => x.id === id && x.local); if (!e) return; e.likeness = likeness; if (e.saved) await shelf.card(e).catch(() => {}); say(); },
     /** Puts a finished person on the list. d: {name, params, base, joints, eyes, albedo, relief, thumb, notes}. */
     async add(d) {
       for (const g of Object.values(d.params || {})) for (const k in g) if (g[k] == null || Number.isNaN(g[k])) delete g[k]; // a gap would spread through the shaders
@@ -118,7 +124,7 @@ export async function create(engine) {
   shelf.listen(id => { const e = list.find(x => x.id === id && x.local); if (e) (self.lost ? self.lost(e) : self.remove(id, { there: true })).catch(x => console.warn(x)); });
   engine.addModule(self); return self;
 }
-async function blobTexture(gl, blob, srgb) {
+export async function blobTexture(gl, blob, srgb) {
   const bmp = await picture(gl, blob), [i, f, t] = F[srgb ? 'SRGB8' : 'RGBA8'], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   plainPixels(gl); gl.texImage2D(gl.TEXTURE_2D, 0, gl[i], gl[f], gl[t], bmp);
   const o = { tex, target: gl.TEXTURE_2D, w: bmp.width, h: bmp.height, fmt: srgb ? 'SRGB8' : 'RGBA8' }; bmp.close(); sampling(gl, o, { filter: 'mip', aniso: 8 }); return o;
