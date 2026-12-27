@@ -1,5 +1,5 @@
 """Down to the floor and up again: down (3.6 s, from standing into the push-up), up (4.3 s, back to where she stood).
-usage: floor.py down|up pieces out.npz [start.npz] [stand=stand.npz] [pushup=pushup.npz] [key=value ...]   |   floor.py save down|up out.npz down.json
+usage: floor.py down|up out.npz [start.npz] [stand=stand.npz] [pushup=pushup.npz] [key=value ...]   |   floor.py save down|up out.npz down.json
 Given: which foot goes when and where, when the palms stand, a dozen poses in between as a loose guide (POSES, set by us after our target, no recording). Found: the path of everything, forces, torques.
 Down: hips back and trunk down over nearly straight knees, squat, palms down, a short rest, right leg back, left leg back. Up: hips up, left leg forward, a hold, right leg forward, legs straighten while the fingers still touch, back rolls up, head last."""
 import sys, numpy as np
@@ -61,6 +61,41 @@ def guess(B,kind,K,S,R,n):
     Q=gaussian_filter1d(np.array(out),.05/t[1],axis=0,mode='nearest')
     for i in range(n): g={k:p[i] for k,(p,on) in C.items() if on[i]>.5}; Q[i]=R(Q[i],g,free,None,0,.0005,15)          # smoothed; what stands is put back in its place
     Q[0],Q[-1]=K[WAY[kind][0][1]],K[WAY[kind][-1][1]]; return t,Q
+def borders(kind):
+    """where the pieces of the solve begin and end: a border wherever something lands or leaves, short pieces after a landing"""
+    W=DOWN if kind=='down' else UP; T=W['T']; ev=[(0,.12)]
+    if kind=='down': ev+=[(W['palms'][0]-.16,.08),(W['palms'][0],.06)]
+    else: ev+=[(W['palms'][1],.1),(W['tips'][1],.12)]
+    for n in('right','left'): a,b=W[n]; ev+=([(a-.10,.1),(a,.08)] if kind=='down' else [(a,.08)])+[(b-.10,.05),(b,.06)]+([(b+.12,.1)] if kind=='up' else [])
+    ev=sorted(ev); E=[0.]
+    for (a,h),b in zip(ev,[x for x,_ in ev[1:]]+[T]):
+        E.append(a) if a>E[-1]+.02 else None; L=b-E[-1]
+        if L<.03: continue
+        w=[h] if L>h*1.5 else [L]
+        if L-sum(w)>.02: r=L-w[0]; k=int(np.ceil(r/(.125 if L>.6 else .1)-.2)); w+=[r/k]*k
+        E+=list(E[-1]+np.cumsum(w)[:-1])
+    E=np.array(E+[T]); return E[np.r_[True,np.diff(E)>.02]]
+def path(B,kind,K,S,R):
+    """contacts, and in between a loose wish where the feet and hands are on their way: low over the floor, softly down"""
+    def f(t):
+        t=np.atleast_1d(np.asarray(t,float)); W=DOWN if kind=='down' else UP; C=contacts(kind,S,t)
+        for i,x in enumerate(t):
+            for k,(p,_) in way(B,kind,K,S,R,x).items():
+                if C[k][1][i]<.5: a,b=W['right' if k[-1]=='r' else 'left']; C[k][0][i]=p; C[k][1][i]=1e-4 if min(x-a,b-x)>.1 else 4e-4
+        for k,v in S['hand'].items():
+            if kind=='up' and k[:4] in('palm','inde','litt'): continue
+            u=(W['palms'][0]-t if kind=='down' else t-W['tips'][1])/.5; on=C[k][1]
+            for i in np.where((u>0)&(u<1)&(on<.5))[0]: x=u[i]; C[k][0][i]=[v[0]-.05*x,v[1]+.34*x*x*(3-2*x),v[2]]; on[i]=3e-4*(1-x)**2
+        return C
+    return f
+def soften(m,t,C):
+    """a hand or a foot takes up its load over a tenth of a second and gives it back as slowly"""
+    fine=np.linspace(0,m.T,int(m.T*400)+1); on=C(fine); k=m.pt.sl['s'].start
+    for i,n in enumerate(m.sites):
+        o=on[n][1]>.5; off=fine[~o]
+        if not len(off): continue
+        near=np.abs(t[:,None]-off[None]).min(1); j=m.pr.oZ+np.arange(m.pr.P)*m.pt.nz+k+3*i+1; m.ub[j]=np.minimum(m.ub[j],np.where(on_(C,n,t),.03+near*4,0)); m.x0[j]=np.minimum(m.x0[j],m.ub[j]*.9)
+def on_(C,n,t): return C(t)[n][1]>.5
 def tight(kind,t):
     """both ends are held more closely: a slow start and a soft arrival"""
     T=(DOWN if kind=='down' else UP)['T']; return 1+7*(1-ease(t,.05,.45)+ease(t,T-.35,T-.02))
@@ -70,17 +105,17 @@ def write(B,kind,npz,out):
     W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide')
 if __name__=='__main__':
     if sys.argv[1]=='save': write(Person(),*sys.argv[2:5]); sys.exit()
-    kind,N,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]; rest=sys.argv[4:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d)); W=DOWN if kind=='down' else UP; T=W['T']
+    kind,out=sys.argv[1:3]; rest=sys.argv[3:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d)); W=DOWN if kind=='down' else UP; T=W['T']
     B=Person(); q0,feet,R=standing(B,kv.get('stand','stand.npz')); d=np.load(kv.get('pushup','pushup.npz')); top,vtop=d['s_q0'],d['s_v0']; K,S=poses(B,q0,feet,top,R)
     t,Q=guess(B,kind,K,S,R,int(T*20)+1)
     if 'show' in kv: glance(B,t,Q,kv['show']); [print(n.ljust(18),{a:round(float(np.degrees(q[D2[a]]))) for a in('tilt','lumbar_ext','hip_flex_r','hip_flex_l','knee_r','knee_l','ankle_r','ankle_l','arm_flex_r','elbow_r','wrist_r')},R.where(q)['hips'].round(2),'com',R.where(q)['com'].round(2)) for n,q in K.items()]; sys.exit()
     from scipy.interpolate import CubicSpline; cs=CubicSpline(t,Q,bc_type='clamped'); sd=dict({n:14. for n in RANGE},neck_ext=7,neck_bend=4,neck_rot=4,list=5,rot=5,lumbar_ext=9,lumbar_bend=5,lumbar_rot=5,hip_rot=8,hip_add=8,subtalar=6,wrist_side=8,collar_up=4,collar_fwd=5,mtp=25,arm_rot=16)
-    knees=[D['knee_r'],D['knee_l']]; wt=np.array([(1/.15 if n in('tx','ty','tz') else 1/rad(sd[base(n)]))**2 for n in DOF2]); m=Move(B,T,N,lambda t:(cs(t),tight(kind,t)[:,None]*np.tile(wt,(len(t),1))*np.where(np.isin(np.arange(N2),knees)[None],1+4*over_feet(kind,t)[:,None],1.)),lambda t:contacts(kind,S,t),W=dict(track=g_('track',.02),acc=g_('acc',.03),stay=g_('stay',1.),hard=g_('hard',1.),neck_ext=3.,headrate=.02),ends=((q0,0*q0),(top,vtop)) if kind=='down' else ((top,vtop),(q0,0*q0)))
+    knees=[D['knee_r'],D['knee_l']]; wt=np.array([(1/.15 if n in('tx','ty','tz') else 1/rad(sd[base(n)]))**2 for n in DOF2]); E=borders(kind); C=path(B,kind,K,S,R); m=Move(B,T,len(E)-1,lambda t:(cs(t),tight(kind,t)[:,None]*np.tile(wt,(len(t),1))*np.where(np.isin(np.arange(N2),knees)[None],1+4*over_feet(kind,t)[:,None],1.)),C,W=dict(track=g_('track',.02),acc=g_('acc',.03),stay=g_('stay',1.),hard=g_('hard',1.),neck_ext=3.,headrate=.02),ends=((q0,0*q0),(top,vtop)) if kind=='down' else ((top,vtop),(q0,0*q0)),mesh=np.diff(E)); soften(m,m.t,C)
     for i,x in enumerate(m.t):                          # a foot on its way stays clear of the floor
         for s,name in(('r','right'),('l','left')):
             a,b=W[name]
             if a+.13<x<b-.13: m.pr.special+=[(i,2*m.sites.index(k+'_'+s),.25,np.inf) for k in('heel','in','out','toe')]
-    j=m.pr.oZ+(np.arange(m.pr.P)[:,None]*m.pt.nz+np.arange(3,N2)).ravel(); m.lb[j]-=rad(6); m.ub[j]+=rad(6)          # a little more room than the poses take: from the very edge the solver cannot start
+    j=m.pr.oZ+(np.arange(m.pr.P-1)[:,None]*m.pt.nz+np.arange(3,N2)).ravel(); m.lb[j]-=rad(6); m.ub[j]+=rad(6)          # a little more room than the poses take: from the very edge the solver cannot start
     m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.acceptable_tol':4e-3,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
     if ini: m.start(ini[0])
     m.opt.update({k.replace('_','.',1):(v if v[0].isalpha() else float(v)) for k,v in kv.items() if k[:6]=='ipopt_'}); d=m.solve(out,int(g_('iter',250))); bw=B.mass*9.81; n=list(B.site); up=lambda ks,o:(d['F'][:,[n.index(k+'_'+o) for k in ks],1].sum(1)/bw*100).round().astype(int)[::3].tolist(); print('time',d['t'][::3].round(2).tolist()); [print(a,o,up(k,o)) for a,k in(('hand',('palm','index','little','tip')),('foot',('heel','in','out','toe'))) for o in 'rl']

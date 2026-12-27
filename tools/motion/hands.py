@@ -104,11 +104,25 @@ class Moment:
         if extra: l2,i2,lo2=extra(s,q,v,a,tau,o,p[s.px:]); l=l+l2; ineq+=i2; s.ilo+=lo2
         s.nin=len(ineq); s.nc=s.neq+s.nin; con=ca.vertcat(eq,*ineq); lf=ca.SX.sym('lf'); lc=ca.SX.sym('lc',s.nc); t0=time.time(); Jc=ca.jacobian(con,z); s.f=ca.Function('f',[z,p],[l,con]); s.g=ca.Function('g',[z,p],[l,con,ca.gradient(l,z),Jc]); H=ca.triu(ca.hessian(lf*l+ca.dot(lc,con),z)[0]); s.h=ca.Function('h',[z,p,lf,lc],[H]); s.Jsp,s.Hsp=Jc.sparsity(),H.sparsity()
         s.out=ca.Function('out',[z],[q,v,a,tau,ca.horzcat(*[F[n] if n in F else ca.SX.zeros(3) for n in B.site]),ca.horzcat(*[o['at'][n] for n in B.site])],['z'],['q','v','a','tau','F','at']); print('moment: %d variables, %d conditions, %d %d %d nodes, %.0f s'%(s.nz,s.nc,s.f.n_instructions(),s.g.n_instructions(),s.h.n_instructions(),time.time()-t0),flush=True)
+class Keep(ca.Callback):
+    """puts the state of a long solve on disk every 15 rounds (<out>.part.npz, a start like any other), so that nothing is lost when the machine stops"""
+    def __init__(s,m,out):
+        ca.Callback.__init__(s); s.m,s.out,s.n=m,out,0; s.construct('keep',{})
+    def get_n_in(s): return ca.nlpsol_n_out()
+    def get_n_out(s): return 1
+    def get_name_in(s,i): return ca.nlpsol_out(i)
+    def get_name_out(s,i): return 'ret'
+    def get_sparsity_in(s,i):
+        k=ca.nlpsol_out(i); pr=s.m.pr; return ca.Sparsity.dense(*{'f':(1,1),'x':(pr.n,1),'lam_x':(pr.n,1),'g':(pr.m,1),'lam_g':(pr.m,1),'lam_p':(s.m.p.size,1)}[k])
+    def eval(s,a):
+        s.n+=1
+        if s.n%15==0: x=np.array(a[0]).ravel(); pr=s.m.pr; np.savez(s.out,Z=x[pr.oZ:].reshape(pr.P,s.m.pt.nz),x0=x[pr.o0:pr.o0+pr.nx0],tau=pr.tau(),x=x)
+        return [0]
 class Move:
     """One movement: T seconds in N pieces. guide(t) -> angles (n x 44), how tightly (n x 44, 1/rad2); stand(t) -> {site: (place n x 3, on n)} with on 1 where it carries weight, 0 in the air."""
-    def __init__(s,B,T,N,guide,stand,sym=False,W={},extra=None,xp=None,nx=0,loop=False,ends=None,threads=1):
+    def __init__(s,B,T,N,guide,stand,sym=False,W={},extra=None,xp=None,nx=0,loop=False,ends=None,threads=1,mesh=None):
         from ocp import Problem
-        s.B,s.T,s.N,s.loop=B,T,N,loop; W=dict(dict(effort=1.,acc=.02,force=.002,track=.02,stay=1.,hard=0.),**W); one=stand(np.array([0.])); sites=[n for n in B.site if n in one and (not sym or n[-1]=='r')]; pt=s.pt=Moment(B,sym,sites,W,extra,nx); pr=s.pr=Problem(pt,N,threads); t=s.t=pr.tau()*T; nq,nz,P=pt.nq,pt.nz,pr.P; Q,Wt=guide(t); pin=np.linalg.pinv(pt.S); red=lambda Q:Q@pin.T; p=np.zeros((P,pt.np)); p[:,:nq]=red(Q); p[:,nq:2*nq]=Wt[:,pt.fd]; fine=np.linspace(0,T,int(T*60)+1); from scipy.interpolate import CubicSpline
+        s.B,s.T,s.N,s.loop=B,T,N,loop; W=dict(dict(effort=1.,acc=.02,force=.002,track=.02,stay=1.,hard=0.),**W); one=stand(np.array([0.])); sites=[n for n in B.site if n in one and (not sym or n[-1]=='r')]; pt=s.pt=Moment(B,sym,sites,W,extra,nx); pr=s.pr=Problem(pt,N,threads,mesh); t=s.t=pr.tau()*T; nq,nz,P=pt.nq,pt.nz,pr.P; Q,Wt=guide(t); pin=np.linalg.pinv(pt.S); red=lambda Q:Q@pin.T; p=np.zeros((P,pt.np)); p[:,:nq]=red(Q); p[:,nq:2*nq]=Wt[:,pt.fd]; fine=np.linspace(0,T,int(T*60)+1); from scipy.interpolate import CubicSpline
         cs=CubicSpline(fine,red(guide(fine)[0]),bc_type='periodic' if loop else 'clamped'); lo=np.zeros(nz); hi=np.zeros(nz); lo[pt.sl['v']],hi[pt.sl['v']]=-12/5.,12/5.; lo[pt.sl['a']],hi[pt.sl['a']]=-250/50.,250/50.
         for i,j in enumerate(pt.fd): k=base(DOF2[j]); r=RANGE[k]; lo[i],hi[i]=r if k in('tx','ty','tz') else np.radians(r)
         lo,hi=np.tile(lo,(P,1)),np.tile(hi,(P,1)); pr.special=[]; C=stand(t); near=stand(np.clip(t+.02,0,T)); back=stand(np.clip(t-.02,0,T)); Z=np.zeros((P,nz)); Z[:,pt.sl['q']]=cs(t); Z[:,pt.sl['v']]=cs(t,1)/5.; Z[:,pt.sl['a']]=cs(t,2)/50.; n_on=sum(C[n][1]>.5 for n in sites)
@@ -134,7 +148,7 @@ class Move:
     def solve(s,out,iter=300,opt={}):
         s.pr.build(); f,g=s.pr.Fv(s.x0,s.p.ravel()); g=np.array(g).ravel(); print('start: cost %.3g, largest miss %.3g'%(float(f),np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max()),flush=True); o={'ipopt.max_iter':iter,'ipopt.obj_scaling_factor':1.,'ipopt.acceptable_tol':1e-3}; warm=getattr(s,'warm',0); o.update(s.opt)
         if warm: o.update({'ipopt.mu_init':1e-5,'ipopt.mu_strategy':'monotone',**{'ipopt.'+k:1e-6 for k in('bound_push','bound_frac','slack_bound_push','slack_bound_frac')}})          # near the end of the way already: with a high barrier the solver first runs away from it
-        x,_=s.pr.solve(s.x0,s.p.ravel(),s.lb,s.ub,dict(o,**opt)); f,g=s.pr.Fv(x,s.p.ravel()); g=np.array(g).ravel(); miss=np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max(); pr,pt=s.pr,s.pt; Z=x[pr.oZ:].reshape(pr.P,pt.nz); r={k:np.array(v) for k,v in pt.out.map(pr.P)(z=Z.T).items()}; n=len(s.B.site)
+        keep=Keep(s,out+'.part.npz'); x,_=s.pr.solve(s.x0,s.p.ravel(),s.lb,s.ub,dict(o,iteration_callback=keep,**opt)); f,g=s.pr.Fv(x,s.p.ravel()); g=np.array(g).ravel(); miss=np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max(); pr,pt=s.pr,s.pt; Z=x[pr.oZ:].reshape(pr.P,pt.nz); r={k:np.array(v) for k,v in pt.out.map(pr.P)(z=Z.T).items()}; n=len(s.B.site)
         d=dict(t=s.t,T=s.T,q=r['q'].T,v=r['v'].T,a=r['a'].T,tau=r['tau'].T,F=r['F'].T.reshape(pr.P,n,3),at=r['at'].T.reshape(pr.P,n,3),q0=pt.S@x[pr.o0:pr.o0+pt.nq],v0=pt.S@x[pr.o0+pt.nq:pr.o0+2*pt.nq]*5.)
         np.savez(out,x=x,Z=Z,x0=x[pr.o0:pr.o0+pr.nx0],tau=pr.tau(),info=str(pr.info),miss=miss,cost=float(f),loop=s.loop,sites=list(s.B.site),load=s.B.load,**{'s_'+k:v for k,v in d.items()}); print('cost %.4g, largest miss %.2g'%(float(f),miss)); return d
 # ---- places on the floor and poses that reach them
