@@ -78,7 +78,7 @@ export class Cloth {
   _put(d) { const { gl } = this; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); }
   /** At bent legs a top may have a resting shape of its own (src/core/bend.js): then the sheet is drawn towards that. */
   _lap() {
-    const L = this.h.bend?.sheet(this.top, this.sheet) || null; if (!L && !this.lap) return; const d = this.home.slice(); if (L) for (let i = 0; i < this.sheet.n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] += L[i * 3 + k]; this.lap = !!L; this._put(d);
+    const L = this.h.bend?.sheet(this.top, this.sheet) || null; this.lapped = [L ? smooth(25, 60, max(...this.h.bend.angles().map(a => a.hip))) : 0, this.h.joints[this.h.jointIndex.hips * 3 + 1]]; if (!L && !this.lap) return; const d = this.home.slice(); if (L) for (let i = 0; i < this.sheet.n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] += L[i * 3 + k]; this.lap = !!L; this._put(d);
   }
   /** 0 = moves freely … 1 = goes with the skeleton. Cloth under long hair is held as well: the strands lie on the resting drape. */
   _hold(x) {
@@ -120,7 +120,7 @@ export class Cloth {
     this._lap(); this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
     for (let i = 1; i <= n; i++) {
       const b = i === n ? now.tex[0] : rt.s[i & 1].tex[0]; if (i < n) fullscreen(gl, p.mix, rt.s[i & 1], { tA: was.tex[0], tB: now.tex[0], uF: i / n }, vp);
-      fullscreen(gl, p.push, rt.push, { tX: nedo.tex, tP: nedo.prevTex, tT: b, tTP: a, tG: now.tex[1], uH: h, uDrag: DRAG * k, uDrop: DROP }, vp); collider.find(nedo.tex, b, i / n, 1 / n, THICK, this.rows);
+      fullscreen(gl, p.push, rt.push, { tX: nedo.tex, tP: nedo.prevTex, tT: b, tTP: a, tG: now.tex[1], uH: h, uDrag: DRAG * k, uDrop: DROP }, vp); collider.find(nedo.tex, b, i / n, 1 / n, THICK, this.rows, this.tRest, this.lapped);
       nedo.step({ ...STUFF, friction: STUFF.friction * (1 - .8 * late), bend: FABRIC[this.fabric][1], smooth: 1 - Math.exp(-EVEN * h), dt: h, substeps: 1, iterations: E.rounds, target: b, targetPrev: a, home: [b, a], accel: rt.push.tex[0], planes: collider.planes, slip: collider.slip, thickness: THICK, hold: HOLD * back, gravity: [0, 0, 0] }); a = b; this.steps++;
     }
     fullscreen(gl, p.offset, rt.off, { ...this._uni(), tX: nedo.tex, tT: now.tex[0], tSkin: collider.planes[0], uThick: THICK }, vp);

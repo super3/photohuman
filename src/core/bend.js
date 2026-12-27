@@ -96,10 +96,10 @@ export class Bend {
   angles() {
     const q = this.h.pose; return this.joints.map(([leg, knee]) => { const go = ({ at, length: L, bend: b, side: s }) => { const x = q[at], y = q[at + 1], z = q[at + 2], a = Math.hypot(x, y, z); if (a < 1e-6) return [0, 0]; const S = Math.sin(a) / a, C = (1 - Math.cos(a)) / (a * a), c = Math.cos(a), p = x * L[0] + y * L[1] + z * L[2], d = [L[0] * c + S * (y * L[2] - z * L[1]) + C * p * x, L[1] * c + S * (z * L[0] - x * L[2]) + C * p * y, L[2] * c + S * (x * L[1] - y * L[0]) + C * p * z], on = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return [Math.atan2(on(b), on(L)) * DEG, Math.asin(Math.max(-1, Math.min(1, on(s)))) * DEG]; }; const [hip, out] = go(leg); return { hip, out, knee: go(knee)[0] }; });
   }
-  /** The same for a top. It hangs on the trunk, so what counts is how near thigh and belly are: whoever bends the back over the lap closes that angle as well, and without this the lap came through the front of the hem. */
+  /** The same for a top. It hangs on the trunk, so what counts is how near thigh and belly are: whoever bends the back over the lap closes that angle as well, and without this the lap came through the front of the hem. Half of the bend is enough to keep it clear; all of it would roll the hem up. */
   lap(angles) {
     const I = this.h.jointIndex, q = this.h.pose, X = this.h.a.axes, lean = Math.max(0, ['spine_1', 'spine_2'].reduce((s, n) => { const j = I[n]; return s + q[j * 3] * X[j * 9] + q[j * 3 + 1] * X[j * 9 + 1] + q[j * 3 + 2] * X[j * 9 + 2]; }, 0)) * DEG;
-    return lean ? angles.map(a => ({ ...a, hip: a.hip + lean * Math.max(0, Math.min(1, (a.hip - 45) / 45)) })) : angles;
+    return lean ? angles.map(a => ({ ...a, hip: a.hip + lean / 2 * Math.max(0, Math.min(1, (a.hip - 45) / 45)) })) : angles;
   }
   straight(angles) { return angles.every(a => Math.abs(a.hip) < .1 && Math.abs(a.out) < .1 && Math.abs(a.knee) < .1); }
   /** Weight of every layer: how near its angles are, for both legs together their product. */

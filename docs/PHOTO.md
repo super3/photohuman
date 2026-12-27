@@ -1,6 +1,6 @@
 # A person from a photo
 
-Everything runs in the visitor's browser. The photo is never uploaded or stored: only the finished person (shape, skin pictures, settings, small thumbnail) is kept, in IndexedDB, and can be deleted.
+Everything runs in the visitor's browser. The photo is never uploaded or stored: only the finished person (shape, skin pictures, settings, small thumbnail) is kept, in IndexedDB, and can be deleted. While the page is open it also remembers which file somebody was made from (`people.photo()`), only in memory and only for "Show likeness", see [LIKENESS.md](LIKENESS.md).
 
 ## Ground rules (they hold for every part)
 - One plain line beside the button: "Use a photo of yourself, or of an adult who said yes. It stays on this device."
@@ -16,6 +16,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/tone.js` | how light the skin really is and which colour the light had |
 | `src/photo/folds.js` | folds, pouches and hollows that the fitted head does not have, as heights read from their shading |
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
+| `src/photo/likeness.js`, `likeness.worker.js`, `stand.js`, `light.js`, `again.js`, `src/ui/likeness.js`, `assets/likeness/*` | how close the person comes to the photo, in percent; off until a visitor asks for it, see [LIKENESS.md](LIKENESS.md) |
 | `src/photo/worn.js` | how hair is worn: tied (tail, bun or just pulled back) or loose, which way its strands run, bare scalp |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
 | `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |
@@ -124,6 +125,9 @@ engine.people.rename(id, name)        engine.people.thumb(entry) -> URL ('' whil
 engine.people.storage                 // 'ok' | 'blocked' (private window) | 'full'; entry.saved false = kept for this visit only; people.keep(id) tries again, and remove() does it by itself for everybody waiting for room
 engine.people.unread                  // true: storage did not answer at the start, so somebody may be missing from the list
 engine.people.remember()              // stores what was changed on the person on screen; has(id): is somebody stored here?
+engine.people.photo(id)               // { file, which, fit } of somebody made during this visit, or null: which file, which face in it, and how the head stands in it. Only in memory
+engine.people.figure()                // everything another engine needs to draw the local person on screen as they look now
+engine.people.rate(id, [{ look, percent, parts }])   // what the likeness came out at, stored with the person; look = sign of the settings it was measured with
 engine.people.lost = async entry => {} // called when another tab has deleted somebody; ends with remove(id, { there: true })
 ```
 The little picture (`portrait()`) is taken when this person's own hair has grown; if that takes longer than half a minute the person is shown first and the picture follows (`later()`). While a part cannot say how far it is, the reported fraction creeps on.

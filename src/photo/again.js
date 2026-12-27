@@ -1,0 +1,25 @@
+// Is this the photo somebody was made from? Asked when the page was opened anew and a photo is added again to measure the likeness: a number for another photo would mean nothing.
+// It asks about the picture, not about who is in it. The skin picture of a person was taken from the photo, so lines, pores and spots of the one have to lie where they lie in the other; that still holds for a smaller or cut copy, and when heads are fitted in another way than they were then. In a very hard light too little of it is left; there the head that is fitted again has to be the same one.
+import { blur, headData, prepare, raster, unpack, Z, NZ } from './texture.js'; import { get } from './glr.js';
+const { max, min, hypot, log, round, sqrt } = Math, N = 512, F = n => new Float32Array(n), LIN = F(256).map((_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), light = (d, i) => .2126 * LIN[d[i]] + .7152 * LIN[d[i + 1]] + .0722 * LIN[d[i + 2]];
+/** How much of the fine detail of plain skin has to agree (-1..1): own photo .45 and more, .21 in a low evening sun; other photos .34 at most. And how far apart two resting heads may lie (metres, root mean square over the face): the same file 0 to .2 mm, other people from .95 mm. */
+export const FINE = .4, SAME = 6e-4;
+/** How far two resting heads of the engine lie apart, without shift. on: which vertices count. */
+export function between(a, b, on) { const m = [0, 0, 0]; let s = 0; for (const v of on) for (let c = 0; c < 3; c++) m[c] += (a[v * 3 + c] - b[v * 3 + c]) / on.length; for (const v of on) for (let c = 0; c < 3; c++) s += (a[v * 3 + c] - b[v * 3 + c] - m[c]) ** 2 / on.length; return sqrt(s); }
+/** Somebody as they were saved, { base: resting head, albedo: skin picture } -> function (fit, photo) that answers { sure: 1 and more = made from this photo, off: metres, fine }. */
+export async function madeFrom(base, person) {
+  const [j, b, z] = await Promise.all(['human.json', 'human.bin', 'tex/skin_bake.bin'].map(f => get(base + f))), meta = JSON.parse(new TextDecoder().decode(j)), a = unpack(meta, b), fade = meta.arrays.headFade?.scale || 1, on = Array.from(a.headToGeo).filter(v => a.headFade[v] * fade > .999), { uv, idx, geo, h2g, zones } = headData(meta, a, new Uint8Array(z)), tri = Uint32Array.from(idx, i => geo[i]);
+  const P = uv.map((v, i) => (i & 1 ? 1 - v : v) * N), id = new Int32Array(N * N).fill(-1), u = F(N * N), v = F(N * N); raster(P, 2, idx, N, N, { id, b0: u, b1: v });
+  const bmp = await createImageBitmap(person.albedo, { resizeWidth: N, resizeHeight: N, resizeQuality: 'high' }), c = new OffscreenCanvas(N, N), g = c.getContext('2d'); g.drawImage(bmp, 0, 0, N, N); bmp.close(); const d = g.getImageData(0, 0, N, N).data, own = F(N * N).map((_, i) => log(max(light(d, i * 4), .003)));
+  // plain skin on the front of the face: everybody has brows, lids, lips and nostrils in the same places
+  const plain = []; for (let y = .28 * N | 0; y < .6 * N; y++) for (let x = .33 * N | 0; x < .67 * N; x++) { const i = y * N + x, t = id[i] * 3; if (t >= 0 && [Z.lips, Z.lid, Z.brow, Z.pit].every(k => (1 - u[i] - v[i]) * zones[tri[t] * NZ + k] + u[i] * zones[tri[t + 1] * NZ + k] + v[i] * zones[tri[t + 2] * NZ + k] < 10)) plain.push(i); }
+  return (fit, photo) => {
+    const { px, W, H, x0, y0 } = prepare(photo, fit), [fx, fy, cx, cy] = fit.K, C = F(h2g.length * 3), seen = F(N * N), on_ = F(N * N); let far = 0; h2g.forEach((g, i) => { for (let k = 0; k < 3; k++) C[g * 3 + k] = fit.posed[i * 3 + k]; far += fit.posed[i * 3 + 2] / h2g.length; }); const mm = fx / far / 1000, L = blur(F(W * H).map((_, i) => light(px, i * 4)), W, H, max(.3, .6 * mm));
+    for (const i of plain) {
+      const [A, B, D] = [0, 1, 2].map(k => tri[id[i] * 3 + k] * 3), w = 1 - u[i] - v[i], p = [0, 1, 2].map(k => w * C[A + k] + u[i] * C[B + k] + v[i] * C[D + k]), q = [0, 1, 2].map(k => C[B + k] - C[A + k]), r = [0, 1, 2].map(k => C[D + k] - C[A + k]), n = [q[1] * r[2] - q[2] * r[1], q[2] * r[0] - q[0] * r[2], q[0] * r[1] - q[1] * r[0]]; if (!(-(n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) > .5 * hypot(...n) * hypot(...p))) continue; // turned away
+      const x = round(fx * p[0] / p[2] + cx - .5) - x0, y = round(fy * p[1] / p[2] + cy - .5) - y0; if (x < 0 || y < 0 || x >= W || y >= H) continue; seen[i] = log(max(L[y * W + x], .003)); on_[i] = 1;
+    }
+    const wide = s => blur(on_, N, N, s), w1 = wide(1), w3 = wide(3), band = a => { const m = a.map((v, i) => v * on_[i]), f = blur(m, N, N, 1), g = blur(m, N, N, 3); return i => max(-.3, min(.3, f[i] / max(w1[i], .05) - g[i] / max(w3[i], .05))); }, f = band(own), h = band(seen); let k = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0; for (const i of plain) if (on_[i]) { const x = f(i), y = h(i); k++; a += x; b += y; aa += x * x; bb += y * y; ab += x * y; }
+    const off = between(fit.base, person.base, on), fine = k > 500 ? (ab - a * b / k) / sqrt(max(1e-12, (aa - a * a / k) * (bb - b * b / k))) : 0; return { sure: max(SAME / max(off, 1e-6), fine / FINE), off, fine };
+  };
+}

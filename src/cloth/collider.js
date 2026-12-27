@@ -17,16 +17,17 @@ float walk(float from,float part,vec3 x,bool stay){uint b=uint(from);if(part<.5)
  for(int h=0;h<2;h++){uint c=b;for(int k=0;k<8;k++){uint j=near(c,k);if((int(texelFetch(tSkin,at(j),0).x)&int(part))==0)continue;q=body(j,uF)-x;float e=dot(q,q);if(e<d){d=e;b=j;}}if(b==c)break;}return float(b);}
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);o=vec4(walk(n.x,g.z,x,true),walk(n.y,g.w,x,false),0,0);}`;
 /** Contact planes (normal, offset) and how far the body has slid there during the step. The planes of the vertices around are blended, so nothing jumps when the nearest one changes.
+ *  At bent legs (uLap: how far bent, height of the hips) the lap lies higher than skin and trousers of somebody who stands, whose distances are all that is known here: below the belt the cloth therefore stays above its own resting shape, which bend.js has lifted off the lap, to within 3 mm.
  *  Cloth that slides over the trousers gets up to 3 mm more room there: what lay close below the belt would not clear it.
  *  Where trunk or arm ends, so does the plane: beside the last skin vertex it sinks away. And where the skeleton itself puts the
  *  cloth deep into the other part (a sleeve in the armpit), there is no use in keeping them apart: the cloth would be caught on the wrong side.
  *  Cloth that an arm squeezes against the trunk cannot please both. It stays in front of what it covers, and the other part pushes it only a little further with each step, not at all straight against the first: a few such vertices would keep the solver from ever coming to rest, and make the whole sheet jump. */
-const FS_PLANES = COMMON + `uniform sampler2D tNear,tNrm,tHome;uniform float uD,uThick;layout(location=0)out vec4 oA;layout(location=1)out vec4 oB;layout(location=2)out vec4 oC;layout(location=3)out vec4 oD;
+const FS_PLANES = COMMON + `uniform sampler2D tNear,tNrm,tHome,tRest;uniform float uD,uThick;uniform vec2 uLap;layout(location=0)out vec4 oA;layout(location=1)out vec4 oB;layout(location=2)out vec4 oC;layout(location=3)out vec4 oD;
 void plane(float from,float part,float keep,float reach,vec3 x,out vec4 P,out vec4 S){P=vec4(0,1,0,-1e3);S=vec4(0);if(part<.5)return;uint b=uint(from);vec3 q=x-body(b,uF),q0=q;float d0=dot(q,q);if(d0>reach*reach)return;vec3 n=vec3(0),s=vec3(0);float f=0.,w=0.,rim=0.,c=0.;
  for(int k=-1;k<8;k++){uint j=k<0?b:near(b,k);vec4 a=texelFetch(tSkin,at(j),0);if((int(a.x)&int(part))==0){rim=1.;continue;}vec3 p=body(j,uF),m=texelFetch(tNrm,at(j),0).xyz;q=x-p;float u=exp(min(40.,(d0-dot(q,q))/${SOFT}));n+=u*m;f+=u*(dot(m,q)-a.y);s+=u*(p-body(j,uF-uD));w+=u;if(a.y>0.)c+=u;}
  float l=length(n);if(l<.3*w)return;n/=l;keep+=c/w*min(.003,.1*length(x-texelFetch(tHome,ivec2(gl_FragCoord.xy),0).xyz));P=vec4(n,dot(n,x)-f/w+keep-uThick-rim*1.5*max(0.,length(q0-n*dot(n,q0))-.006));S=vec4(s/w,1);}
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec3 x=texelFetch(tX,t,0).xyz;vec4 n=texelFetch(tNear,t,0),g=texelFetch(tGap,t,0);plane(n.x,g.z,g.x,.12,x,oA,oC);plane(n.y,g.w,g.y,.045,x,oB,oD);
- vec3 h=texelFetch(tHome,t,0).xyz;if(oB.w<-999.)return;oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,h));
+ vec3 h=texelFetch(tHome,t,0).xyz;float lap=uLap.x*(1.-smoothstep(.08,.16,texelFetch(tRest,t,0).y-uLap.y));if(lap>0.&&g.z<1.5&&oA.w>-999.)oA.w=max(oA.w,dot(oA.xyz,h)-uThick-.003-.05*(1.-lap));if(oB.w<-999.)return;oB.w-=2.*max(0.,oB.w-.025-dot(oB.xyz,h));
  vec3 y=x;float r=1.;if(oA.w>-999.){y+=oA.xyz*max(0.,oA.w+uThick-dot(oA.xyz,x));r+=min(0.,dot(oA.xyz,oB.xyz));}oB.w=min(oB.w,dot(oB.xyz,y)-uThick+r*(${PUSH}+max(0.,dot(oD.xyz,oB.xyz))));}`;
 
 export class Collider {
@@ -59,9 +60,9 @@ export class Collider {
   }
   /** Back to the places that were nearest at rest. */
   reset() { fullscreen(this.gl, this.pCopy, this.near[this.flip], { tIn: this.tStart }); }
-  /** Follows the cloth x to its nearest places and writes planes and slip. home: where the skeleton would put the cloth; f: where in the frame this step ends, d: its length, both in frames. */
-  find(x, home, f, d, thick, rows) {
-    const { gl, h } = this, U = { tX: x, tHome: home, tPos: h.posTex, tPosP: h.prevPosTex, tNrm: h.nrmTex, tSkin: this.tSkin, tGap: this.tGap, tRing: h.tRing, tNear: this.near[this.flip].tex[0], uF: f, uD: d, uThick: thick }, vp = [0, 0, SW, rows]; this.flip ^= 1;
+  /** Follows the cloth x to its nearest places and writes planes and slip. home: where the skeleton would put the cloth, rest: the shape it has there while standing; lap: see FS_PLANES; f: where in the frame this step ends, d: its length, both in frames. */
+  find(x, home, f, d, thick, rows, rest, lap) {
+    const { gl, h } = this, U = { tX: x, tHome: home, tPos: h.posTex, tPosP: h.prevPosTex, tNrm: h.nrmTex, tSkin: this.tSkin, tGap: this.tGap, tRing: h.tRing, tNear: this.near[this.flip].tex[0], uF: f, uD: d, uThick: thick, tRest: rest, uLap: lap }, vp = [0, 0, SW, rows]; this.flip ^= 1;
     fullscreen(gl, this.pTrack, this.near[this.flip], U, vp); fullscreen(gl, this.pPlanes, this.out, { ...U, tNear: this.near[this.flip].tex[0] }, vp);
   }
   dispose() { const gl = this.gl; for (const t of [...this.near, this.out]) freeTarget(gl, t); for (const t of [this.tSkin, this.tStart, this.tGap]) freeTex(gl, t); }

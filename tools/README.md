@@ -4,7 +4,7 @@ The app needs none of this: everything these scripts make is already in `assets/
 
 ## What they need
 
-Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes, bent knees), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers onnxruntime scikit-image trimesh xatlas fast-simplification omegaconf einops` (rooms), `torch transformers scipy huggingface_hub` (`bake_sounds.py`) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
+Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes, bent knees), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces), `torch transformers onnxruntime scikit-image trimesh xatlas fast-simplification omegaconf einops` (rooms), `torch transformers scipy huggingface_hub` (`bake_sounds.py`) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs`, `people/thumbs.mjs` and `evaluate/` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
 
 Downloads go into `models/` in the root of the repository (git ignores it), or into the folder that `HE_MODELS` names. Get only what your tool needs:
 
@@ -19,6 +19,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/sam2.1-hiera-small/`, `models/lama_fp32.onnx` | cuts out furniture, paints what stood behind it (`bake_rooms.py`) | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) |
 | `models/TripoSR/` | `config.yaml`, `model.ckpt` and the folder `tsr/` of the code: turns a cut-out into a solid model (`solids.py`, for `bake_rooms.py`) | [stabilityai/TripoSR](https://huggingface.co/stabilityai/TripoSR), [VAST-AI-Research/TripoSR](https://github.com/VAST-AI-Research/TripoSR) |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
+| `models/face/` | the third face matching network, only for `evaluate/`; `node tools/evaluate/models.mjs` fetches and checks it. The other two and the face finder are in `../assets/likeness/`, because the app uses them too | links in `../docs/CREDITS.md` |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
 | any folder | for `bake_voice.mjs`: the packed voice model as `model.bin` | `phonon-31m-en-webgpu`, link in `../docs/CREDITS.md` |
 | the same folder | `tokenizer.json` (there `tokenizer.5.0.0.json`) and the voices as `<Name>.safetensors` | `phonon-31m-en` and `phonon-voices`, links there |
@@ -50,6 +51,9 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `test_legs.mjs` | the same for standing on two feet: legs reach their feet from wherever the pelvis is, a standing foot does not move by a tenth of a millimetre in a minute of idle life or while somebody turns once round, steps, and what is held from outside |
 | `test_bend.mjs` | checks of the corrections for bent legs, in a few seconds and without a browser: files, blending, when they are fetched, what clothes take over |
 | `test_folds.mjs` | the same for clothes at bent legs, with the real wardrobe: sizes and contents of the files, how far trousers stay off the skin and tops off trousers on six builds in nine poses; four minutes, `--all` takes twenty |
+| `evaluate/models.mjs --all`, `evaluate/evaluate.mjs --write-cohort` | `assets/likeness/*`: the networks behind "Show likeness" in the app, and what strangers score |
+| `evaluate/evaluate.mjs`, `evaluate/compare.mjs` | how close people made from photos come to their photos, in percent, and what a change did to it: [`../docs/LIKENESS.md`](../docs/LIKENESS.md) |
+| `evaluate/app.mjs` | does "Show likeness" in the app come to the same percentage as the tool, and does it leave the picture alone? |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
