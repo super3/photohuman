@@ -21,10 +21,10 @@ class Run {
   stop() { return new Promise(r => this.steps.stop(r)); }
   layer(id, on) { this._begin(); this.p.layer(id, on); }
   set() { this.steps.set(); }
-  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(); this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
-  reset() { this.p.reset(); this.steps.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this._out(); }
+  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(); this.flesh ||= import('./flesh.js').then(m => m.open(this.e)).catch(e => { console.warn('flesh: ' + e.message); this.flesh = null; }); /* she moves without it as well */ this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
+  reset() { this.p.reset(); this.steps.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this.h.flesh?.reset(); this._out(); }
   update(dt) {
-    const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (!this.busy && !p.yaw || !A || !Q) return;
+    const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (this.h.flesh) { this.h.flesh.on = this.busy; this.h.flesh.rate = !this.busy ? 1 : o.paused ? 0 : o.slow ? .5 : 1; } if (!this.busy && !p.yaw || !A || !Q) return;
     dt = o.paused ? 0 : Math.min(dt, .1) * (o.slow ? .5 : 1); this._bind(); const was = p.id; this.steps.update(dt); p.update(dt);
     if (p.mode !== 'stand') { plant.update(p, dt); this.held = true; Q.free = p.free; if (!p.free) Q.hold(plant.goals); } else if (this.held) { plant.update(p, dt); this.held = false; Q.free = false; Q.hold(plant.goals); Q.hold(); }
     const c = Math.cos(p.yaw), s = Math.sin(p.yaw), R = p.root, l = p.leg; b.root[0] = (R[0] * c + R[2] * s) * l; b.root[1] = R[1] * l - (this.held ? plant.down : 0); b.root[2] = (R[2] * c - R[0] * s) * l; b.yaw = p.yaw; b.weight = p.weight; b.hands = (p.hands[0] || p.hands[1] || this.palms.on) && this.palms.update(p.hands, dt) ? this.lay : null;
