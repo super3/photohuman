@@ -21,7 +21,7 @@ def of_bone(n, p):
 BW = np.zeros((len(V), NW), np.float32)
 for p in P:
     if p['layer'] != 'skeleton': continue
-    s = slice(p['v0'], p['v1']); n = names[bone[p['v0']]]; q = Y[s]; BW[s] = of_bone(n, np.repeat(q.mean(0)[None], len(q), 0) if 'vertebra' in p['name'] or 'disk' in p['name'] else q)
+    s = slice(p['v0'], p['v1']); n = names[bone[p['v0']]]; q = Y[s]; BW[s] = of_bone(n, np.repeat(q.mean(0)[None], len(q), 0) if 'vertebra' in p['name'] or 'disk' in p['name'] else q * [1, .5, 1] + q.mean(0) * [0, .5, 0] if p['name'].lower().endswith(' rib') else q)   # a rib bends half as much as the flesh beside it
     if 'patella' in p['name']: BW[s] = 0; BW[s, X('left_leg')] = .38; BW[s, X('left_knee')] = .62      # the kneecap turns with 0.62 of the knee
 # ---------- lattice over the inside of the body ----------
 hi = BASE.max(0) + H; o = np.array([-np.ceil(hi[0] / H) * H, BASE[:, 1].min() - H, BASE[:, 2].min() - H]); dim = np.ceil((hi - o) / H).astype(int); dim[0] = round(-o[0] / H) * 2; cc = np.stack(np.meshgrid(*[np.arange(n) for n in dim], indexing='ij'), -1).reshape(-1, 3); inside = np.zeros(len(cc), bool)
