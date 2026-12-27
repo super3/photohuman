@@ -375,7 +375,7 @@
     "melanin": 0.5,
     "redness": 0.1,
     "grey": 0.88,
-    "length": 0.7
+    "length": 0.85
    },
    "beard": {
     "style": "none"
@@ -442,8 +442,8 @@
    },
    "brows": {
     "thickness": 0.33,
-    "density": 0.13,
-    "shade": -0.3,
+    "density": 0.25,
+    "shade": 0,
     "height": 0.02,
     "arch": 0.24,
     "grey": 0.5
@@ -488,7 +488,8 @@
     "style": "longwavy",
     "melanin": 0.99,
     "redness": 0.1,
-    "grey": 0
+    "grey": 0,
+    "temples": 0.5
    },
    "beard": {
     "style": "none"
@@ -546,7 +547,8 @@
     "melanin": 0.97,
     "redness": 0.1,
     "grey": 0,
-    "length": 0.75
+    "length": 0.75,
+    "density": 1.3
    },
    "beard": {
     "style": "short"
@@ -791,7 +793,7 @@
    },
    "clothes": {
     "top": "tee",
-    "topColor": "#8a8f94"
+    "topColor": "#4a4f55"
    },
    "body": {
     "height": 0,
@@ -925,7 +927,8 @@
     "style": "short",
     "melanin": 0.93,
     "redness": 0.15,
-    "grey": 0.05
+    "grey": 0.05,
+    "density": 1.3
    },
    "beard": {
     "style": "none"
@@ -1045,8 +1048,8 @@
     "grey": 0.6
    },
    "lashes": {
-    "density": 0.9,
-    "length": 0.9,
+    "density": 0.5,
+    "length": 0.45,
     "thickness": 0.9
    },
    "eyes": {
