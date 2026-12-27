@@ -1,12 +1,12 @@
-"""The shape of a bent knee: assets/bend.json, assets/bend.bin, blended in the browser by src/core/bend.js.   python3 tools/bake_bend.py [angles.npz]   (about two minutes; angles.npz keeps the solved legs, so that a second run only fits again)
+"""The shape of bent legs: assets/bend.json, assets/bend.bin, blended in the browser by src/core/bend.js.   python3 tools/bake_bend.py [angles.npz]   (about two minutes; angles.npz keeps the solved legs, so that a second run only fits again)
 Turning joints alone makes the front of a bent knee thin and takes the kneecap away. Here the left leg of the neutral body is a block of soft cells round stiff bones (thigh, shin, kneecap) and is bent in steps of ten degrees. In every step each cell
 looks for the turn and stretch nearest to its shape that keeps its volume, and one linear system puts all cells together again (projective dynamics); calf and thigh push each other apart, and the skin resists being stretched, not being pushed together.
-What the solved skin lies away from plain skinning is turned back into the rest pose and fitted by a few layers, one for each angle in KEYS, that the browser blends by straight lines between them. The right leg takes the mirrored ones. After a change of the
+What the solved skin lies away from plain skinning is turned back into the rest pose and fitted by a few layers, one for each angle in KEYS, that the browser blends by straight lines between them. The right leg takes the mirrored ones. The hip bends well by its joints alone, except for one seam, see seam(). After a change of the
 body's shape or weights: run this again. The bones are simple solids with sizes known from anatomy, placed by the joints; no scan or other model went into them."""
 import os, sys, json, numpy as np, numba as nb, scipy.sparse as sp
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig, bake_rig
 from scipy.ndimage import label; from scipy.sparse.linalg import splu; from scipy.spatial import cKDTree; from scipy.spatial.transform import Rotation as Ro
-CELL = .008; STEP = 10; KEYS = 45, 90, 115, 140; LOW, HIGH = .12, .74      # metres; degrees; degrees; which part of the leg is soft, metres up
+CELL = .008; STEP = 10; KEYS = 45, 90, 115, 140; HIPS = 90, 115; LOW, HIGH = .12, .74      # metres; degrees; degrees of knee and of hip that get a layer; which part of the leg is soft, metres up
 VOLUME = .75; TOUCH = .6; SKIN = 3.; ROUNDS = 50                            # how much of its volume a cell keeps; weights of contact and skin against that of a cell; rounds in each step at most
 EVEN = 7, 14; FILL = 24; TAUT = 1.5; SMOOTH = .05                           # rounds of evening out up to 90 and at 140 degrees, and where skin is pushed together; how fast stretched skin loses its fine shape; how much neighbours' offsets should be alike
 MOST, LEAST = .05, 3e-4                                                     # metres: no offset is larger, and what is smaller is left out
@@ -93,13 +93,16 @@ def solve():
     return steps, np.array(R)
 
 # ---------- what the browser gets ----------
-def even(x, r):
-    for _ in range(r): x = HALF @ x
+def even(x, r, half=None):
+    for _ in range(r): x = (HALF if half is None else half) @ x
     return x
+def fine(p, a, q, half, both):
+    """The fine shape p - a that evening out takes from the skin at rest, turned as each place has turned on the way from a to q."""
+    C = np.zeros((len(p), 3, 3)); i, j = both.T; np.add.at(C, i, np.einsum('ei,ej->eij', q[j] - q[i], a[j] - a[i])); C = half @ C.reshape(-1, 9); U, _, V = np.linalg.svd(C.reshape(-1, 3, 3)); U[:, :, 2] *= np.sign(np.linalg.det(U @ V))[:, None]; return np.einsum('vij,vj->vi', U @ V, p - a)
 def tidy(s, d):
     """The solved skin without the marks of the cells: evened out, then the fine shape it has at rest put back on, turned as each place has turned, and less of it where the skin is taut. Where it is pushed together it is evened out more, so a fold fills with flesh."""
-    r = round(np.interp(d, [90, 140], EVEN)); a, q = even(P0, r), even(s, r); C = np.zeros((n, 3, 3)); i, j = BOTH.T; np.add.at(C, i, np.einsum('ei,ej->eij', q[j] - q[i], a[j] - a[i])); C = HALF @ C.reshape(n, 9); U, _, V = np.linalg.svd(C.reshape(n, 3, 3)); U[:, :, 2] *= np.sign(np.linalg.det(U @ V))[:, None]
-    wide = AROUND @ np.sqrt(area(q) / area(a)); x = q + np.einsum('vij,vj->vi', U @ V, P0 - a) * np.clip(wide ** -TAUT, .25, 1)[:, None]
+    r = round(np.interp(d, [90, 140], EVEN)); a, q = even(P0, r), even(s, r)
+    wide = AROUND @ np.sqrt(area(q) / area(a)); x = q + fine(P0, a, q, HALF, BOTH) * np.clip(wide ** -TAUT, .25, 1)[:, None]
     a, q = even(P0, FILL), even(s, FILL); m = even(normals(q), 4); m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-9; y = q + m * ((P0 - a) * normals(a)).sum(1, keepdims=True); t = np.clip((.8 - wide) / .3, 0, 1); t = t * t * (3 - 2 * t); t = even(np.maximum(t, AROUND @ t), 4)[:, None]; return x * (1 - t) + y * t
 def fit(steps, R):
     """Offsets for the angles in KEYS that, blended by straight lines, come nearest to all steps at once: least squares, with neighbours alike where the skin says little (halfway between thigh and shin a sharp bend leaves little of an offset)."""
@@ -110,15 +113,23 @@ def fit(steps, R):
     l = np.linalg.norm(o, axis=2, keepdims=True); print('largest offsets, mm:', (l.max((1, 2)) * 1e3).round(1)); o *= np.minimum(1, MOST / np.maximum(l, 1e-9)); o[l[..., 0] < LEAST] = 0
     for d, G, go in keep: e = np.linalg.norm(np.einsum('vij,vj->vi', G[:, :3, :3], np.tensordot(share(d), o, 1)) - go, axis=1) * 1e3; a = np.linalg.norm(go, axis=1) * 1e3; print(f'{d:4d} degrees: plain skinning is off by {a.max():.1f} mm at most, {a.mean():.1f} on average; with the layers {e.max():.1f} and {e.mean():.2f}')
     return o
-def write(o):
-    b = bytearray(); L = []
-    for i, d in enumerate(o):
-        scale = np.abs(d).max() / 127; q = np.round(d / scale).astype(np.int8); u = np.where(q.any(1))[0]; b += b'\0' * (len(b) % 2); a = len(b); b += S[u].astype(np.uint16).tobytes(); L.append(dict(leg='left', mirror=True, hip=None, knee=i + 1, out=None, scale=round(float(scale), 9), n=len(u), at=a, d=len(b))); b += q[u].tobytes()
-    open(A + '/bend.bin', 'wb').write(b); json.dump(dict(format=1, stance=M['stance'], bytes=len(b), hip=[0], knee=[0, *KEYS], out=[0], layers=L), open(A + '/bend.json', 'w'), separators=(',', ':')); print('bend.bin', len(b), 'bytes,', len(L), 'layers of', [l['n'] for l in L], 'points')
+def seam():
+    """In the middle between the thighs the skin hangs on the hips alone, while two millimetres beside it goes with the legs: in a deep squat a point of one centimetre would hang down there. For a raised left thigh this narrow strip is evened out; both legs together are the sum."""
+    k = np.where((LEG + W[:, rig.LEG['right']].sum(1) + W[:, 0] > .5) & (np.abs(P[:, 0]) < .12) & (P[:, 1] > .65) & (P[:, 1] < .95))[0]; p = P[k]; loc = np.full(N, -1); loc[k] = np.arange(len(k)); t = loc[FACES]; t = t[(t >= 0).all(1)]; e = np.unique(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=0); e = np.unique(np.r_[e, e[:, ::-1]], axis=0)
+    H = sp.csr_matrix((np.ones(len(e)), e.T), (len(k), len(k))); H = .5 * sp.identity(len(k)) + .5 * sp.diags(1 / np.maximum(np.asarray(H.sum(1)).ravel(), 1)) @ H; r = lambda t: (lambda t: t * t * (3 - 2 * t))(np.clip(t, 0, 1)); here = r((.012 - np.abs(p[:, 0])) / .009) * r((p[:, 1] - .70) / .03) * r((.87 - p[:, 1]) / .04) * r((p[:, 2] + .11) / .04) * (p[:, 2] < .09); o = []
+    for d in HIPS:
+        m = about(Ro.from_rotvec(F.get('axes')[at('left_leg')][0].astype(float) * np.radians(d)).as_matrix(), HIP); w = LEG[k][:, None, None]; G = w * m + (1 - w) * np.eye(4); s = np.einsum('vij,vj->vi', G[:, :3, :3], p) + G[:, :3, 3]; a, q = even(p, 4, H), even(s, 4, H)
+        x = np.linalg.solve(G[:, :3, :3], ((q + fine(p, a, q, H, e) - s) * here[:, None])[..., None])[..., 0]; x[np.linalg.norm(x, axis=1) < LEAST] = 0; o.append(x); print(f'seam with the thigh at {d} degrees: {np.linalg.norm(x, axis=1).max() * 1e3:.1f} mm at most')
+    return k, o
+def write(knee, seam):
+    b = bytearray(); L = []; k, hip = seam
+    for h, i, at_, d in [*((None, i + 1, S, d) for i, d in enumerate(knee)), *((i + 1, None, k, d) for i, d in enumerate(hip))]:
+        scale = np.abs(d).max() / 127; q = np.round(d / scale).astype(np.int8); u = np.where(q.any(1))[0]; b += b'\0' * (len(b) % 2); a = len(b); b += at_[u].astype(np.uint16).tobytes(); L.append(dict(leg='left', mirror=True, hip=h, knee=i, out=None, scale=round(float(scale), 9), n=len(u), at=a, d=len(b))); b += q[u].tobytes()
+    open(A + '/bend.bin', 'wb').write(b); json.dump(dict(format=1, stance=M['stance'], bytes=len(b), hip=[0, *HIPS], knee=[0, *KEYS], out=[0], layers=L), open(A + '/bend.json', 'w'), separators=(',', ':')); print('bend.bin', len(b), 'bytes,', len(L), 'layers of', [l['n'] for l in L], 'points')
 if __name__ == '__main__':
     p = sys.argv[1] if len(sys.argv) > 1 else None
     if p and os.path.exists(p): z = np.load(p); steps, R = z['steps'], z['skin'].astype(float)
     else:
         steps, R = solve()
         if p: np.savez_compressed(p, steps=steps, skin=R.astype(np.float32))
-    write(fit(steps, R))
+    write(fit(steps, R), seam())
