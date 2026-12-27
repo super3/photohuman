@@ -69,7 +69,7 @@ void surface(inout Out o){
  o.rough=rough;
 #ifdef PICTURE
  {/* a 3D file: other programs light the inside as if there were no lips, so the darkness is painted, by the depth alone, because the lips move */
-  float s=halfOpen(p),a=(tooth?s:s*sqrt(s))*bao*mix(1.,face,.4);vec3 L=aoBounce(a,alb*vec3(1.,.8,.8))+vec3(.050,.022,.019)*(.35+.65*s);if(tooth)L=mix(vec3(luma(L)),L,.45)*1.25;o.diffuse=L;
+  float s=halfOpen(p),a=(tongue?s*sqrt(s):s)*mix(bao,1.,tooth?.3:.6)*mix(1.,face,.4);vec3 L=aoBounce(a,alb*vec3(1.,.8,.8))+vec3(.050,.022,.019)*(.35+.65*s);if(tooth)L=mix(vec3(luma(L)),L,.6);o.diffuse=L;
   s=smoothstep(.3,.8,s);o.open=mix(.35,1.,s);o.rough=mix(.85,rough,s);o.N=normalize(mix(N0,N,s));/* hardly anything mirrors deep inside: they would show the whole room there */}
 #endif
  if(on<1.){Out c=o;clay(c,N0,vP,grey);o.specular=mix(c.specular,o.specular,on);o.diffuse*=on;}

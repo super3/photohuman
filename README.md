@@ -54,17 +54,17 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People as 3D models
 
-**More → Save as 3D model** makes one `.glb` file (glTF 2.0) of the person on screen: head, hands, clothes, hair, a skeleton with 24 joints and all 52 ARKit face shapes. It is made on the device and has 20 to 30 MB. Tried in Blender 4.5, Godot 4.3 and three.js; reports from Unity and Unreal are welcome.
+**More → Save as 3D model** makes one `.glb` file (glTF 2.0) of the person on screen: head, hands, clothes, hair, a skeleton with 24 joints and all 52 ARKit face shapes. It is made on the device and has about 20 to 30 MB. Tried in Blender 4.5, Godot 4.3 and three.js; reports from Unity and Unreal are welcome.
 
 Good to know before you put somebody into a game:
 
 - There is no skin under the clothes. Taking them off, or putting on others, shows holes.
 - The arms hang down (not a T-pose). There are no finger joints and no animations.
-- One person has 250,000 to 420,000 triangles, most of them hair.
+- Somebody with a lot of hair has up to 420,000 triangles, most of them in the hair.
 - The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
 - Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
 - For Blender there is a small [add-on](tools/blender/README.md), linked in the dialog. It brings back the glow of the skin and the wet eyes. With the switch "Every hair, light and camera" it also shows every single hair, in the light of the place.
-- What comes from others in the file is under Apache 2.0 or MIT. Both allow use in work you sell, as long as the licence notes inside the file stay. A person made from a photo also has to agree.
+- What comes from others in the file is under Apache 2.0 or MIT. Both allow use in work you sell, as long as the licence notes inside the file stay. The model of somebody made from a photo also needs that person's yes.
 
 ## How it works
 
