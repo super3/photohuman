@@ -2,7 +2,7 @@
 // A finger is walked there in small steps and only then halved: testing the end alone would let it jump through the bar.
 import { qmul, qrot, qvec } from './legs.js';
 const FINGERS = ['index', 'middle', 'ring', 'pinky'], DEG = Math.PI / 180, { hypot, min, max, sqrt } = Math, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = hypot(...a) || 1; return a.map(x => x / l); };
-const OPEN = [6, 4, 2], SHUT = [80, 90, 65], TOUCH = -.0006, DEEP = -.0015, TILT = 6 * DEG;   // degrees of the three joints of a finger; how far skin and palm give way (m); the bar runs a little slanting over the palm
+const OPEN = [6, 4, 2], SHUT = [80, 90, 65], TOUCH = -.0006, DEEP = -.0015, TILT = 12 * DEG;   // degrees of the three joints of a finger; how far skin and palm give way (m); the bar runs a little slanting over the palm
 /** Metres from p to the piece of a line from a to b. */
 const rod = (p, a, b) => { const u = sub(b, a), w = sub(p, a), t = max(0, min(1, dot(u, w) / (dot(u, u) || 1))); return hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t); };
 export class Grip {
@@ -18,7 +18,7 @@ export class Grip {
     const set = f => { for (let i = f * 3; i < f * 3 + 3; i++) { bend(i); const q = qvec([pose[i * 3], pose[i * 3 + 1], pose[i * 3 + 2]]), first = i % 3 === 0; Q[i] = first ? q : qmul(Q[i - 1], q); T[i] = first ? P[i] : add(T[i - 1], qrot(Q[i - 1], sub(P[i], P[i - 1]))); } }, skin = v => { let o = [0, 0, 0]; for (const [j, w] of v.w) o = add(o, j < 0 ? v.p : add(T[j], qrot(Q[j], sub(v.p, P[j]))), w); return o; };
     for (let f = 0; f < 5; f++) { for (let j = 0; j < 3; j++) A[f * 3 + j][0] = f ? OPEN[j] : 0; set(f); }
     // the bar: across the palm just under the roots of the fingers, pushed out until the palm carries it
-    const c = Math.cos(TILT), s = Math.sin(TILT), axis = norm(add(across.map(x => x * c), along, s)), n = norm(add(palm, axis, -dot(palm, axis))), base = [3, 6, 9, 12].reduce((o, i) => add(o, P[i], .25), [0, 0, 0]), far = p => { const w = sub(p, mid), k = dot(w, axis); return hypot(w[0] - axis[0] * k, w[1] - axis[1] * k, w[2] - axis[2] * k) - R; }; let mid = add(base, along, -.7 * R - .006), near = V[15].filter(v => dot(sub(v.p, wrist), along) > .02).map(skin).concat([3, 6, 9, 12].flatMap(i => V[i].map(skin)));
+    const c = Math.cos(TILT), s = Math.sin(TILT), axis = norm(add(across.map(x => x * c), along, s)), n = norm(add(palm, axis, -dot(palm, axis))), base = [3, 6, 9, 12].reduce((o, i) => add(o, P[i], .25), [0, 0, 0]), far = p => { const w = sub(p, mid), k = dot(w, axis); return hypot(w[0] - axis[0] * k, w[1] - axis[1] * k, w[2] - axis[2] * k) - R; }; let mid = add(base, along, -.15 * R - .004), near = V[15].filter(v => dot(sub(v.p, wrist), along) > .02).map(skin).concat([3, 6, 9, 12].flatMap(i => V[i].map(skin)));
     let deep = 0; for (const p of near) { const w = sub(p, mid), k = dot(w, axis), x = dot(w, n), y = hypot(...sub(add(w, axis, -k), n.map(q => q * x))); if (Math.abs(k) < .05 && y < R) deep = max(deep, x + sqrt(R * R - y * y)); } mid = add(mid, n, deep + DEEP);
     // the four fingers
     const gap = (f, from, d = far) => { let m = 1; for (let i = from; i < 3; i++) for (const v of V[f * 3 + i]) { m = min(m, d(skin(v))); if (m < TOUCH) return m; } return m; }, close = (f, from, to, d) => {
@@ -31,4 +31,4 @@ export class Grip {
     return { ids, pose, at: mid, axis, palm: n, tips, worst, angles: A, skin, V, over, wrist };
   }
 }
-const THUMB = [[22, 60, -48], [6, 0, 0], [6, 0, 0], [36, -8, -48], [55, 0, 0], [62, 0, 0]];   // its three joints before and after: first out in front of the palm, then over the fingers
+const THUMB = [[22, 45, -48], [6, 0, 0], [6, 0, 0], [36, -20, -48], [55, 0, 0], [62, 0, 0]];   // its three joints before and after: first out in front of the palm, then over the fingers

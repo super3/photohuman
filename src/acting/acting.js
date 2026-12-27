@@ -24,6 +24,7 @@ const EYE = .2, UPMAX = 15.5 * DEG, OUT = [60 * DEG, 48 * DEG], BACK = [54 * DEG
 const soft = (x, m) => Math.abs(x) < m * .7 ? x : Math.sign(x) * m * (.7 + .3 * Math.tanh((Math.abs(x) / m - .7) / .3));
 const turn = (y, p) => { const a = y / 2, b = p / 2, w = Math.cos(a) * Math.cos(b), x = Math.cos(a) * Math.sin(b), Y = Math.sin(a) * Math.cos(b), z = -Math.sin(a) * Math.sin(b), s = Math.hypot(x, Y, z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; return [x * k, Y * k, z * k]; }; // yaw after pitch, as axis-angle
 
+const LIMB = /_(hand|leg|knee|foot|toe_base)$/; // joints that only a movement turns: nothing of the acting is under it
 export class Acting {
   constructor(engine) {
     this.engine = engine; const H = this.h = engine.human; this.face = new Face(H); this.X = H.exprIndex; this.set = s => weights(H, s); const Z = this.zones = H.meta.expressions.map(zone);
@@ -143,7 +144,7 @@ export class Acting {
   }
   /** Puts what has been worked out so far (breath, feeling, nods, gaze) on top of a movement. Z: { pose: axis times angle for each of `joints`, root: metres, yaw: her heading, weight: 0 standing by herself, 1 all the movement's }. The heading is part of the turn of the hips; the legs come from the feet. */
   _carried(Z) {
-    const p = this.h.pose, R = this.h.root, c = Math.cos(Z.yaw), s = Math.sin(Z.yaw), [x, , z] = R; for (let i = 0; i < Z.joints.length; i++) { const o = Z.joints[i] * 3; let b = Z.pose.subarray(i * 3, i * 3 + 3); if (!o) b = both([0, Z.yaw, 0], b); const v = both(b, p.subarray(o, o + 3)); p[o] = v[0]; p[o + 1] = v[1]; p[o + 2] = v[2]; }
+    const p = this.h.pose, R = this.h.root, c = Math.cos(Z.yaw), s = Math.sin(Z.yaw), [x, , z] = R; for (let i = 0; i < Z.joints.length; i++) { const o = Z.joints[i] * 3; let b = Z.pose.subarray(i * 3, i * 3 + 3); if (!o) b = both([0, Z.yaw, 0], b); const v = LIMB.test(this.h.names[o / 3]) ? b : both(b, p.subarray(o, o + 3)); p[o] = v[0]; p[o + 1] = v[1]; p[o + 2] = v[2]; }
     R[0] = c * x + s * z + Z.root[0]; R[2] = c * z - s * x + Z.root[2]; Z.hands?.(this.h);
   }
 }
