@@ -260,9 +260,11 @@ Everything there is a wish, not a setting: nothing is saved, nothing can be undo
 
 - **Buttons** for the movements, with drawings taken from the movements themselves (paths in the file); speed for walking and running, weight for curls, arms up for walking appear only then. A second press on the one that is on makes them stand. In a dress only what leaves the legs alone is offered, because the cloth does not follow the legs yet.
 - **A click or a tap**, with the tab open or while somebody moves: on the floor they walk there (a ring shows where), on the body the camera flies to that region (`PLACES`) and stays with it. Double click and double tap stay the closer look at a point; drags stay as they are. With the keyboard: Enter on the picture calls them two metres nearer, Shift and Enter sends them away.
-- **Camera**: `rig.side` follows sideways about .3 s late and never up or down; `rig.need` = [metres above the head, 1 for a lying body] makes the whole-body view step back; `rig.spin` = degrees a second.
+- **Camera**: `rig.side` follows sideways about .3 s late and never up or down; `rig.need` = [metres above the head, 1 for a lying body] makes the whole-body view step back, and for somebody on the floor go down and to the side; `rig.ahead(view)` = where the front of the person is now, so Face, Chest and Body show the face of somebody who has walked away; `rig.spin` = degrees a second.
+- **Shadows**: the box of the shadow maps is 2.5 m deep. It stands round a standing body; for a lying one its middle goes to the middle of the whole body (`_lying()` in `renderer.js`), or arms at the far end would count as shaded.
+- **Shoes** can be "None".
 - **The room** gives way to the plain studio while somebody walks or runs, with one message the first time, and is back 1.6 s after they stand. The visitor's setting is not touched. On a plain background they keep the colour and only get lines on the floor.
-- **Look inside** switches `engine.muscles` and stays in step with the plate over the picture; the effort panel (`src/ui/effort.js`) is there while muscles are to be seen.
+- **Look inside** switches `engine.muscles` and stays in step with the plate over the picture; the effort panel (`src/ui/effort.js`) is there while muscles are to be seen. On small pictures it is a list of six, and the body stands below it (`rig.top` in `layout.js`).
 - `node tools/test_motion.mjs` checks all this on five bodies without a browser.
 
 ### Movements worked out in advance (`tools/motion/`, `assets/motion/`)
