@@ -76,15 +76,17 @@ export class Human {
   arm(j) { return this._arm[j]; }
   /** Moves one joint, for whoever does so in every frame before update(). The angles are what people mean by them, in radians: how far it bends, goes to the side and turns about its own length, the same signs left and right (docs/DESIGN.md, "Skeleton", has the list). They stop where a joint stops (`a.limits`, degrees).
    *  Written is one turn: about its length first, then to the side, then the bend, the order in which gait laboratories give the angles of a hip. */
-  move(name, bend = 0, side = 0, turn = 0, out = this.pose, at = -1) {
+  move(name, bend, side, turn) { this.turnOf(name, [bend, side, turn], this.pose, this.jointIndex[name] * 3); }
+  /** The three angles of a joint as `pose` wants them: axis times angle. */
+  turnOf(name, [bend = 0, side = 0, turn = 0], out = [0, 0, 0], at = 0) {
     const j = this.jointIndex[name], { axes: A, limits: L } = this.a; if (j == null) throw new Error('no joint is called ' + name); let x = 0, y = 0, z = 0, w = 1;
     for (let k = 0; k < 3; k++) { const o = j * 9 + k * 3, l = j * 6 + k * 2, a = Math.min(L[l + 1] * DEG, Math.max(L[l] * DEG, k ? k > 1 ? turn : side : bend)) / 2; if (!a) continue; const s = Math.sin(a), c = Math.cos(a), X = s * A[o], Y = s * A[o + 1], Z = s * A[o + 2]; [x, y, z, w] = [w * X + x * c + y * Z - z * Y, w * Y - x * Z + y * c + z * X, w * Z + x * Y - y * X + z * c, w * c - x * X - y * Y - z * Z]; }
-    if (w < 0) { x = -x; y = -y; z = -z; w = -w; } const n = Math.hypot(x, y, z), k = n < 1e-9 ? 2 : 2 * Math.atan2(n, w) / n; if (at < 0) at = j * 3; out[at] = x * k; out[at + 1] = y * k; out[at + 2] = z * k; return out;
+    if (w < 0) { x = -x; y = -y; z = -z; w = -w; } const n = Math.hypot(x, y, z), k = n < 1e-9 ? 2 : 2 * Math.atan2(n, w) / n; out[at] = x * k; out[at + 1] = y * k; out[at + 2] = z * k; return out;
   }
   /** Moves joints from outside and keeps them there, whatever breathing, gestures or gaze want of them: hold({ left_knee: [1.2], left_arm: [.5, .3, 0], root: [0, -.05, 0] }), angles as for move(), root in metres. Again with other numbers moves on, null in place of the numbers lets go of one, hold() of all. */
   hold(joints) {
     const H = this.held, free = n => { H.delete(n); if (n === 'root') this.root.fill(0); else this.pose.fill(0, this.jointIndex[n] * 3, this.jointIndex[n] * 3 + 3); }; if (!joints) [...H.keys()].forEach(free);
-    for (const n in joints) { const v = joints[n]; if (!v) { if (H.has(n)) free(n); } else H.set(n, n === 'root' ? [v[0] || 0, v[1] || 0, v[2] || 0] : this.move(n, v[0], v[1], v[2], [0, 0, 0], 0)); }
+    for (const n in joints) { const v = joints[n]; if (!v) { if (H.has(n)) free(n); } else H.set(n, n === 'root' ? [v[0] || 0, v[1] || 0, v[2] || 0] : this.turnOf(n, v)); }
     this.lifts = [...H.keys()].some(n => n === 'root' || n !== 'hips' && this.isLeg[this.jointIndex[n]]); /* the feet no longer stand by themselves */ this.keep();
   }
   /** Puts back what hold() holds, after somebody else has written the pose. */
