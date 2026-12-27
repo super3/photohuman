@@ -1,0 +1,85 @@
+// How light somebody's skin really is, and which colour the light of the photo had. A photo gives only skin times light, so the strength of the light has to come from something else: how cameras expose, the lips against
+//   the skin, the whites of the eyes, teeth, and shine, which has the lamp's colour and is equally strong on every skin, so it shows how bright the light is, and with it how dark the skin under it.
+// Everything is weighed for each possible lightness from very dark to very light (`level()`); nothing here prefers one of them. Brightness is reckoned in "scene light": the photo with the film curve taken out again.
+const { abs, min, max, exp, log, sqrt, hypot, floor, round, PI } = Math, F32 = n => new Float32Array(n);
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
+const quantile = (v, q) => { if (!v.length) return 0; const s = Float32Array.from(v).sort(); return s[clamp(floor(q * (s.length - 1)), 0, s.length - 1)]; };
+
+/* ---- typical skin: linear colour against how much light it returns, darkest to palest; a = ln(R/Y), b = ln(B/Y) ---- */
+const LOCUS = [[.018, .0135, .011], [.036, .0235, .0185], [.066, .041, .031], [.125, .069, .046], [.25, .137, .084], [.42, .25, .165], [.51, .325, .235], [.62, .43, .335], [.74, .57, .47]].map(([r, g, b]) => { const y = lum(r, g, b); return [log(y), log(r / y), log(b / y)]; });
+export const locus = l => { let i = 0; while (i < LOCUS.length - 2 && LOCUS[i + 1][0] < l) i++; const A = LOCUS[i], B = LOCUS[i + 1], t = clamp((l - A[0]) / (B[0] - A[0]), -.3, 1.2); return [mix(A[1], B[1], t), mix(A[2], B[2], t)]; };
+
+/* ---- the film curve of the engine (core/post.glsl.js) the other way round. The photo has been through such a curve once; the picture we show sends it through ours again ---- */
+const film = x => { x += .0045; return x * (1.2236 * x + .0298) / (x * (1.1879 * x + .0492) + .0999); }, UN = F32(2049).map((_, i) => { const y = (i / 2048) ** 2 * .985; let a = 0, b = 6; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; film(m) < y ? a = m : b = m; } return a; });
+const DEV = F32(512).map((_, i) => { const y = exp(-5 + i / 511 * 4.95); let a = 1e-5, b = 4; for (let k = 0; k < 30; k++) { const m = sqrt(a * b); film(m) < y ? a = m : b = m; } return log(a); });
+/** ln of what the film was given, from ln of what it shows. */
+export const devel = l => { const x = clamp((l + 5) / 4.95 * 511, 0, 510.99), i = x | 0; return DEV[i] + (DEV[i + 1] - DEV[i]) * (x - i); };
+const un = y => { const p = sqrt(sat(y / .985)) * 2048, i = min(p | 0, 2047); return UN[i] + (UN[i + 1] - UN[i]) * (p - i); };
+/** The same for a colour: linear r, g, b of the photo -> scene light. */
+export function scene(r, g, b) { const l = lum(r, g, b), k = 1 / (.89 * (1 - .8 * ss(.5, .9, l))), o = [r, g, b].map(v => un(max(0, l + (v - l) * k))), m = lum(...o); return o.map(v => max(1e-5, m + (v - m) / .91)); }
+
+/* ---- white things ---- */
+/** Colour of the bright part (between two quantiles) of eyeballs or teeth, the whites that are in most portraits. */
+export function whites(px, W, H, id, e0, e1, lin, qa, qb, least, sat_ = 9) {
+  const v = []; for (let i = 0; i < W * H; i++) if (id[i] >= e0 && id[i] < e1) { const r = lin[0][i], g = lin[1][i], b = lin[2][i], y = lum(r, g, b), a = log(max(r, .002) / max(y, .002)); if (a < sat_ && (sat_ < 9 || max(px[i * 4], px[i * 4 + 1]) < 248)) v.push([y, a, log(max(b, .002) / max(y, .002))]); } if (v.length < least) return null; v.sort((a, b) => a[0] - b[0]); const s = v.slice(floor(v.length * qa), floor(v.length * qb)); const q = k => quantile(s.map(x => x[k]), .5); return { y: q(0), a: q(1), b: q(2) };
+}
+/** White or light grey hair (the network sometimes takes it for a hat): what looks white in the photo is not lit by a warm lamp, however yellow the whites of old eyes are. { a, b: ln R/Y and B/Y of its brighter half (the rest is in the shade), w: 0..1 } or null. */
+export function paleHair({ px, W, H, x0, y0, masks: m }, lin, skin) {
+  if (!m) return null; const [bx, by] = m.box || [0, 0], v = []; let all = 0; for (let y = max(0, by - y0); y < min(H, by - y0 + m.height); y += 2) for (let x = max(0, bx - x0); x < min(W, bx - x0 + m.width); x += 2) { const j = (y + y0 - by) * m.width + x + x0 - bx, i = y * W + x; if (m.hair[j] + m.other[j] < 160) continue; all++; const l = lum(lin[0][i], lin[1][i], lin[2][i]); if (l < 1.4 * skin || max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) > 248) continue; v.push([l, log(lin[0][i] / l), log(max(lin[2][i], .002) / l)]); }
+  if (v.length < 200) return null; v.sort((p, q) => q[0] - p[0]); const top = v.slice(0, v.length >> 1), [a, b] = [1, 2].map(k => quantile(top.map(q => q[k]), .5)); return { a, b, w: ss(.2, .4, v.length / all) * ss(.2, .1, a) * ss(-.3, -.15, b) * ss(.6, .35, b) };
+}
+/** The whites of each eye in scene light, and how much light falls just below that eye compared with the whole face (deep-set and narrowed eyes lie in the shade). */
+function eyesOf({ px, W, H, id, nT, eye1, lin, G, light, S, vx, n }) {
+  let a = 1e9, b = -1; for (let i = 0; i < W * H; i++) if (id[i] >= nT && id[i] < eye1) { a = min(a, i % W); b = max(b, i % W); } if (b < 0) return []; const mid = (a + b) / 2, out = [];
+  for (const k of [0, 1]) {
+    const v = []; for (let i = 0; i < W * H; i++) if (id[i] >= nT && id[i] < eye1 && i % W < mid === !k && max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) <= 250) v.push([lum(lin[0][i], lin[1][i], lin[2][i]), i]); if (v.length < 60) continue; v.sort((a, b) => a[0] - b[0]);
+    const s = v.slice(floor(v.length * .84), Math.ceil(v.length * .95)), y = lum(...scene(...[0, 1, 2].map(j => quantile(s.map(x => lin[j][x[1]]), .5)))); let t = 0, c = 0; for (const e of G.eyes) for (let i = 0; i < n; i++) if (vx[i] >= 0 && G.base[i * 3 + 1] < e[1] - .004 && S[i * 3] < mid === !k && hypot(G.base[i * 3] - e[0], G.base[i * 3 + 1] - e[1], G.base[i * 3 + 2] - e[2] - .012) < .024) { t += light.E[1][i]; c++; } out.push({ y, E: c ? exp(t / c) : 1 });
+  } return out;
+}
+
+/* ---- shine ---- */
+const ggx = (nh, a) => { const d = nh * nh * (a * a - 1) + 1; return a * a / (PI * d * d); }, smith = (nv, nl, a) => { const q = a * a; return .5 / (nl * sqrt(nv * nv * (1 - q) + q) + nv * sqrt(nl * nl * (1 - q) + q)); };
+/** For every lightness of GRID: how badly light from about 40 directions on a head of that lightness, matt part and reflection together, explains brightness and colour of the photo. Red minus blue holds no reflection (the lamp is nearly white after `wb`), brightness holds both. null = too little to see. */
+const GRID = Array.from({ length: 14 }, (_, i) => exp(log(.03) + i * log(20) / 13));
+function shineOf({ lin, S, zb, W, H, mm, n, skinV, vx, Nv, C, G, ok, light, sky, oil }, wb) {
+  const R = max(1, round(1.6 * mm)), all = [], K = light.dirs.length; for (let i = 0; i < n; i++) { if (vx[i] < 0 || skinV[i] < .45 || G.base[i * 3 + 1] < 1.49) continue; const q = i * 3, x = round(S[q] - .5), y = round(S[q + 1] - .5); if (x < R || y < R || x >= W - R || y >= H - R || S[q + 2] > zb[y * W + x] + .004) continue; const f = -(Nv[q] * C[q] + Nv[q + 1] * C[q + 1] + Nv[q + 2] * C[q + 2]) / hypot(C[q], C[q + 1], C[q + 2]); if (f >= .25) all.push([i, x, y, f]); }
+  const V = [], g = [], Y = [], X = [], jump = max(1, floor(all.length / 1100)); let tried = 0, kept = 0; for (let k = 0; k < all.length; k += jump) { const [i, x, y, f] = all[k]; let r = 0, u = 0, b = 0, w = 0; for (let q = -R; q <= R; q++) for (let p = -R; p <= R; p++) { const o = (y + q) * W + x + p, t = ok[o]; if (t < .3) continue; w += t; r += t * lin[0][o]; u += t * lin[1][o]; b += t * lin[2][o]; } if (w < (2 * R + 1) ** 2 * .4) continue; const open = ss(.93, .72, max(r, u, b) / w); tried++; kept += open; if (open < .02) continue; const c = scene(r / w, u / w, b / w).map((v, k) => v * wb[k]); V.push(i); g.push(open * skinV[i] * f * w / (2 * R + 1) ** 2); Y.push(lum(...c)); X.push(c[0] - c[2]); }
+  const N = V.length; if (N < 150) return null; const D = light.full.slice(0, K).map(a => Float32Array.from(V, i => a[i])), nor = [0, 1, 2].map(k => Float32Array.from(V, i => Nv[i * 3 + k])), sum = g.reduce((a, b) => a + b, 0);
+  const M = light.dirs.map((d, k) => Float32Array.from(V, (i, j) => { const q = i * 3, l = hypot(C[q], C[q + 1], C[q + 2]), v = [-C[q] / l, -C[q + 1] / l, -C[q + 2] / l], nv = max(.05, Nv[q] * v[0] + Nv[q + 1] * v[1] + Nv[q + 2] * v[2]); if (!d) return (.032 + .04 * (1 - nv) ** 3) * (.2 + .8 * sky[i]); /* from everywhere */ const nl = Nv[q] * d[0] + Nv[q + 1] * d[1] + Nv[q + 2] * d[2]; if (nl <= .02) return 0; const h = [0, 1, 2].map(c => v[c] + d[c]), hl = hypot(...h) || 1, nh = sat((Nv[q] * h[0] + Nv[q + 1] * h[1] + Nv[q + 2] * h[2]) / hl), vh = sat((v[0] * h[0] + v[1] * h[1] + v[2] * h[2]) / hl), F = .03 + .97 * (1 - vh) ** 5, r = (.44 - .1 * oil[i]) ** 2, a1 = sqrt(r * r + .017), a2 = sqrt((r * .38) ** 2 + .017) /* + the size of a direction */, t = .18 + .2 * oil[i]; return PI * F * D[k][j] * ((1 - t) * ggx(nh, a1) * smith(nv, nl, a1) + t * ggx(nh, a2) * smith(nv, nl, a2)); }));
+  const x = new Float64Array(K).fill(.05), b = [1, 0, 0, 0], A = D.map(() => F32(N)), B = D.map(() => F32(N)), H_ = new Float64Array(K * K), q = new Float64Array(K), w = F32(N), E = F32(N), P = F32(N), near = (j, k) => k ? nor[k - 1][j] : 1;
+  const cost = GRID.map(a => { const wr = F32(N).fill(1); let err = 0; for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k][j] = a * D[k][j] + M[k][j];
+    for (let r = 0; r < 4; r++) { // the light for this lightness; then how strong the skin's colour is, which may change with the direction a place faces (a second lamp of another colour)
+      for (let j = 0; j < N; j++) { w[j] = g[j] * wr[j] / (Y[j] * Y[j] + 1e-6); const h = a * (b[0] + b[1] * nor[0][j] + b[2] * nor[1][j] + b[3] * nor[2][j]); for (let k = 0; k < K; k++) B[k][j] = D[k][j] * h; }
+      let top = 0; for (let i = 0; i < K; i++) { const Ai = A[i], Bi = B[i]; let s = 0; for (let j = 0; j < N; j++) s += w[j] * (Ai[j] * Y[j] + Bi[j] * X[j]); q[i] = s; for (let k = i; k < K; k++) { const Ak = A[k], Bk = B[k]; s = 0; for (let j = 0; j < N; j++) s += w[j] * (Ai[j] * Ak[j] + Bi[j] * Bk[j]); H_[i * K + k] = H_[k * K + i] = s; } top = max(top, H_[i * K + i]); } for (let i = 0; i < K; i++) H_[i * K + i] += top * 1e-4;
+      for (let t = 0; t < 60; t++) for (let i = 0; i < K; i++) { let s = q[i]; for (let k = 0; k < K; k++) s -= H_[i * K + k] * x[k]; x[i] = max(0, x[i] + s / H_[i * K + i]); } E.fill(0); P.fill(0); for (let k = 0; k < K; k++) if (x[k]) for (let j = 0; j < N; j++) { E[j] += x[k] * D[k][j]; P[j] += x[k] * A[k][j]; }
+      const Q = new Float64Array(16), u = new Float64Array(4); for (let j = 0; j < N; j++) { const t = a * E[j]; for (let i = 0; i < 4; i++) { const z = w[j] * t * near(j, i); u[i] += z * X[j]; for (let k = 0; k < 4; k++) Q[i * 4 + k] += z * t * near(j, k); } } Q[0] += .048 * sum; u[0] += .048 * sum; for (let i = 1; i < 4; i++) Q[i * 5] += .033 * sum; for (let t = 0; t < 40; t++) for (let i = 0; i < 4; i++) { let s = u[i]; for (let k = 0; k < 4; k++) s -= Q[i * 4 + k] * b[k]; b[i] += s / Q[i * 5]; }
+      let e = 0; for (let j = 0; j < N; j++) { const p = (P[j] - Y[j]) / Y[j], c = (a * E[j] * (b[0] + b[1] * nor[0][j] + b[2] * nor[1][j] + b[3] * nor[2][j]) - X[j]) / Y[j], z = (p * p + c * c) * 25; wr[j] = 1 / (1 + z); e += g[j] * log(1 + z); } err = e / sum;
+    } return err + .048 * (b[0] - 1) ** 2 + .033 * (b[1] ** 2 + b[2] ** 2 + b[3] ** 2); });
+  return { cost, kept: kept / tried };
+}
+
+/** Even part of the reflection every skin has, whatever its colour. The shader adds it again. */
+export const SHEEN = .02;
+const N_ = 61, LEVELS = Float32Array.from({ length: N_ }, (_, i) => log(.03) + i * log(20) / (N_ - 1)), doubt = z => 1.5 * Math.log1p(z * z / 3); /* half of z squared at first, but what is far off counts less and less */
+/**
+ * ln(albedo + SHEEN) of the skin in the middle of the face. x: its brightness in scene light, away: how much the camera cared for something else than this face (ln), view: mean brightness of the whole photo or 0, p: what bake() knows,
+ * lip, skin: ln Y, ln R/Y, ln B/Y of the lips (or null) and the skin as the photo shows them, teeth: brightness in scene light or 0.
+ */
+export function level(p, x, { away = 0, view = 0, lip, skin, teeth = 0, wb, eyes = true, say = () => {} } = {}) {
+  const cost = F32(N_), said = {}, add = (name, f) => { let b = 0; const c = LEVELS.map(f); c.forEach((v, i) => { cost[i] += v; if (v < c[b]) b = i; }); said[name] = +exp(LEVELS[b]).toFixed(3); }, W = l => log(x) - log(exp(l) + SHEEN) /* ln of the light a white card would show */;
+  // Cameras and photographers lift dark faces and hold back pale ones: the darker a face came out, the more light it usually got. A photo that is bright (dark) all over got more (less) of it than usual
+  const usual = log(.455) - .7 * log(x / .2) - away + (view ? .52 * clamp(log(view / .27), -.35, 1) : 0); add('camera', l => .75 * doubt((W(l) - usual) / .49) + .5 * (max(0, l - log(.55)) / .4) ** 2 + .5 * (max(0, log(.056) - l) / .37) ** 2 /* skin ends somewhere on both sides */);
+  // The blood in the lips shows through hardly any pigment: on dark skin they are no redder than the skin around them, on light skin clearly redder. Compared as shown, side by side in one light. People differ, and where red is at its limit the photo hides the difference
+  if (lip) { const red = ([, a, d]) => a - log((1 - .2126 * exp(a) - .0722 * exp(d)) / .7152), r = red(lip) - red(skin), s = hypot(.157, .3 * ss(.75, 1, max(exp(skin[0] + skin[1]), exp(lip[0] + lip[1])))); add('lips', l => 1.58 * doubt((r + .005 - .1 * (l + 2.5)) / s)); }
+  if (p.light && wb) { const e = shineOf(p, wb); if (e) { const c = e.cost, sure = ss(.5, .95, e.kept) * (1 - .7 * ss(.2, .5, abs(log(wb[2])))) /* a strong colour of the light is never taken out exactly */; let b = 0; c.forEach((v, i) => { if (v < c[b]) b = i; }); /* shine that is there proves dark skin; none proves little: it may have been powdered or taken for light of another colour */ add('shine', l => { const t = clamp((l - log(.03)) / log(20) * 13, 0, 12.999), i = t | 0, v = mix(c[i], c[i + 1], t - i) - c[b]; return sure * min(40 * v, 4) * (t < b ? .09 : 1); }); } }
+  if (p.light && eyes) for (const [k, e] of eyesOf(p).entries()) if (e.E > .25) add('eye' + k, l => { const z = log(e.y / e.E / (.15 + exp(l))) /* browner in dark-skinned people, and pale lids throw light on them */ - W(l); return .58 * ss(.25, .4, e.E) * doubt(z / (z > 0 ? .25 : .41)); /* lashes and narrow lids make the whites darker, nothing makes them lighter */ });
+  if (teeth) add('teeth', l => doubt((log(teeth / .5) - W(l)) / .4));
+  let s = 0, t = 0, m = Infinity; for (const c of cost) m = min(m, c); cost.forEach((c, i) => { const w = exp(m - c); s += w * LEVELS[i]; t += w; }); say('lightness', exp(s / t).toFixed(3), JSON.stringify(said)); return log(exp(s / t) + SHEEN);
+}
+
+const VIVID = 1.08; // cameras make colours stronger than they are
+/** The colour of the light: most likely [d ln R/Y, d ln B/Y] that has to be added. Knowns: skin of lightness l follows a line, eye whites and teeth are nearly white. a, b: ln R/Y and B/Y of the skin in the photo. */
+export function tint(l, a0, b0, eye, teeth, pale) {
+  const ma = a0 / VIVID, mb = b0 / VIVID, p = 1 - ss(-2.6, -1.4, l) /* the whites of the eyes have some of the skin's pigment, and are browner in dark-skinned people */, W = [eye && [eye, .13 + .04 * p, .12 + .03 * p, -.09 - .16 * p, .18 + .04 * p], teeth && [teeth, .07, .14, -.22, .22]].filter(Boolean), [la, lb] = locus(l), f = (m, l, sl, sk, c, lamp = 0) => { sl = hypot(sl, .6 * max(0, abs(l - m) - .2)); /* lamps can be of any colour, skin cannot: a large difference is nearly all the lamp's */ let A = 1 / (sl * sl) + 1 / (sk * sk), B = (l - m) / (sk * sk) + lamp / (sl * sl); for (const w of W) { const [t, s0, e] = c ? [w[3], w[4], w[0].b] : [w[1], w[2], w[0].a], s = s0 * (1 + 2 * ss(.55, .9, w[0].y)) /* what comes out nearly white in a photo has lost the lamp's colour */; A += 1 / (s * s); B += (t - e) / (s * s); } return B / A; };
+  let b = f(mb, lb, .16, .12, 1), a = f(ma, la, .09, .075, 0); { const t = f(ma, la, .09, .075, 0, -.15 * b), e = la - ma; a = b > 0 ? max(t, min(a, e)) : min(t, max(a, e)); } /* a lamp that takes blue away adds red as well: brown skin was left reddish under a bulb. Never past ordinary skin, or it turns olive */ const own = (s, t) => s * s * s / (s * s + t * t); if (pale) { const w = .5 * pale.w * ss(.04, .12, own(mb + b - b0, .07)); /* only against a lamp that was taken for warm, and half of it: all of it made brown skin more orange than in the photo */ a = mix(a, max(a, min(0, -pale.a)), w); b = mix(b, min(b, max(0, -pale.b)), w); } return [own(ma + a - a0, .05), own(mb + b - b0, .07)];   /* small differences from ordinary skin are the person, large ones the light */
+}
