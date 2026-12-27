@@ -21,6 +21,6 @@
  "curl_5": {"family": "curl", "usual": true},
  "curl_10": {"family": "curl"},
  "wave": {"then": "stand"},
- "arms_up": {"layer": true},
- "arms_out": {"layer": true}
+ "arms_up": {"kind": "layer"},
+ "arms_out": {"kind": "layer"}
 }
