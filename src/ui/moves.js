@@ -49,14 +49,24 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   const pauseB = h('button.square', { 'aria-pressed': 'false', 'aria-label': 'Pause', title: 'Pause', onclick: () => { pause(!M.opts.paused); sync(); } }, icon('pause')), slowB = h('button', { 'aria-pressed': 'false', 'aria-label': 'Half speed', title: 'Half speed', onclick: () => { slow(!M.opts.slow); sync(); } }, h('span', null, 'Half speed'), h('b', { 'aria-hidden': 'true' }, '½×')), bar = h('div.pace', { role: 'group', 'aria-label': 'Movement', hidden: true }, pauseB, slowB);
 
   // the tab
+  const only = (w, when) => { const s = w.sync, o = { el: w.el, sync() { if (!(w.el.hidden = !when())) s(); } }; o.sync(); return o; };
   function build() {
     load().catch(() => { }); const ids = Object.keys(NAMES), moves = choice(S, { name: 'Moves', options: ids.map(id => ({ value: id, label: NAMES[id] })), get: now, set: play, cols: 3, off: id => !has(id) }); moves.buttons.forEach((b, i) => { b.classList.add('drawn', 'figure'); b.insertAdjacentHTML('afterbegin', draw(ids[i])); });
     const speed = range(S, { label: 'Speed', limits: () => { const v = entry(now())?.speeds; return v ? [v[0], v.at(-1)] : [.8, 1.5]; }, step: .05, get: () => speeds[now()] ?? M.r?.p.usual(now() === 'run') ?? 1.2, set: v => { speeds[now()] = v; M.set({ speed: v }); }, isChanged: () => speeds[now()] != null, reset: () => { delete speeds[now()]; M.set({ speed: null }); }, show: v => `${(v * MPH).toFixed(1)} mph`, spoken: v => `${(v * MPH).toFixed(1)} miles an hour`, read: t => parseFloat(t.replace(',', '.')) / MPH }), weight = choice(S, { label: 'Weight in each hand', options: [1, 5, 10].map(v => ({ value: v, label: `${v} kg` })), get: () => kg, set: v => { kg = v; M.set({ weight: v }); }, cols: 3 }), arm = toggle(S, { label: 'Arms up', get: () => arms, set: up });
-    const only = (w, when) => { const s = w.sync; return { el: w.el, sync() { if (!(w.el.hidden = !when())) s(); } }; }, dressed = { el: h('p.note', null, 'In a dress they only stand, curl and wave: the cloth does not follow the legs yet.'), sync() { this.el.hidden = !skirt(); } }, walks = () => !to && (now() === 'walk' || now() === 'run') && !!M.r; widgets = [moves, dressed, only(speed, walks), only(arm, () => !to && now() === 'walk'), only(weight, () => now() === 'curl')]; for (const w of widgets) w.sync?.();
+    const dressed = { el: h('p.note', null, 'In a dress they only stand, curl and wave: the cloth does not follow the legs yet.'), sync() { this.el.hidden = !skirt(); } }, walks = () => !to && (now() === 'walk' || now() === 'run') && !!M.r; widgets = [moves, dressed, only(speed, walks), only(arm, () => !to && now() === 'walk'), only(weight, () => now() === 'curl')]; for (const w of widgets) w.sync?.();
     const out = [group('Moves', [...widgets, h('p.note', null, `${tap} the floor to walk there, or the person to look closer.`)]), ...inside(), group('Camera', [toggle(S, { label: 'Circle around', get: () => !!rig.spin, set: v => { rig.spin = v ? 15 : 0; } })])]; const dress = sport(); if (dress) out.push(group('Clothes', [dress]));
     out.push(h('p.note.truth', null, 'Each move is worked out from body weight, joints and muscles. It is not motion capture.')); return out;
   }
-  const inside = () => [];
+  // under the skin: src/muscles.js draws it, the plate over the picture (inside.js) has the same switches
+  const V = E.muscles; let bars = true, bench = null, seen = 'skin'; const VIEWS = [['skin', 'Skin'], ['muscles', 'Muscles'], ['bones', 'Bones']];
+  const see = v => { if (V.broken) return; V.show(v).catch(() => toast(V.broken ? 'Muscles and bones cannot be shown on this device.' : 'This view could not be loaded. Check the connection and try again.')); };
+  const inside = () => !V || V.broken ? [] : [group('Look inside', [choice(S, { name: 'Look inside', options: VIEWS.map(([value, label]) => ({ value, label })), get: () => V.wish, set: see, cols: 3 }), ...[toggle(S, { label: 'Effort panel', get: () => bars, set: v => { bars = v; effort(); } }), { el: h('p.note', null, 'The brighter, the harder a muscle works. An estimate, not a medical measurement.'), sync() { } }].map(w => only(w, () => V.wish === 'muscles'))])];
+  /** The effort is worked out, and the panel is there, while the muscles are to be seen. */
+  async function effort() {
+    const on = V.wish === 'muscles'; if (on !== (seen === 'muscles')) { seen = V.wish; M.watch(on).catch(e => console.warn(e)); } if (!on || !bars) return bench?.show(false);
+    try { const { EffortPanel } = await import('./effort.js'); bench ||= new EffortPanel(document.getElementById('stage')); bench.show(V.wish === 'muscles' && bars); } catch (e) { console.warn(e); }
+  }
+  V?.on(effort);
   /** Singlet, shorts and bare feet, as one step for undo. */
   function sport() { const C = E.controls || [], can = (key, v) => C.find(c => c.key === key)?.options?.some(o => o.value === v), set = { 'clothes.top': 'singlet', 'clothes.bottom': 'shorts', 'clothes.shoes': 'none' }; return Object.entries(set).every(([a, b]) => can(a, b)) && action('Sportswear', () => { if (Object.entries(set).every(([a, b]) => S.get(a) === b)) return; S.batch(set); toast('Singlet, shorts and bare feet. Undo brings the other clothes back.'); }, { className: 'wide' }); }
 
@@ -76,7 +86,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
     if (ring) { ring.t += dt; const d = Math.hypot(ring.at[0] - M.place[0], ring.at[1] - M.place[1]); if (ring.end > 1e8 && (!to || d < .35 || ring.t > 2.4)) ring.end = ring.t; const a = clamp(ring.t / .15) * clamp(1 - (ring.t - ring.end) / .5); if (a <= 0 && ring.t > ring.end) ring = null; mine.ring = ring && [...ring.at, .2 + .1 * Math.exp(-ring.t * 7), a]; } else mine.ring = null;
   }
   /** Once a picture, before the camera. */
-  function tick(dt) { if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); sync(); } was = st.moving; }
+  function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); sync(); } was = st.moving; }
   return { build, bar, tick, sync, shown, play, walkTo, get moving() { return st.moving || !!want; } };
 }
 const WALL = [.62, .585, .54];   // warm grey, linear, at exposure 1

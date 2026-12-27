@@ -2,7 +2,7 @@
 // She stays where she is and the world moves: `place` says how far she has come, in metres. Whoever draws a floor shifts it by that. Her heading is real.
 export class Motion {
   constructor(engine) {
-    this.e = engine; this.r = null; this.list = []; this.place = [0, 0]; this.effort = null; this.cbs = new Set(); this.opts = { speed: null, weight: null, paused: false, slow: false };
+    this.e = engine; this.r = this.live = null; this.took = this.real = 0; this.list = []; this.place = [0, 0]; this.effort = null; this.cbs = new Set(); this.opts = { speed: null, weight: null, paused: false, slow: false };
     this.state = { id: 'stand', phase: 0, speed: 0, weight: 0, moving: false, planted: { left: { heel: true, ball: true }, right: { heel: true, ball: true }, leftHand: false, rightHand: false } };
   }
   /** Tells when another movement begins or ends. */
@@ -25,6 +25,8 @@ export class Motion {
   reset() { this.wish = {}; this.r?.reset(); }
   async _wish(o, f) { const my = this.wish = {}; Object.assign(this.opts, { speed: null }, o); const r = await this.load(); return f({ play: id => r.need(id).then(() => my === this.wish ? r.play(id) : null), goTo: (a, y) => r.need('walk').then(() => my === this.wish ? r.goTo(a, y) : null) }); }
   tell() { for (const f of this.cbs) try { f(this.state); } catch (e) { console.warn(e); } }
-  update(engine, dt) { this.r?.update(dt); }
+  /** The effort of the muscles (`effort`, 100 numbers, src/motion/effort.js) is worked out only while somebody looks. */
+  async watch(on = true) { this.looks = on; if (!on) { this.effort = null; if (this.live) this.live.fresh = true; return; } const { Live } = await (this.eyes ||= import('./motion/live.js').catch(e => { this.eyes = null; throw e; })); this.live ||= new Live(this); if (this.looks) this.effort = this.live.out; }
+  update(engine, dt) { if (this.effort && !engine.photo) this.live.update(this.took, this.real); this.r?.update(dt); this.real = dt; this.took = this.opts.paused && this.r ? 0 : Math.min(dt, .1) * (this.opts.slow ? .5 : 1); } // the bones are where the last picture has left them
 }
 export async function create(engine) { return engine.addModule(new Motion(engine)); }

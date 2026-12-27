@@ -11,7 +11,7 @@ async function plain(b) { const a = new Uint8Array(b); return a[0] !== 31 || a[1
 class Run {
   constructor(m, index) {
     this.m = m; this.e = m.e; this.ix = index; this.files = {}; const h = this.h = this.e.human, p = this.p = new Player(index); this.plant = new Plant(h); this.palms = new Palms(h); this.steps = new Steps(p, m.opts); this.busy = this.held = false;
-    this.base = { pose: p.out, joints: Int16Array.from(p.names, n => h.jointIndex[n]), root: [0, 0, 0], yaw: 0, weight: 0, turn: k => p.face(k), hands: null }; this.lay = h => { this.palms.apply(h, p.place[0], p.place[1]); this.bells?.close(h); }; m.list = p.list(LABELS); m.effort = p.effort; this.who = this.e.people?.current?.id; this._bind();
+    this.base = { pose: p.out, joints: Int16Array.from(p.names, n => h.jointIndex[n]), root: [0, 0, 0], yaw: 0, weight: 0, turn: k => p.face(k), hands: null }; this.lay = h => { this.palms.apply(h, p.place[0], p.place[1]); this.bells?.close(h); }; m.list = p.list(LABELS); this.who = this.e.people?.current?.id; this._bind();
   }
   _bind() { if (this.h.dirtyShape) this.h.shape(); this.plant.bind(); this.plant._knows(this.p); this.p.leg = this.plant.leg; }
   /** Fetches the files a movement needs. */
