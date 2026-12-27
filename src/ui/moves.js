@@ -68,7 +68,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   }
   V?.on(effort);
   /** Singlet, shorts and bare feet, as one step for undo. */
-  function sport() { const C = E.controls || [], can = (key, v) => C.find(c => c.key === key)?.options?.some(o => o.value === v), set = { 'clothes.top': 'singlet', 'clothes.bottom': 'shorts', 'clothes.shoes': 'none' }; return Object.entries(set).every(([a, b]) => can(a, b)) && action('Sportswear', () => { if (Object.entries(set).every(([a, b]) => S.get(a) === b)) return; S.batch(set); toast('Singlet, shorts and bare feet. Undo brings the other clothes back.'); }, { className: 'wide' }); }
+  function sport() { const C = E.controls || [], can = (key, v) => C.find(c => c.key === key)?.options?.some(o => o.value === v), set = { 'clothes.top': 'singlet', 'clothes.bottom': 'shorts', 'clothes.shoes': 'none' }; return Object.entries(set).every(([a, b]) => can(a, b)) && action('Sportswear', () => { if (Object.entries(set).every(([a, b]) => S.get(a) === b)) return; S.batch(set); toast('Undo brings the other clothes back.'); }, { className: 'wide' }); }
 
   /** Called when a tab is opened: the camera shows the whole body for this one, see main.js. */
   function shown(on) { if (on === open) return; open = on; if (on) { rig.warm?.(); load().catch(() => { }); } else if (!st.moving) home(); sync(); }

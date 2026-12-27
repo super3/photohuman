@@ -17,9 +17,9 @@ export class EffortPanel {
   remove() { this.sized.disconnect(); this.el.remove(); }
   /** Size and order of everything, from the size of the picture. */
   fit() {
-    const W = this.stage.clientWidth, H = this.stage.clientHeight, sheet = parseFloat(getComputedStyle(this.stage).getPropertyValue('--sheet')) || 0, room = H - sheet - 70 - 66; if (!W || !H) return; // name above, bar below
-    const few = this.few = W < NARROW || room < 540, S = this.S = few ? 1.18 : Math.min(1.3, Math.max(.86, room / 603)), px = this.px = Math.min(2, devicePixelRatio || 1);
-    const row = this.row = Math.round(11 * S * px) / px, x = this.x = few ? { name: 12, left: 118 * S + 8, right: 172 * S + 8, long: 42 * S } : { block: 14, name: 14 + 60 * S, left: 14 + 164 * S, right: 14 + 230 * S, long: 50 * S }, top = this.top = (few ? 28 : 38) * S;
+    const W = this.stage.clientWidth, H = this.stage.clientHeight, sheet = parseFloat(getComputedStyle(this.stage).getPropertyValue('--sheet')) || 0, room = H - sheet - 58 - 62; if (!W || !H) return; // name above, bar below
+    const few = this.few = W < NARROW || room < 540, S = this.S = few ? 1.18 : Math.min(1.3, Math.max(.86, room / 650)), px = this.px = Math.min(2, devicePixelRatio || 1);
+    const top = this.top = (few ? 28 : 38) * S, row = this.row = few ? Math.round(11 * S * px) / px : Math.floor(Math.min(11 * S, (room - top - 7) / (N + BLOCKS.length / 2)) * px) / px, x = this.x = few ? { name: 12, left: 118 * S + 8, right: 172 * S + 8, long: 42 * S } : { block: 14, name: 14 + 60 * S, left: 14 + 164 * S, right: 14 + 230 * S, long: 50 * S };
     let y = top; this.y = new Float32Array(few ? FEW : N); this.heads = []; if (few) for (let i = 0; i < FEW; i++, y += row * 1.18) this.y[i] = y; else for (let b = 0, k = 0; b < BLOCKS.length; b++, y += row * .5) { this.heads.push(y); for (let i = 0; i < BLOCKS[b]; i++, y += row) this.y[k++] = y; }
     const w = x.right + x.long + (few ? 14 : 26), hi = y + 7; this.w = Math.ceil(w); this.h = Math.ceil(hi); const c = this.canvas; c.width = Math.round(this.w * px); c.height = Math.round(this.h * px); c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; this.el.classList.toggle('few', few);
     if (few && this.rows.length !== FEW) this.rows = [...Array(FEW).keys()]; this.rest(); this.draw();
