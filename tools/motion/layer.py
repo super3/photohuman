@@ -9,7 +9,7 @@ JOINTS=[s+j for s in('left_','right_') for j in('shoulder','arm','elbow','hand')
 def path(t,k):
     from scipy.interpolate import PchipInterpolator; k=np.array(k,float); return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
 # along the way, 0 hanging .. 1 over the head: how high (degrees from hanging), how far the wrist is from the shoulder (share of the straight arm), how far the arc is turned from the front to the side (degrees), hand off the middle beside that (m), turn of the forearm (degrees), elbow outwards (share)
-ROUTE=dict(arms_up=dict(high=[(0,-3),(1,171)],reach=[(0,.988),(.45,.965),(1,.985)],side=[(0,8),(.5,2),(1,0)],off=[(0,.03),(.5,.01),(1,.045)],turn=[(0,0),(.35,30),(1,62)],out=[(0,.15),(.5,.5),(1,.9)],up=.65,down=.70),
+ROUTE=dict(arms_up=dict(high=[(0,-3),(1,171)],reach=[(0,.988),(.45,.965),(1,.985)],side=[(0,8),(.5,2),(1,0)],off=[(0,.10),(.2,.075),(.5,.015),(1,.045)],turn=[(0,0),(.35,30),(1,62)],out=[(0,.15),(.5,.5),(1,.9)],up=.65,down=.70),
     arms_out=dict(high=[(0,8),(1,171)],reach=[(0,.988),(.5,.97),(1,.985)],side=[(0,56),(.2,62),(.8,62),(1,35)],off=[(0,.03),(.5,0),(1,.015)],turn=[(0,0),(.35,20),(1,65)],out=[(0,.1),(.5,.2),(1,.9)],up=.90,down=.90))
 def girdle(lift): return np.clip((np.asarray(lift)-GIRDLE[0])*GIRDLE[1],0,GIRDLE[2])
 def elbow(B,o,S,W,pole):
@@ -19,7 +19,7 @@ def arm(B,q,o,k,s,last=None):
     """angles of one arm at place s (0..1) of the route k"""
     f=1 if o=='r' else -1; hi,re,sd,off,tu,ou=[float(path(s,k[n])) for n in('high','reach','side','off','turn','out')]; hi,sd=rad(hi),rad(sd); front=sd<rad(30); g=np.array([np.cos(sd),0,f*np.sin(sd)]); down,side,back=np.array([0,-1.,0]),np.array([0,0,f*1.]),np.array([-1.,0,0])
     r=np.sin(hi)*g+np.cos(hi)*down; under=np.sin(hi)*down-np.cos(hi)*g       # r: along the arm; under: across it, the side it comes from
-    q=q.copy(); q[D2['collar_up_'+o]]=girdle(max(hi,0)); q[D2['collar_fwd_'+o]]=rad(5)*np.sin(np.clip(hi,0,np.pi))*front; S,_=shoulder(B,q,o); W=S+r*re*(np.linalg.norm(B.off['forearm_'+o])+np.linalg.norm(B.off['hand_'+o]))+[0,0,f*off]
+    q=q.copy(); q[D2['collar_up_'+o]]=girdle(max(hi,0)); q[D2['collar_fwd_'+o]]=rad(5)*np.sin(np.clip(hi,0,np.pi))*front; S,_=shoulder(B,q,o); L=re*(np.linalg.norm(B.off['forearm_'+o])+np.linalg.norm(B.off['hand_'+o])); W=r*L+[0,0,f*off]; W=S+W*min(1,(L+.004)/np.linalg.norm(W))
     pole=under*(1-.5*ou)+side*ou if front else back*(1-ease(s,.55,1))+under*.4*(1-ou)+side*ou
     return aim(B,q,o,elbow(B,o,S,W,pole),W,rad(tu),last)
 def drawn(B,q0,places,t):
