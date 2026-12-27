@@ -112,6 +112,8 @@ export class Player {
   // ---------- on the spot ----------
   /** Begins a movement on the spot, from standing: its way in first, if it has one. */
   start(id) { const m = this.ix.moves[id]; this.mode = 'move'; this.id = id; this.way = this.rate1 = 1; this.leaving = false; this.load = m.load || 0; this._clip(this.clips[m.enter] ? m.enter : id); }
+  /** Kilograms in the hands, for movements that are made with a weight. */
+  setLoad(w) { const m = this.ix.moves[this.id]; if (this.mode === 'move' && m?.load) this.load = w ?? m.load; }
   _clip(name, t = 0) { this.clip = this.clips[name]; this.part = name; this.fit?.(this.clip); /* plant.js: how high the body is with these legs and shoes */ this.t = t; this.fresh = true; }
   /** Moments at which a loop can be left, in parts of it. */
   _exits(c) { return c.meta.exits?.length ? c.meta.exits : HOME; }
@@ -153,8 +155,8 @@ export class Player {
   /** Both arms go up beside the head, on top of whatever goes on: each from its place in the swing, sideways and a little to the front, in about .65 s. A little of the swing is left. */
   _raise(dt, O) {
     const { Q } = this; for (let k = 0; k < 2; k++) {
-      const u = follow(this.up, k * 2, this.wantUp, 7.6 - k * .5, 1, dt); if (u < 1e-4) continue; const { arm: a, elbow: e } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; // from where the arm hangs over (side, front) to nearly straight up: a turn about one axis
-      const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.62 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] *= 1 - .75 * u;
+      const u = follow(this.up, k * 2, this.wantUp, 6.8 - k * .4, 1, dt); if (u < 1e-4) continue; const { arm: a, elbow: e } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; // from where the arm hangs over (side, front) to nearly straight up: a turn about one axis
+      const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] *= 1 - .75 * u;
     }
   }
   /** The movements know no collar bones: from 30 degrees on these take a sixth of an arm's lift, and the arm keeps its direction in the room. */

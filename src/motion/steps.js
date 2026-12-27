@@ -13,13 +13,13 @@ export class Steps {
   stop(done) { this._done(done); this.wish = null; this.next = null; if (this.p.mode === 'stand') return this._done(); this._ask(); }
   /** to: place in metres, or null to stay; yaw: the heading to end with, or undefined. */
   goTo(to, yaw, done) { this._done(done); this.wish = { to: to ? [to[0], to[1]] : [...this.p.place], yaw, turn: !to }; this.next = null; if (!to && abs(wrap(yaw - this.p.yaw)) < .02) { this.wish = null; return this._done(); } this._ask(); }
-  set() { this.p.setLoad?.(this.opts.weight); }
+  set() { this.p.setLoad(this.opts.weight); }
   /** A new wish: a step that has only just begun is still changed. */
   _ask() { const p = this.p, g = p.g; if (p.mode === 'gait' && g.prep < 0 && g.B && !g.last && (g.phi - g.from) / (g.to - g.from) < .3 && !this.wish?.go) p.replan(); if (p.mode === 'move') p.leave(); }
   update() {
     const p = this.p; if (p.mode === 'stand') {
       if (this.wish?.to && p.ended) { const w = this.wish; if (hypot(w.to[0] - p.place[0], w.to[1] - p.place[1]) < .03 && !(w.yaw != null && abs(wrap(w.yaw - p.yaw)) > .03)) { this.wish = null; p.aim = null; this._done(); } }
-      if (this.wish) { const w = this.wish; let side = 0; if (w.to) { const a = this._bearing(w); side = a < -.05 ? 1 : 0; } p.id = w.go || 'walk'; p.setOff(side); if (w.go) this._done(); } else if (this.next) { p.start(this.next); this.next = null; this._done(); } else if (this.done && !p.weight) this._done();
+      if (this.wish) { const w = this.wish; let side = 0; if (w.to) { const a = this._bearing(w); side = a < -.05 ? 1 : 0; } p.id = w.go || 'walk'; p.setOff(side); if (w.go) this._done(); } else if (this.next) { p.start(this.next); this.set(); this.next = null; this._done(); } else if (this.done && !p.weight) this._done();
     } else if (p.mode === 'move' && (this.wish || this.next && this.next !== p.id)) p.leave(); else if (p.mode === 'move' && this.next === p.id) { this.next = null; this._done(); }
     const w = this.wish; p.aim = w?.to && p.mode === 'gait' ? hypot(w.to[0] - p.place[0], w.to[1] - p.place[1]) > .25 ? atan2(w.to[0] - p.place[0], w.to[1] - p.place[1]) : w.yaw ?? null : null;
   }
