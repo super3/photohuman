@@ -122,13 +122,19 @@ class Move:
         if ends:                                        # first and last picture given: (angles, speeds) or None
             for i,e in zip((a,b),ends):
                 if e is not None: x=np.r_[red(e[0]),red(e[1])/5.]; lb[i]=ub[i]=x; x0[i]=x
-        s.sites=sites; s.p,s.lb,s.ub,s.x0=p,lb,ub,x0
+        s.opt={}; s.sites=sites; s.lean(Z,lo,hi); x0[pr.oZ:]=Z.ravel(); s.p,s.lb,s.ub,s.x0=p,lb,ub,x0
+    def lean(s,Z,lo,hi):
+        """first guess of the forces: what the floor must push so that nothing else holds the hips, as evenly as it goes"""
+        from scipy.optimize import lsq_linear; pt=s.pt; j=pt.sl['s']; z=ca.SX.sym('z',pt.nz); con=pt.f(z,ca.DM.zeros(pt.np))[1][:pt.neq]; f=ca.Function('r',[z],[con,ca.jacobian(con,z[j])])
+        for i in range(len(Z)):
+            Z[i]=np.clip(Z[i],lo[i],hi[i]); F=Z[i,j].copy(); Z[i,j]=0; b,A=[np.array(x) for x in f(Z[i])]; on=np.where(hi[i,j]>lo[i,j])[0]; Z[i,j]=F
+            if len(on): l=np.where(on%3==1,.01,-.25); r=lsq_linear(np.r_[A[:,on],.05*np.eye(len(on))],np.r_[-b.ravel(),.05*F[on]],(l,np.where(on%3==1,2.5,.25))); Z[i,j.start+on]=r.x
     def start(s,file):
         """an earlier solution of the same kind as the start"""
         d=np.load(file,allow_pickle=True); pr=s.pr; tt=d['tau']; Z=np.array([np.interp(pr.tau(),tt,c) for c in d['Z'].T]).T
         if Z.shape[1]==s.pt.nz: s.x0[pr.oZ:]=Z.ravel(); s.x0[pr.o0:pr.o0+pr.nx0]=d['x0']; s.x0=np.clip(s.x0,s.lb,s.ub); s.warm=True
     def solve(s,out,iter=300,opt={}):
-        s.pr.build(); f,g=s.pr.Fv(s.x0,s.p.ravel()); g=np.array(g).ravel(); print('start: cost %.3g, largest miss %.3g'%(float(f),np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max()),flush=True); o={'ipopt.max_iter':iter,'ipopt.obj_scaling_factor':1.,'ipopt.acceptable_tol':1e-3}; warm=getattr(s,'warm',0)
+        s.pr.build(); f,g=s.pr.Fv(s.x0,s.p.ravel()); g=np.array(g).ravel(); print('start: cost %.3g, largest miss %.3g'%(float(f),np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max()),flush=True); o={'ipopt.max_iter':iter,'ipopt.obj_scaling_factor':1.,'ipopt.acceptable_tol':1e-3}; warm=getattr(s,'warm',0); o.update(s.opt)
         if warm: o.update({'ipopt.mu_init':1e-3,'ipopt.mu_strategy':'monotone'})
         x,_=s.pr.solve(s.x0,s.p.ravel(),s.lb,s.ub,dict(o,**opt)); f,g=s.pr.Fv(x,s.p.ravel()); g=np.array(g).ravel(); miss=np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max(); pr,pt=s.pr,s.pt; Z=x[pr.oZ:].reshape(pr.P,pt.nz); r={k:np.array(v) for k,v in pt.out.map(pr.P)(z=Z.T).items()}; n=len(s.B.site)
         d=dict(t=s.t,T=s.T,q=r['q'].T,v=r['v'].T,a=r['a'].T,tau=r['tau'].T,F=r['F'].T.reshape(pr.P,n,3),at=r['at'].T.reshape(pr.P,n,3),q0=pt.S@x[pr.o0:pr.o0+pt.nq],v0=pt.S@x[pr.o0+pt.nq:pr.o0+2*pt.nq]*5.)
@@ -208,3 +214,27 @@ def carried(B,t,Q,body,push=None):
         m,c,I=B.mci[n]; R=np.array([p[n][0] for p in P]); X=np.array([p[n][1] for p in P])+R@c; w=np.zeros_like(X); D_=np.gradient(R,h,axis=0)@R.transpose(0,2,1); w=np.stack([D_[:,2,1]-D_[:,1,2],D_[:,0,2]-D_[:,2,0],D_[:,1,0]-D_[:,0,1]],1)/2; L=np.einsum('nij,jk,nlk,nl->ni',R,I,R,w); M+=np.cross(X-J,m*(d(d(X))+[0,9.81,0]))+d(L)
     for X,F in push or []: M-=np.cross(X-J,F)
     return M,P
+def aim(B,q,o,elbow,wrist,palm,last=None):
+    """arm of side o straight from places, no search: elbow and wrist where they should be, palm looking that way, the hand in the line of the forearm (palm a number: the turn of the forearm instead, the wrist as at rest). Needs the right lengths. The three angles of the shoulder may run past their bounds near the pole (arm out to the side): there only the place counts."""
+    from scipy.spatial.transform import Rotation as Ro
+    f=1 if o=='r' else -1; q=q.copy(); un=lambda v:v/np.linalg.norm(v); n=lambda a,i:np.array(rotm(a[0],float(q[a[1]]*a[2])),float) if i is None else np.array(rotm(a[0],float(i)*a[2]),float); P=B.fk(q); S=P['upperarm_'+o][1]; X=B.fix['forearm_'+o]; ho=B.off['hand_'+o]
+    Rp=P['collar_'+o][0]
+    for a in B.rot['upperarm_'+o][:2]: Rp=Rp@n(a,None)
+    y=un(S-elbow); u=X@un(ho); d=un(wrist-elbow); m=d-y*(d@y); l=np.linalg.norm(m); m/=l; s=np.clip(u[2]/l,-.9,.9); z=np.sqrt(1-s*s)*np.cross(m,y)+s*m; Ru=np.c_[np.cross(y,z),y,z]; v=Ru.T@d; el=np.arctan2(v[1],v[0])-np.arctan2(u[1],u[0]); el=(el+np.pi)%(2*np.pi)-np.pi
+    e=Ro.from_matrix(Rp.T@Ru).as_euler('ZXY'); i=[D2[k+'_'+o] for k in('arm_flex','arm_add','arm_rot')]; q[i]=e*[1,f,f]; q[D2['elbow_'+o]]=el
+    if last is not None: q[i]=last[i]+(q[i]-last[i]+np.pi)%(2*np.pi)-np.pi
+    if np.ndim(palm)==0: q[D2['turn_'+o]]=palm; q[D2['wrist_side_'+o]]=q[D2['wrist_'+o]]=0; return q
+    Rf=Ru@np.array(rotm(np.eye(3)[2],float(el)),float)@X; Y=-d; x=un(palm-Y*(palm@Y)); G=Rf.T@np.c_[x,Y,np.cross(x,Y)]; ax=B.rot['hand_'+o]; j=[a[1] for a in ax]; w=np.array([(last if last is not None else B.rest)[k] for k in j],float)
+    H=lambda w:n(ax[0],w[0])@n(ax[1],w[1])@n(ax[2],w[2])@B.fix['hand_'+o]
+    for _ in range(12):                                 # three turns of the hand, Newton
+        r=Ro.from_matrix(H(w).T@G).as_rotvec()
+        if np.abs(r).max()<1e-7: break
+        A=np.stack([Ro.from_matrix(H(w).T@H(w+h)).as_rotvec()/1e-5 for h in np.eye(3)*1e-5],1); w=w+np.clip(np.linalg.solve(A,r),-.6,.6)
+    q[j]=w; return q
+def stood(B,t,Q,out,sites=None,even=.03):
+    """A drawn movement on feet that stay: the forces of the floor that carry it, spread as evenly as they can be, and from them all torques. Saved in the form of a solution. Returns the largest force and moment that no floor could give (N, Nm: 0 when she keeps her balance) and the torques."""
+    from scipy.interpolate import CubicSpline; from scipy.optimize import lsq_linear
+    sites=sites or [n for n in B.site if n[:-2] in('heel','in','out','toe')]; q,v,a=[ca.SX.sym(k,N2) for k in 'qva']; X=ca.SX.sym('F',3*len(sites)); tau,o=laws(B,q,v,a,{n:X[3*i:3*i+3] for i,n in enumerate(sites)}); f=ca.Function('f',[q,v,a,X],[tau,ca.horzcat(*[o['at'][n] for n in B.site])]); J=ca.Function('J',[q,v,a],[ca.jacobian(tau[:6],X)]); cs=CubicSpline(t,Q,bc_type='clamped'); bw=B.total*9.81; T=[];F=[];At=[];bad=0; y=np.arange(3*len(sites))%3==1; k=list(B.site)
+    for x in t:
+        s=(cs(x),cs(x,1),cs(x,2)); b=np.array(f(*s,0*y)[0]).ravel()[:6]; A=np.array(J(*s)); r=lsq_linear(np.r_[A*bw,even*bw/len(sites)*np.eye(len(y))]/50,np.r_[-b,even*bw/len(sites)*np.where(y,1/len(sites),0)]/50,(np.where(y,0,-.1),np.where(y,1.,.1)),tol=1e-12); Fx=r.x*bw; tx,at=[np.array(z) for z in f(*s,Fx)]; bad=max(bad,abs(tx[:6]).max()); T.append(tx.ravel()); At.append(at.T); G=np.zeros((len(k),3)); G[[k.index(n) for n in sites]]=Fx.reshape(-1,3); F.append(G)
+    T,F,At=map(np.array,(T,F,At)); V=cs(t,1); np.savez(out,s_t=t[1:],s_T=t[-1],s_q=Q[1:],s_v=V[1:],s_q0=Q[0],s_v0=V[0],s_tau=T[1:],s_F=F[1:],s_at=At[1:],loop=False,load=B.load,info='drawn',miss=bad,sites=k); return bad,T,F,At
