@@ -285,6 +285,8 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 .result .note{flex:1 1 220px;max-width:62ch}
 #toast{position:absolute;left:0;right:0;margin-inline:auto;width:fit-content;bottom:calc(var(--sheet) + 70px);max-width:min(420px,calc(100% - 32px));padding:9px 15px;border-radius:12px;background:#0f0f0fe6;opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s;pointer-events:none;z-index:4;text-align:center}
 #app:not(.x) #toast{translate:calc(var(--panel) / -2) 0}
+/* beside the upright plate of a narrow picture */
+.narrow:not(.demo,.tall,.framing) #app:has(#inside:not([hidden])) #toast{max-width:calc(100% - var(--panel) - 136px)}.narrow:is(.sheet,.solo):not(.demo,.tall,.framing) #app:has(#inside:not([hidden])) #toast{max-width:calc(100% - 136px)}
 #toast.on{opacity:1;transform:none}
 #toast.act{display:flex;align-items:center;gap:14px;padding:5px 6px 5px 15px;pointer-events:auto}
 /* above the photo dialog, where nothing is written */
