@@ -34,6 +34,8 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Moving cloth: solver | [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Öztürk, after [NeDO](https://github.com/zhojyu/nedo), the Neural Deformable Optimizer by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen ([paper](https://zhoujingyu.com/nedo/)) | Apache 2.0, notice below | `src/cloth/nedo.js`: energies, network and step control rewritten as WebGL2 fragment passes. Changed: folds rest at the angle they were draped with and get harder the sharper they are, vertices can be held partly, contact planes move within a step, the first guess can go along with the body, a sheet torn far apart is taken back, no contact of cloth with itself. `tools/cloth_ref.py` is the same in Python, for tests |
 | Moving cloth: network | `public/nedo-48.bin` of three-drape, a network half as wide as NeDO's (29,142 weights instead of 113,574), trained by its author with NeDO's code and data (clothes of HOOD and ContourCraft, movements of VTO-Dataset, bodies of SMPL) | Apache 2.0, notice below | `assets/cloth/nedo.bin`, made by `tools/convert_nedo.py`: 16-bit instead of 32-bit numbers in another order, layer norms multiplied into the matrices behind them, otherwise unchanged |
 | Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
+| Muscles of the legs for the movement solver: paths, strengths, tendons | [OpenSim model RajagopalLaiUhlrich2023](https://github.com/opensim-org/opensim-models) (Rajagopal et al. 2016; Lai, Arnold, Wakeling 2017; Uhlrich et al. 2022), Stanford University | MIT, text below | `tools/motion/data/muscles.npz`: fitted and scaled to our own body. The muscles of the trunk in the same file are our own. Used only while the movements in `assets/motion/` are worked out |
+| Averages of published measurements of walking, running and squatting | Seven open data sets, listed below | CC BY 4.0 each | `tools/motion/data/averages.json`: means and spreads over many people, worked out by us. They guide the solver weakly and are what its results are compared with; no recording of a person is contained or played back |
 
 ## Tongue of the GNM head
 
@@ -112,3 +114,19 @@ Copyright (c) 2015, 2016, 2020, Stanford University. The MIT License, with the s
 ## Hash without Sine
 
 Copyright (c) 2014 David Hoskins. The MIT License, with the same permission text as above.
+
+## Muscles of the legs
+
+Copyright (c) 2015, 2016, 2020, Stanford University. The MIT License, with the same permission text as above. The full notice is in `tools/motion/data/MUSCLES-LICENSE.txt`.
+
+## Averages of measured movements
+
+All seven are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed by us: averaged over the people of each study, brought to one length of the cycle and to our own zero of each joint.
+
+- Fukuchi CA, Fukuchi RK, Duarte M (2018) A public dataset of overground and treadmill walking kinematics and kinetics in healthy individuals. PeerJ 6:e4640. [Data](https://doi.org/10.6084/m9.figshare.5722711). Used for walking: joint angles, joint torques, floor forces (42 people).
+- Fukuchi RK, Fukuchi CA, Duarte M (2017) A public dataset of running biomechanics and the effects of running speed on lower extremity kinematics and kinetics. PeerJ 5:e3298. [Data](https://doi.org/10.6084/m9.figshare.4543435). Used for running: legs and floor forces (28 to 39 people).
+- Lencioni T, Carpinella I, Rabuffetti M, Marzegan A, Ferrarin M (2019) Human kinematic, kinetic and EMG data during different walking and stair ascending and descending tasks. Sci Data 6:309. [Data](https://doi.org/10.6084/m9.figshare.c.4494755). Used for walking: step length and rhythm by speed, when muscles work (29 people).
+- Schreiber C, Moissenet F (2019) A multimodal dataset of human gait at different walking speeds established on injury-free adult participants. Sci Data 6:111. [Data](https://doi.org/10.6084/m9.figshare.7734767). Used for walking: trunk, arms and pelvis, when muscles work (49 people).
+- Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) A human lower-limb biomechanics and wearable sensors dataset during cyclic and non-cyclic activities. Sci Data 10:924. [Data](https://doi.org/10.35090/gatech/70296). Used for squat, how strongly muscles work (12 people).
+- Reimer LM, Kapsecker M, Fukushima T, Jonas SM (2022) Evaluating 3D human motion capture on mobile devices. Appl Sci 12(10):4806 (data: ARKit-Vicon). [Data](https://doi.org/10.5281/zenodo.6527283). Used for posture in the squat (9 to 10 people).
+- Carter J et al. (2024) Dataset of full-body running and walking markers. University of Bath, BATH-01341. [Data](https://doi.org/10.15125/BATH-01341). Used for running: arms (angles, and where the wrist is), trunk and pelvis (29 people).

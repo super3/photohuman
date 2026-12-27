@@ -44,6 +44,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `phonon.ts` | `vendor/phonon/phonon.js`, from the sources of the voice runtime (steps at its top) |
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
+| `motion/*` (first `motion/make.sh`) | `assets/motion/*`: the movements of the whole body with their floor forces and the effort of the muscles, worked out by a solver. Needs `casadi` and a few hours; how it works stands in `../docs/DESIGN.md` |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
 | `test_rig.mjs` (with `nogl.mjs`) | checks of the skeleton in a second and without a browser: what the angles of a joint mean, limits, mirror images, weights of body and clothes. `nogl.mjs` is the body in plain Node, without a graphics chip, for other tests as well |
