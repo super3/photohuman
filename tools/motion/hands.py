@@ -212,12 +212,18 @@ def carried(B,t,Q,body,push=None):
         m,c,I=B.mci[n]; R=np.array([p[n][0] for p in P]); X=np.array([p[n][1] for p in P])+R@c; w=np.zeros_like(X); D_=np.gradient(R,h,axis=0)@R.transpose(0,2,1); w=np.stack([D_[:,2,1]-D_[:,1,2],D_[:,0,2]-D_[:,2,0],D_[:,1,0]-D_[:,0,1]],1)/2; L=np.einsum('nij,jk,nlk,nl->ni',R,I,R,w); M+=np.cross(X-J,m*(d(d(X))+[0,9.81,0]))+d(L)
     for X,F in push or []: M-=np.cross(X-J,F)
     return M,P
-def aim(B,q,o,elbow,wrist,palm,last=None):
+def shoulder(B,q,o,chest=None):
+    """place of the shoulder of side o and the turn its angles start from; chest: (turn, place) if that is known already"""
+    if chest is None: chest=B.fk(q)['chest']
+    R,p=chest; up='upperarm_'+o; p=p+R@B.off['collar_'+o]
+    for a,d,w in B.rot['collar_'+o]: R=R@np.array(rotm(a,float(q[d]*w)),float)
+    p=p+R@B.off[up]
+    for a,d,w in B.rot[up][:2]: R=R@np.array(rotm(a,float(q[d]*w)),float)
+    return p,R
+def aim(B,q,o,elbow,wrist,palm,last=None,chest=None):
     """arm of side o straight from places, no search: elbow and wrist where they should be, palm looking that way, the hand in the line of the forearm (palm a number: the turn of the forearm instead, the wrist as at rest). Needs the right lengths. The three angles of the shoulder may run past their bounds near the pole (arm out to the side): there only the place counts."""
     from scipy.spatial.transform import Rotation as Ro
-    f=1 if o=='r' else -1; q=q.copy(); un=lambda v:v/np.linalg.norm(v); n=lambda a,i:np.array(rotm(a[0],float(q[a[1]]*a[2])),float) if i is None else np.array(rotm(a[0],float(i)*a[2]),float); P=B.fk(q); S=P['upperarm_'+o][1]; X=B.fix['forearm_'+o]; ho=B.off['hand_'+o]
-    Rp=P['collar_'+o][0]
-    for a in B.rot['upperarm_'+o][:2]: Rp=Rp@n(a,None)
+    f=1 if o=='r' else -1; q=q.copy(); un=lambda v:v/np.linalg.norm(v); n=lambda a,x:np.array(rotm(a[0],float(x)*a[2]),float); S,Rp=shoulder(B,q,o,chest); X=B.fix['forearm_'+o]; ho=B.off['hand_'+o]
     y=un(S-elbow); u=X@un(ho); d=un(wrist-elbow); m=d-y*(d@y); l=np.linalg.norm(m); m/=l; s=np.clip(u[2]/l,-.9,.9); z=np.sqrt(1-s*s)*np.cross(m,y)+s*m; Ru=np.c_[np.cross(y,z),y,z]; v=Ru.T@d; el=np.arctan2(v[1],v[0])-np.arctan2(u[1],u[0]); el=(el+np.pi)%(2*np.pi)-np.pi
     e=Ro.from_matrix(Rp.T@Ru).as_euler('ZXY'); i=[D2[k+'_'+o] for k in('arm_flex','arm_add','arm_rot')]; q[i]=e*[1,f,f]; q[D2['elbow_'+o]]=el
     if last is not None: q[i]=last[i]+(q[i]-last[i]+np.pi)%(2*np.pi)-np.pi
