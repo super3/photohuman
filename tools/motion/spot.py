@@ -14,7 +14,9 @@ def extra(s,q,v,a,o,tau,p):
     l=.05*x['hold']*(((t[0]-x['x'])/.002)**2+((t[2]-x['z'])/.002)**2+((f[2,0]-x['head'])/.01)**2)+.02*x['flat']*sum(((n[i]-.0015)/.004)**2 for i in(0,1,3,5))+x['armw']*((q[D['arm_flex_r']]+up-x['arm'])/rad(3))**2+x['leanw']*((-up-x['lean'])/rad(3))**2
     if s.skid: l=l+s.skid*o['skid']['r']          # nor skates while it lifts or lands
     return l,[(n[0]+n[1])*50,(n[3]+n[5])*50,(n[6]+n[7])*50],[-np.inf]*3
-def path(t,k): k=np.array(k,float); return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
+def path(t,k,still=False):
+    """smooth curve through (seconds, value); still: it leaves the first value and reaches the last without speed"""
+    k=np.array(k,float); k=np.r_[[k[0]-[.1,0]],k,[k[-1]+[.1,0]]] if still else k; return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
 # (seconds, degrees) ... ; thigh: further forwards than when standing, where it leans 4.4 back (so 82.4 is 78 against the vertical); knee: 4 more than our target, because on our body the shins lean further and the thighs would not come down as far; lean: of the trunk; the hip follows from thigh and trunk, the ankle from the shin and the foot
 def squat_keys(d,u,T): dn=lambda a,b:[(-9,a),(d[0],a),(d[0]+.5*(d[1]-d[0]),(a+b)/2),(d[1],b),(u[0]+.5*(u[1]-u[0]),(a+b)/2),(u[1],a),(T+9,a)]; return dict(thigh=dn(0,85),knee=dn(3,119),lean=dn(0,33),neck=dn(0,22),foot=[(0,0),(T,0)],share=.95)
 JUMP=dict(knee=[(0,3),(.33,5),(.93,96.5),(1.13,62),(1.33,10),(1.5,17),(1.70,32),(1.77,60),(2.13,88),(2.5,45),(2.85,8),(3.21,3)],thigh=[(0,0),(.33,2),(.93,65),(1.13,42),(1.33,3),(1.5,-1),(1.70,20),(1.77,34),(2.13,61),(2.5,30),(2.85,4),(3.21,0)],
@@ -23,7 +25,7 @@ JUMP=dict(knee=[(0,3),(.33,5),(.93,96.5),(1.13,62),(1.33,10),(1.5,17),(1.70,32),
 OFF,LAND=1.335,1.695                                    # toes leave, balls land: .36 s of free fall
 def pose(B,t,K,rest):
     """angles of the guide at times t from keys against the vertical; rest: the standing pose"""
-    g=lambda k:rad(path(t,K[k])) if k in K else 0*t; Q=np.tile(rest,(len(t),1)); r=lambda n:rest[D[n+'_r']]; lean=g('lean'); thigh=g('thigh'); kn=np.maximum(g('knee'),0); shin=kn-thigh; foot=g('foot'); sh=K.get('share',.8)          # so much of the lean comes from the pelvis, the rest from the spine
+    g=lambda k:rad(path(t,K[k],'arm' in K)) if k in K else 0*t; Q=np.tile(rest,(len(t),1)); r=lambda n:rest[D[n+'_r']]; lean=g('lean'); thigh=g('thigh'); kn=np.maximum(g('knee'),0); shin=kn-thigh; foot=g('foot'); sh=K.get('share',.8)          # so much of the lean comes from the pelvis, the rest from the spine
     Q[:,D['tilt']]=rest[D['tilt']]-sh*lean; Q[:,D['lumbar_ext']]=rest[D['lumbar_ext']]-(1-sh)*lean; Q[:,D['neck_ext']]=rest[D['neck_ext']]+g('neck'); k0=r('knee')-rad(3)*('knee' in K)
     for s in 'rl': Q[:,D['hip_flex_'+s]]=r('hip_flex')+thigh+sh*lean; Q[:,D['knee_'+s]]=k0+kn; Q[:,D['ankle_'+s]]=r('ankle')+shin+foot-(k0+rad(3)*('knee' in K)-r('knee')); Q[:,D['mtp_'+s]]=np.clip(-foot,0,rad(38))*(t<OFF)
     return Q
@@ -56,7 +58,7 @@ if __name__=='__main__':
         if kind=='squat': f=1+0*t
         if kind=='squat_in': f=e(0,.76)
         if kind=='squat_out': f=1-e(.03,1.5)
-        if jump: arm=rad(path(t,JUMP['arm'])); el=rad(path(t,JUMP['elbow']))+0*t
+        if jump: arm=rad(path(t,JUMP['arm'],True)); el=rad(path(t,JUMP['elbow'],True))+0*t
         else: arm=arm+f*(rad(88)-arm); el=el+f*(rad(6)-el)
         for s in 'rl':
             Q[:,D['arm_flex_'+s]]=arm-Q[:,D['tilt']]-Q[:,D['lumbar_ext']]; Q[:,D['elbow_'+s]]=el; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]+f*(rad(-2)-rest[D['arm_add_r']])+(rad(-8)*np.clip(np.sin((t-1)*2),0,1) if jump else 0); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]*(1-f)
@@ -81,6 +83,6 @@ if __name__=='__main__':
         if jump:
             for k,y in enumerate(t):
                 if OFF<y<LAND: pr.special+=[(k,i,-np.inf,-.05) for i in(0,1,2)]
-                if y<OFF-.02: pr.special+=[(k,2,0.,.38),(k,1,-np.inf,.45)]          # cm in the floor
+                if y<OFF-.02: pr.special+=[(k,2,0.,.32),(k,1,-np.inf,.39)]          # cm in the floor
                 if LAND+.03<y: pr.special+=[(k,1,0.,.45),(k,2,-np.inf,.38),(k,0,-np.inf,.36)]
     dr.solve(Q,Wt,P,iter=g('iter',300),polish=bool(old) and 'obj' not in kv,mu=g('mu',1e-3),obj=g('obj',0.) or None,out=out,kind=kind,cut=CUT if kind=='squat' else 0,stride=0.,weights=str(W),keys=str(kv))
