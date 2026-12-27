@@ -11,10 +11,11 @@ const NEED = { jump: [.38, 0], side: [.16, 0], pushup: [0, 1], wave: [.1, 0], up
 /** What is looked at when somebody clicks there: whose joints it is made of, metres in view, and the joints whose middle it is. */
 const PLACES = [[/^(head|neck|(left|right)_eye)$/, .46, ['head'], .1], [/_(foot|toe_base)$/, .5, ['foot', 'toe_base']], [/_(knee)$/, .72, ['knee', 'foot'], .04], [/_leg$/, .82, ['leg', 'knee']], [/_(elbow|hand)/, .52, ['elbow', 'hand']], [/^(hips|spine_1)$/, .72, ['hips', 'spine_1']], [/./, .74, ['spine_3', 'spine_2'], .06]];
 const BACK = 1.6, FADE = .35, SIDES = ['left_', 'right_'];   // seconds until the room comes back when they stand, and how long the change takes
+const CALM = ['curl', 'wave'], DRESS = 'A dress does not follow the legs yet. Choose other clothes to walk.';
 export function createMoves({ engine: E, store: S, rig, app }) {
   const M = E.motion, touch = media('(pointer: coarse)').matches, tap = touch ? 'Tap' : 'Click', speeds = {}; if (!M) return { build: () => [h('p.note.empty', null, 'The movements could not be loaded. Reload the page to try again.')], bar: null, tick() { }, sync() { }, shown() { }, get moving() { return false; } };
   let open = false, want = null, turn = 0, to = null, arms = false, kg = 5, told = false, was = false, ring = null, mine = null, k = 0, idle = 9, list = null, widgets = [];
-  const st = M.state, going = () => st.moving && (st.id === 'walk' || st.id === 'run'), now = () => want || (st.moving ? st.id : 'stand'), has = id => id === 'stand' || !list || list.some(m => m.id === id), entry = id => list?.find(m => m.id === id);
+  const st = M.state, going = () => st.moving && (st.id === 'walk' || st.id === 'run'), now = () => want || (st.moving ? st.id : 'stand'), skirt = () => !!E.clothes?.worn.some(g => g.def.dress), has = id => id === 'stand' || (!list || list.some(m => m.id === id)) && !(skirt() && !CALM.includes(id)), entry = id => list?.find(m => m.id === id);
   const load = () => M.load().then(() => { list = M.list; sync(); });
   /** Asks for a movement. The one that is running ends when it is asked for again. */
   async function play(id) {
@@ -23,6 +24,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   }
   /** Walks to a spot on the floor, [x, z] in metres from where they stand. */
   async function walkTo([x, z]) {
+    if (skirt()) return toast(DRESS);
     const my = ++turn, far = Math.hypot(x, z), f = Math.min(1, 9 / far); to = [M.place[0] + x * f, M.place[1] + z * f]; ring = { at: to, t: 0, end: 1e9 }; want = 'walk'; pause(false); if (arms) up(false); room('walk'); sync();
     try { await load(); if (my !== turn) return; await M.goTo(to); } catch (e) { console.warn(e); if (my === turn) toast('This movement did not arrive. Check the connection and try again.'); } finally { if (my === turn) { want = to = null; sync(); } }
   }
@@ -50,7 +52,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   function build() {
     load().catch(() => { }); const ids = Object.keys(NAMES), moves = choice(S, { name: 'Moves', options: ids.map(id => ({ value: id, label: NAMES[id] })), get: now, set: play, cols: 3, off: id => !has(id) }); moves.buttons.forEach((b, i) => { b.classList.add('drawn', 'figure'); b.insertAdjacentHTML('afterbegin', draw(ids[i])); });
     const speed = range(S, { label: 'Speed', limits: () => { const v = entry(now())?.speeds; return v ? [v[0], v.at(-1)] : [.8, 1.5]; }, step: .05, get: () => speeds[now()] ?? M.r?.p.usual(now() === 'run') ?? 1.2, set: v => { speeds[now()] = v; M.set({ speed: v }); }, isChanged: () => speeds[now()] != null, reset: () => { delete speeds[now()]; M.set({ speed: null }); }, show: v => `${(v * MPH).toFixed(1)} mph`, spoken: v => `${(v * MPH).toFixed(1)} miles an hour`, read: t => parseFloat(t.replace(',', '.')) / MPH }), weight = choice(S, { label: 'Weight in each hand', options: [1, 5, 10].map(v => ({ value: v, label: `${v} kg` })), get: () => kg, set: v => { kg = v; M.set({ weight: v }); }, cols: 3 }), arm = toggle(S, { label: 'Arms up', get: () => arms, set: up });
-    const only = (w, when) => { const s = w.sync; return { el: w.el, sync() { if (!(w.el.hidden = !when())) s(); } }; }, walks = () => !to && (now() === 'walk' || now() === 'run') && !!M.r; widgets = [moves, only(speed, walks), only(arm, () => !to && now() === 'walk'), only(weight, () => now() === 'curl')]; for (const w of widgets) w.sync?.();
+    const only = (w, when) => { const s = w.sync; return { el: w.el, sync() { if (!(w.el.hidden = !when())) s(); } }; }, dressed = { el: h('p.note', null, 'In a dress they only stand, curl and wave: the cloth does not follow the legs yet.'), sync() { this.el.hidden = !skirt(); } }, walks = () => !to && (now() === 'walk' || now() === 'run') && !!M.r; widgets = [moves, dressed, only(speed, walks), only(arm, () => !to && now() === 'walk'), only(weight, () => now() === 'curl')]; for (const w of widgets) w.sync?.();
     const out = [group('Moves', [...widgets, h('p.note', null, `${tap} the floor to walk there, or the person to look closer.`)]), ...inside(), group('Camera', [toggle(S, { label: 'Circle around', get: () => !!rig.spin, set: v => { rig.spin = v ? 15 : 0; } })])]; const dress = sport(); if (dress) out.push(group('Clothes', [dress]));
     out.push(h('p.note.truth', null, 'Each move is worked out from body weight, joints and muscles. It is not motion capture.')); return out;
   }
@@ -74,7 +76,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
     if (ring) { ring.t += dt; const d = Math.hypot(ring.at[0] - M.place[0], ring.at[1] - M.place[1]); if (ring.end > 1e8 && (!to || d < .35 || ring.t > 2.4)) ring.end = ring.t; const a = clamp(ring.t / .15) * clamp(1 - (ring.t - ring.end) / .5); if (a <= 0 && ring.t > ring.end) ring = null; mine.ring = ring && [...ring.at, .2 + .1 * Math.exp(-ring.t * 7), a]; } else mine.ring = null;
   }
   /** Once a picture, before the camera. */
-  function tick(dt) { if (!M.r && !want) return; studio(dt); if (was && !st.moving) { rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); sync(); } was = st.moving; }
+  function tick(dt) { if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); sync(); } was = st.moving; }
   return { build, bar, tick, sync, shown, play, walkTo, get moving() { return st.moving || !!want; } };
 }
 const WALL = [.62, .585, .54];   // warm grey, linear, at exposure 1
