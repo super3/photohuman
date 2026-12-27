@@ -81,4 +81,4 @@ node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 
 ## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md). One folder is an exception: the bones and muscles in `assets/anatomy/` are under [CC BY-SA 4.0](assets/anatomy/LICENSE.md). Changed copies of them must stay under that license.

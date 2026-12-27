@@ -108,7 +108,7 @@ export async function createMouth(engine, data) {
   const self = {
     /** Uniforms that go with the LIPS shader chunk, for any other material that lines the mouth. */
     lipUniforms: refresh, glsl: LIPS, update() { dirty = true; jaw.copyWithin(60, 0, 60); },
-    material: engine.addMaterial(new MeshMaterial(engine, { name: 'mouth', vertex: VS, fragment: FS, cull: false, uniforms: (e, pass) => pass !== 'SHADE' ? refresh() : { ...refresh(), tDetail, uWhite: Math.min(1, Math.max(0, +e.params.eyes.teeth || 0)), uGum: [.49, .20, .185] }, 
+    material: engine.addMaterial(new MeshMaterial(engine, { name: 'mouth', views: ['skin', 'muscles'], vertex: VS, fragment: FS, cull: false, uniforms: (e, pass) => pass !== 'SHADE' ? refresh() : { ...refresh(), tDetail, uWhite: Math.min(1, Math.max(0, +e.params.eyes.teeth || 0)), uGum: [.49, .20, .185] }, 
       draw(e, p, pass) {
         if (refresh().uLipX[3] < .05) return; // closed lips hide all of it
         if (pass === 'SHADOW' && !e.photo && e.camera.dist > .001 * e.pxPerM) return; // more than 1 mm per pixel: too far away for shadows between teeth
