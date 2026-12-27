@@ -46,8 +46,8 @@ class Muscles:
     """Lengths, lever arms and forces of all 90, right side first."""
     a1=(.8150671134243542,1.055033428970575,.162384573599574,.063303448465465); a2=(.433004984392647,.716775413397760,-.029947116970696,.200356847296188); a3=(.1,1.,.353553390593274,0.)   # three bells of the force-length curve
     d=(-.3211346127989808,-8.149,-.374,.8825327733249912); c=(.2,1.,.2); kpe=4.; vmax=10.; beta=.01
-    def __init__(s,file):
-        s.rows=list(np.load(file,allow_pickle=True)['rows']); s.names=[r['name']+'_r' for r in s.rows]+[r['name']+'_l' for r in s.rows]; s.n=len(s.names); g=lambda k:np.array([r[k] for r in s.rows]*2); s.fmax,s.lopt,s.lts,s.alpha,s.e0,s.kT=[g(k) for k in('fmax','lopt','lts','alpha','e0','kT')]
+    def __init__(s,file='muscles.npz'):
+        s.rows=list(np.load(data(file),allow_pickle=True)['rows']); s.names=[r['name']+'_r' for r in s.rows]+[r['name']+'_l' for r in s.rows]; s.n=len(s.names); g=lambda k:np.array([r[k] for r in s.rows]*2); s.fmax,s.lopt,s.lts,s.alpha,s.e0,s.kT=[g(k) for k in('fmax','lopt','lts','alpha','e0','kT')]
         s.vol=s.fmax*s.lopt; s.right=np.arange(s.n//2); s.left=s.right+s.n//2; s.swap=np.r_[s.left,s.right]
     def geometry(s,q,sides='rl'):
         """lengths (n) and lever arms: list of (muscle, dof, arm)"""
