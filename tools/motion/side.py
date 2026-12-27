@@ -6,7 +6,7 @@ from spot import stance, path, turned, rest0, APART
 WIDE=.38; T1=3.7; SHIFT=-(WIDE-APART)/2               # middle of the feet apart; seconds a side; the loop stands this far to her left of where she stood (solver: z to the right)
 FT=('hold','x','z','head','flat'); PX=[a+s for s in 'rl' for a in FT]+['tz','tzw']
 def extra(s,q,v,a,o,tau,p):
-    x=dict(zip(PX,ca.vertsplit(s.px))); l=x['tzw']*((q[2]-x['tz'])/.02)**2; d=[]
+    x=dict(zip(PX,ca.vertsplit(s.px))); l=x['tzw']*((q[2]-x['tz'])/.02)**2; l=l+s.skid*(o['skid']['r']+o['skid']['l']) if s.skid else l; d=[]
     for k in 'rl':
         t=o['K']['toes_'+k]['pos']; f=o['K']['foot_'+k]['R']; n=o['deep'][k]; l=l+.05*x['hold'+k]*(((t[0]-x['x'+k])/.002)**2+((t[2]-x['z'+k])/.002)**2+((f[2,0]-x['head'+k])/.01)**2)+.02*x['flat'+k]*sum(((n[i]-.0015)/.004)**2 for i in(0,1,3,5)); d+=[(n[i]+n[j])*50 for i,j in((0,1),(3,5),(6,7))]
     return l,d,[-np.inf]*6
@@ -25,7 +25,7 @@ STEP=dict(side_in=(.52,.95,.03,'out'),side_out_right=(1.05,1.55,.05,'in'),side_o
 def guess(B,q,feet,last=None):
     """hips stay, both legs bend until the feet are where they should be: feet[side] = (x, y, z of the toe joint, sine of the heading). Knees never quite straight, there the leg could snap to either side. last: the moment before"""
     from scipy.optimize import least_squares
-    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy(); q0[0]-=.008; k=[ids.index(D['knee_'+s]) for s in 'rl']; lo=np.full(len(ids),-9.); q0[k]=rad(7); lo[k]=rad(3)
+    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy(); q0[0]-=.008; k=[ids.index(D['knee_'+s]) for s in 'rl']; lo=np.full(len(ids),-9.); q0[k]=rad(5); lo[k]=rad(3)
     def f(p):
         q[ids]=p; F=B.fk(q); r=[(p-q0)*.6]
         for s in 'rl': X,O=F['toes_'+s][1],F['foot_'+s][0]; r.append(np.r_[(X-np.array(feet[s][:3]))*200,(O[2,0]-feet[s][3])*40,O[1,2]*40,O[1,0]*40])
@@ -33,21 +33,24 @@ def guess(B,q,feet,last=None):
     f(least_squares(f,q0 if last is None else np.maximum(last[ids],lo+1e-3),bounds=(lo,9.)).x); return q
 if __name__=='__main__':
     f,kv,g=args(); kind,N,out=f[0],int(f[1]),f[2]; old=f[3] if len(f)>3 else None; B=Body(); M=Muscles(); x,z,h=stance(B); rest=rest0(B,g('stand','stand.npz')); loop=kind=='side'; T=T1 if loop else dict(side_in=2.35).get(kind,2.2); Contact.heel=g('heel',1.)
-    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=.05,track=g('track',.03),head=0.,headrate=.01); pt=Point(B,M,'mirror' if loop else 'full',None,W,extra=extra,stick=True,npx=len(PX)); mesh=None
+    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=.05,track=g('track',.03),head=0.,headrate=.01); pt=Point(B,M,'mirror' if loop else 'full',None,W,extra=extra,stick=True,npx=len(PX),skid=g('skid',0. if loop else .5)); mesh=None
     if not loop: a,b,_,_=STEP[kind]; c=np.unique(np.round(np.r_[np.linspace(0,a,max(2,round(a/.15))+1),np.linspace(a,b,5),np.linspace(b,b+.15,4),np.linspace(b+.15,T,max(2,round((T-b-.15)/.16))+1)],5)); mesh=np.diff(c); N=len(mesh)
     dr=Drive(pt,N,T,mesh,low=g('low',.03),rate=g('rate',3.),vmax=12.,amax=300.,help=g('help',60.),lim=dict(arm_rot=(-1.6,1.6),lumbar_bend=(-.75,.75))); t=dr.tau*T; fine=np.linspace(0,T,60); y0=B.fk(rest)['toes_r'][1][1]; w0=-WIDE/2+APART/2
     far=-(WIDE-APART) # how far out the left foot goes
     def foot(t):
         """left toe joint: sideways and height"""
         if loop: return np.full(len(t),-z+far)-SHIFT,0*t
-        a,b,hi,way=STEP[kind]; u=np.clip((t-a)/(b-a),0,1); s=u**3*(10-15*u+6*u*u); s=s if way=='out' else 1-s; return -z+far*s,hi*np.sin(np.pi*u)**2
+        a,b,hi,way=STEP[kind]; u=np.clip((t-a)/(b-a),0,1); v=np.clip((u-.12)/.74,0,1); s=v**3*(10-15*v+6*v*v); s=s if way=='out' else 1-s; return -z+far*s,hi*np.sin(np.pi*u)**2
     def gd(t):
         bend,hips,al,ar=keys(kind,t); Q=np.tile(rest,(len(t),1)); zl,yl=foot(t); zr=z-(SHIFT if loop else 0); hip0=0 if loop else (hips*0 if kind=='side_in' else 0*hips)
-        Q[:,D['lumbar_bend']]=rad(bend); Q[:,D['neck_bend']]=rad(bend)*.24; base=(0*t if loop else (np.interp(t,[0,.6,1.2],[0,0,SHIFT]) if kind=='side_in' else np.full(len(t),SHIFT))); Q[:,2]=base+hips/100
+        Q[:,D['list']]=rad(bend)*.22; Q[:,D['lumbar_bend']]=rad(bend)*.86;          # the pelvis tilts with the shift of the hips, so that both legs stay straight
+        Q[:,D['neck_bend']]=rad(bend)*.24; base=(0*t if loop else (np.interp(t,[0,.6,1.2],[0,0,SHIFT]) if kind=='side_in' else np.full(len(t),SHIFT))); Q[:,2]=base+hips/100
         for s,u in(('l',al),('r',ar)):
             sg=1 if s=='r' else -1; hang=rad(np.clip(sg*bend,0,99))*1.02; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]-(1-u)*hang-u*rad(UP['lift']-10); Q[:,D['elbow_'+s]]=rest[D['elbow_r']]+u*rad(UP['elbow']-15)+rad(45)*4*u*(1-u)*(1 if s=='l' or not loop else .6); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]-u*rad(UP['out'])
         w=np.tile([0 if j<3 else 1/rad(dict(list=3,rot=3,lumbar_bend=4,lumbar_rot=3,lumbar_ext=3,tilt=3,neck_bend=4,neck_rot=3,neck_ext=4,hip_flex=8,knee=5,arm_flex=5,arm_add=5,arm_rot=8,elbow=6).get(side(DOF[j]),8))**2 for j in range(ND)],(len(t),1))
-        P=np.zeros((len(t),len(PX))); c=lambda n:P[:,PX.index(n)]; on=np.ones(len(t),bool) if loop else (t<STEP[kind][0]-.02)|(t>STEP[kind][1]+.02)
+        if not loop:          # the trunk stays upright while the foot steps
+            y=(t<STEP[kind][1]) if kind=='side_in' else (t>STEP[kind][0]-.25); w[:,D['lumbar_bend']]*=1+8*y; w[:,D['neck_bend']]*=1+3*y
+        P=np.zeros((len(t),len(PX))); c=lambda n:P[:,PX.index(n)]; on=np.ones(len(t),bool) if loop else (t<STEP[kind][0]+.01)|(t>STEP[kind][1]-.01)
         c('holdr')[:]=1; c('xr')[:]=x; c('zr')[:]=zr; c('headr')[:]=h; c('flatr')[:]=1; c('holdl')[:]=on; c('xl')[:]=x; c('zl')[:]=zl; c('headl')[:]=-h; c('flatl')[:]=on; c('tz')[:]=Q[:,2]; c('tzw')[:]=g('tzw',.01); return Q,w,P,zl,yl,zr
     def start(t):
         Q,_,_,zl,yl,zr=gd(t); o=[]

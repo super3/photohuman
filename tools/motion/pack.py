@@ -12,16 +12,17 @@ def resample(x,n,loop,step):
     if loop: ramp=np.linspace(0,1,m)[:,None]*step; y=y-ramp; y[-1]=y[0]; s=CubicSpline(np.arange(m)/(m-1),y,bc_type='periodic'); t=np.arange(n)/n; return s(t)+t[:,None]*step
     s=CubicSpline(np.arange(m)/(m-1),y); return s(np.arange(n)/(n-1))
 def planted(d,P,J):
-    """for heel and ball of each foot: from when to when the skin there rests on the floor (4 mm) and the foot carries weight. In parts of the movement, 0 to 1; to < from = across the seam of a loop"""
+    """for heel and ball of each foot: from when to when the skin there rests on the floor (4 mm) and the foot carries weight. In parts of the movement, 0 to 1; to < from = across the seam of a walk or run"""
+    round_=d['loops'] and d['stride_m']>0
     I,W=SKI,SKW; F=d['frames']-(1 if d['loops'] else 0); bw=d['person']['mass_kg']*9.81; T=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(F)]; o={}
     for s in('left','right'):
         own=np.isin(I,[IX[s+'_foot'],IX[s+'_toe_base']])*W; V=np.where((own.sum(1)>.6)&(P[:,1]<.03))[0]; z=P[V,2]; heel=V[z<np.percentile(z,25)]; ball=V[(z>np.percentile(z,55))&(z<np.percentile(z,80))]; load=np.array(d['floor'][s]['force'])[:F,1]>.04*bw
         for n,v in(('heel',heel),('ball',ball)):
-            y=np.array([np.percentile(skin(P[v],I[v],W[v],t)[:,1],10) for t in T]); on=load&(y<min(np.percentile(y,3)+.007,.02)); e=[]; k=np.where(on&~np.roll(on,1))[0] if d['loops'] else np.where(on&~np.r_[False,on[:-1]])[0]
+            y=np.array([np.percentile(skin(P[v],I[v],W[v],t)[:,1],10) for t in T]); on=load&(y<min(np.percentile(y,3)+.007,.02)); e=[]; k=np.where(on&~np.roll(on,1))[0] if round_ else np.where(on&~np.r_[False,on[:-1]])[0]
             for a in k:
                 b=a
-                while on[(b+1)%F if d['loops'] else min(b+1,F-1)] and b-a<F and (d['loops'] or b<F-1): b+=1
-                if b-a>.04*F: e.append([round(a/F,3),round((b%F if d['loops'] else b+1)/F,3)])
+                while on[(b+1)%F if round_ else min(b+1,F-1)] and b-a<F and (round_ or b<F-1): b+=1
+                if b-a>.04*F: e.append([round(a/F,3),round((b%F if round_ else b+1)/F,3)])
             o[s+'_'+n]=[[0,1]] if on.all() else e
     return o
 def code(x):

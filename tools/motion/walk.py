@@ -82,13 +82,14 @@ if __name__=='__main__':
         if run:
             if z>off+late: S+=[(k,i,NO,0) for i in(3,4,5)]
             if .05<z<off-.06: S.append((k,4,0.,ANY))
+            if z<.12: S.append((k,3,NO,g('sink',.42)))          # cm in the floor: no hard heel
             if .03<z<off-late: S.append((k,5,0.,ANY))
             if z<.485: S+=[(k,i,NO,-.1 if z>.46 else -.9 if z>.42 else -1.5) for i in(6,7,8)]          # the coming foot stays clear of the floor until it lands
         else:
-            if .02<z<.12: S.append((k,3,g('press',.2),ANY))
+            if .02<z<.12: S.append((k,3,g('press',.2),g('sink',.6)))          # cm in the floor: no hard heel
             if .12<=z<g('heelup',.3): S.append((k,3,g('rest',.06),ANY))          # the heel stays down until the other foot has passed
             if .10<z<.42: S.append((k,4,0.,ANY))
-            if .5+z<off-late: S.append((k,8,0.,ANY))
+            if .5+z<off-late: S.append((k,8,0.,g('toes',.5)))
             if .5+z>off+late: S+=[(k,i,NO,0) for i in(6,7,8)]
             if .72<.5+z<.96: S+=[(k,i,NO,-.8) for i in(6,7,8)]          # the swinging foot passes at least 8 mm high
     d.solve(Q,W0,PX,iter=g('iter',300),polish=len(f)>2,mu=g('mu',1e-3),obj=g('obj',0.) or None,out=f[1],stride=2*v*T,speed=v,run=run,off=off,weights=str(W),keys=str(kv))

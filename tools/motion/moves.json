@@ -9,7 +9,7 @@
  "squat_in": {"then": "squat"},
  "squat": {"enter": "squat_in", "leave": "squat_out"},
  "squat_out": {"then": "stand"},
- "jump": {"then": "stand"},
+ "jump": {"exits": [0]},
  "side_in": {"then": "side"},
  "side": {"enter": "side_in", "exits": [0, 0.5], "leave": ["side_out_right", "side_out_left"]},
  "side_out_right": {"then": "stand"},
