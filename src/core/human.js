@@ -86,6 +86,7 @@ export class Human {
   /** Moves joints from outside and keeps them there, whatever breathing, gestures or gaze want of them: hold({ left_knee: [1.2], left_arm: [.5, .3, 0], root: [0, -.05, 0] }), angles as for move(), root in metres. Again with other numbers moves on, null in place of the numbers lets go of one, hold() of all. */
   hold(joints) {
     const H = this.held, free = n => { H.delete(n); if (n === 'root') this.root.fill(0); else this.pose.fill(0, this.jointIndex[n] * 3, this.jointIndex[n] * 3 + 3); }; if (!joints) [...H.keys()].forEach(free);
+    for (const n in joints) if (n !== 'root' && !(n in this.jointIndex)) throw new Error('no joint is called ' + n); // before anything is changed
     for (const n in joints) { const v = joints[n]; if (!v) { if (H.has(n)) free(n); } else H.set(n, n === 'root' ? [v[0] || 0, v[1] || 0, v[2] || 0] : this.turnOf(n, v)); }
     this.lifts = [...H.keys()].some(n => n === 'root' || n !== 'hips' && this.isLeg[this.jointIndex[n]]); /* the feet no longer stand by themselves */ this.keep();
   }

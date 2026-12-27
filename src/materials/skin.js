@@ -23,15 +23,16 @@ const FS_PROBE = `out vec4 o;uniform sampler2D tIn;void main(){int i=int(gl_Frag
  vec2 p=i<4?vec2(i%2==0?.485:.515,i<2?.4815:.4635):i<8?vec2(i%2==0?.415:.585,i<6?.535:.72):vec2(.08+float(i-8)*.12,.052);
  o=vec4(textureLod(tIn,vec2(p.x,1.-p.y),i<4?3.:6.).rgb,1);}`;
 
-const VS = `layout(location=0) in uint aGeo;layout(location=1) in vec2 aUV;flat out uint vGeo;out vec3 vRest;out vec4 vA,vB,vW;uniform sampler2D tVerts;
-void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geoNrm(aGeo);Q=geoPrev(aGeo);uv=aUV;vGeo=aGeo;vRest=vec3(0);vA=vB=vW=vec4(0);
+const VS = `layout(location=0) in uint aGeo;layout(location=1) in vec2 aUV;flat out uint vGeo;out vec3 vRest;out vec4 vA,vB,vW;out float vFree;uniform sampler2D tVerts;uniform vec4 uFree;
+void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geoNrm(aGeo);Q=geoPrev(aGeo);uv=aUV;vGeo=aGeo;vRest=vec3(0);vA=vB=vW=vec4(0);vFree=0.;
 #ifdef SHADE
  vRest=geoRest(aGeo);ivec2 g=gt(aGeo);vA=texelFetch(tVerts,g,0);vA.xy=vA.xy*2.-1.;vB=texelFetch(tVerts,g+ivec2(0,74),0);vW=texelFetch(tVerts,g+ivec2(0,148),0)*4.-2.;
  mat3 h=mat3(uHeadM);vW.xyz=mix(vW.xyz,h*vW.xyz,smoothstep(1.40,1.50,vRest.y)); /* open directions turn with the head */
+ vec2 q=abs(vRest.xy),f=vRest.x>0.?uFree.xz:uFree.yw;vFree=max(f.x*smoothstep(.09,.14,q.x)*smoothstep(.66,.78,q.y)*(1.-smoothstep(1.40,1.46,q.y)),f.y*(1.-smoothstep(.86,.98,q.y))*(1.-smoothstep(.20,.24,q.x)));vW=mix(vW,vec4(0,0,0,1),vFree); /* the shade between arm and side and between the thighs goes when they part, see parted() */
 #endif
 }`;
 
-const FS = `in vec3 vRest;in vec4 vA,vB,vW; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
+const FS = `in vec3 vRest;in vec4 vA,vB,vW;in float vFree; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
 uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tMicro,tWrk,tBody,tUnder;
 uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
 uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
@@ -116,7 +117,7 @@ void surface(inout Out o){
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
  float a1=sqrt(min(sq(rough*rough)+var,.55)),a2=sqrt(min(sq(rough*rough*.38)+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=.18+.20*oil+.25*max(lips*.7,wet);float F0=mix(.028,.036,oil)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.);
  float NoV=saturate(dot(Ns,V))+1e-3,NoVg=saturate(dot(Ng,V));vec2 e1=envBRDF(rA,NoV),e2=envBRDF(rB,NoV);
- float open_=M1.a,sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
+ float open_=mix(M1.a,1.,vFree),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
  vec3 chestN=normalize(vec3(0,.55,1)+mat3(uHeadM)[2]),up_=envDiffuse(chestN); /* light on the chest, which comes back up under the chin and jaw */
  vec3 bounce=aoBounce(ao,alb);bounce=mix(bounce,vec3(luma(bounce)),.55*(1.-ao)); /* deep folds stay brown, not orange */float hairA=mix(.35,1.,hairAmbient(P,Ng));
  float thin=M1.b*(1.-.55*uS2.w)*(1.-pit);vec3 scat=vec3(.20,.07,.035)*mix(1.,.6,uS2.w)*(1.-.5*wet)*min(uS3.w,1.5);
@@ -149,6 +150,11 @@ void main(){vec3 A=geoPos(aEdge.x),B=geoPos(aEdge.y);vP=(gl_VertexID&1)==0?A:B;f
 const FS_WIRE = `in float vD,vL;in vec3 vP;uniform float uWide;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL/7.))*(uLayA.x>-5.?1.-layer(uLayA.x,vP):1.);o0=o1=vec4(0,0,0,a*.86);}`;
 
+/** The shade in the armpits and between the thighs is painted for somebody who stands with the arms down. How far each upper arm and thigh has moved away from there, 0 to 1: left arm, right arm, left thigh, right thigh. */
+const parted = H => [['left_arm', 'left_elbow', 'spine_3'], ['right_arm', 'right_elbow', 'spine_3'], ['left_leg', 'left_knee', 'hips'], ['right_leg', 'right_knee', 'hips']].map(n => {
+  const [a, b, c] = n.map(k => H.jointIndex[k]), A = H.J[a], C = H.J[c], q = H.joints, d = [0, 1, 2].map(k => q[b * 3 + k] - q[a * 3 + k]); let s = 0, l = 0; for (let k = 0; k < 3; k++) { let u = 0, v = 0; for (let i = 0; i < 3; i++) { u += A[i * 4 + k] * d[i]; v += C[i * 4 + k] * d[i]; } s += u * v; l += d[k] * d[k]; }
+  const t = Math.min(1, Math.max(0, (Math.acos(Math.min(1, s / l)) - .15) / .65)); return t * t * (3 - 2 * t);
+});
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
   const [verts, micro, m1, m2, wrk, body] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'micro.png', { wrap: 'repeat', aniso: 4 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 })]);
@@ -165,7 +171,7 @@ export async function create(engine) {
   const P = () => engine.params.skin; const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const uniforms = (e, pass) => {
     if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
-    return { ...T, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    return { ...T, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0, uFree: parted(H) };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };
