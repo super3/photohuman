@@ -1,0 +1,30 @@
+// People move: walk, run, squat, go to a place (docs/DESIGN.md, "Movements"). This file is all that is loaded at the start; the rest (src/motion/, assets/motion/) comes with the first wish.
+// She stays where she is and the world moves: `place` says how far she has come, in metres. Whoever draws a floor shifts it by that. Her heading is real.
+export class Motion {
+  constructor(engine) {
+    this.e = engine; this.r = null; this.list = []; this.place = [0, 0]; this.effort = null; this.cbs = new Set(); this.opts = { speed: null, weight: null, paused: false, slow: false };
+    this.state = { id: 'stand', phase: 0, speed: 0, weight: 0, moving: false, planted: { left: { heel: true, ball: true }, right: { heel: true, ball: true }, leftHand: false, rightHand: false } };
+  }
+  /** Tells when another movement begins or ends. */
+  on(name, f) { this.cbs.add(f); return () => this.cbs.delete(f); }
+  /** Code and the list of movements, once. What did not arrive is asked for again with the next wish. */
+  load() { return this.wait ||= import('./motion/run.js').then(m => m.open(this)).then(r => this.r = r).catch(e => { this.wait = null; throw e; }); }
+  /** Begins a movement: { speed } in metres a second for walk and run, { weight } in kilograms for curls. What is going on is finished first, or taken back. Resolves when the new one has begun, or when another wish has come between. */
+  async play(id, o = {}) { if (id === 'stand') return this.stop(); return this._wish(o, r => r.play(id)); }
+  /** Back to standing. */
+  async stop() { this.wish = {}; if (this.r) await this.r.stop(); }
+  /** Walks to a place on the floor, [x, z] in metres as `place` counts. Resolves when she stands there. */
+  async goTo(to, o = {}) { return this._wish(o, r => r.goTo(to)); }
+  /** Turns to a heading (radians, 0 = to the front) with small steps. */
+  async face(yaw = 0) { return this._wish({}, r => r.goTo(null, yaw)); }
+  /** A movement of the arms alone, on top of the present one. */
+  async layer(id, on = true) { (await this.load()).layer(id, on); }
+  /** Speed, weight, paused or slow (half the speed), also while it runs; the phase is kept. */
+  set(o) { Object.assign(this.opts, o); this.r?.set(); }
+  /** At once as before the first movement: at rest and facing the front. */
+  reset() { this.wish = {}; this.r?.reset(); }
+  async _wish(o, f) { const my = this.wish = {}; Object.assign(this.opts, { speed: null }, o); const r = await this.load(); return f({ play: id => r.need(id).then(() => my === this.wish ? r.play(id) : null), goTo: (a, y) => r.need('walk').then(() => my === this.wish ? r.goTo(a, y) : null) }); }
+  tell() { for (const f of this.cbs) try { f(this.state); } catch (e) { console.warn(e); } }
+  update(engine, dt) { this.r?.update(dt); }
+}
+export async function create(engine) { return engine.addModule(new Motion(engine)); }

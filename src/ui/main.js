@@ -11,7 +11,7 @@ import { barActions } from './talk.js';
 import { createAdd } from './add.js';
 import { createPeople } from './people.js';
 const $ = i => document.getElementById(i), Q = new URLSearchParams(location.search), doc = document.documentElement;
-const STEP = { people: 'Getting the cast ready', skin: 'Mixing skin', eyes: 'Setting the eyes', hair: 'Growing hair', clothes: 'Sewing clothes', acting: 'Learning to act', person: 'Bringing the person in' };
+const STEP = { people: 'Getting the cast ready', skin: 'Mixing skin', eyes: 'Setting the eyes', hair: 'Growing hair', clothes: 'Sewing clothes', motion: 'Learning to walk', acting: 'Learning to act', person: 'Bringing the person in' };
 
 /** Full-screen message with a way out. */
 function fail(title, text, { button = 'Reload the page', detail } = {}) { const l = $('load'); clearTimeout(fail.t); l.className = 'error'; l.hidden = false; l.setAttribute('role', 'alert'); l.replaceChildren(h('div', null, h('h1', null, title), ...[].concat(text).map(t => h('p', null, t)), h('button.main', { onclick: () => location.reload() }, button), detail && h('details', null, h('summary', null, 'Technical detail'), h('pre', null, detail)))); }
@@ -21,7 +21,7 @@ const REASON = {
 };
 function report(e) { console.error(e); const r = REASON[e?.message]; if (r) return fail(...r, { button: 'Try again' }); const net = /fetch|network|load|\b[45]\d\d\b/i.test(e?.message || ''); fail(net ? 'Part of Photohuman did not arrive' : 'Photohuman stopped unexpectedly', net ? 'A file could not be downloaded. Check the connection, then reload the page.' : 'Something went wrong while starting. Reloading usually fixes it. If it does not, try another browser.', { detail: [e, e?.cause].filter(Boolean).map(x => x.stack || x).join('\n').slice(0, 1200) }); }
 
-const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', earrings: 'The earrings', acting: 'Movement and speech' };
+const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', earrings: 'The earrings', motion: 'Walking and exercise', acting: 'Movement and speech' };
 /** One sentence about what did not arrive at the start, or ''. */
 function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (!P?.isMore(F.person.id) && P?.find(F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
 /** Somebody from a photo was shown last time and is not on the list now: browsers clear old storage by themselves, or cannot read it just now. */
