@@ -24,7 +24,7 @@ def body(folder=ASSETS):
     f.save(); write(folder + '/human.json', m); print('human.bin', len(f.b), 'bytes,', len(rig.NEW), 'joints more,', len(rig.HELPERS), 'helpers')
 def garments(folder=ASSETS, ids=()):
     h = json.load(open(folder + '/human.json')); b = File(folder + '/human.bin', h); skin = rig.spread(b.get('skinIdx'), b.get('skinWgt')); path = folder + '/garments/index.json'; J = json.load(open(path))
-    for k in ids or J:
+    for k in ids or [k for k in J if not J[k].get('snug')]:   # those take their joints from the skin when they are put on (src/cloth/snug.js)
         m = J[k]; f = File(f'{folder}/garments/{k}.bin', m); w = f.get('bindWgt').astype(float); own = (skin[f.get('bindIdx').astype(int)] * (w / w.sum(1, keepdims=True))[..., None]).sum(1); kept = rig.fold(rig.spread(f.get('skinIdx'), f.get('skinWgt'))); P = (f.get('pos') + (f.get('posF') if 'posF' in m['arrays'] else f.get('pos'))) / 2 + np.array(m['centre'])
         I, W = rig.soften('dress' if m.get('dress') else m['kind'], kept, own, f.get('ring'), P); f.put('skinIdx', I); f.put('skinWgt', W); f.save(); m['rig'] = h['rig']['version']; print(k.ljust(11), 'folded back to 16 joints the weights differ by', np.abs(rig.fold(rig.spread(I, W)) - kept).max().round(4), 'at most; joints used', len(np.unique(I[W > 0])))
     write(path, J)

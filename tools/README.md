@@ -36,6 +36,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
+| `bake_snug.py` | `tank` and `trunks` in `assets/garments/`: clothes cut out of the surface of the body itself, one to two minutes each; needs only `assets/` and what `bake_garments.py` needs |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
 | `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
 | `bake_voice.mjs` | `assets/voice/`: the voice model in parts, the voices, the recorded speeches |
@@ -59,7 +60,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `test_motion.mjs` | the same for walking, running and exercises on five bodies: feet that stand do not slide, nothing goes into the floor, no joint jumps when movements change at any moment (2,000 times), 200 places are reached. Two minutes; `short` takes seconds, `only=rosa` one body |
 | `test_clear.mjs` | do hands and forearms stay outside of trunk and legs in every movement, on five bodies, with and without what the player holds them clear. Names of movements after it: only these |
 | `test_grip.mjs` | do fingers and thumb lie on the bar of a dumbbell without sinking in, and do its heads stay out of thighs, chest and clothes through whole curls with 1, 5 and 10 kg |
-| `test_sport.mjs` | does skin come through singlet and shorts in any movement, on five bodies; three minutes. Names of people or movements after it: only these |
+| `test_sport.mjs` | does skin come through tank top and sport shorts in any movement, on five bodies; some minutes. Names of people or movements after it: only these; `singlet`: singlet and shorts instead |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
