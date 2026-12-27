@@ -54,7 +54,7 @@ function reach(x, g, f, see) {
   for (let i = 0; i < g.n; i++) if (g.base[i * 3] > 0 && g.base[i * 3 + 1] < .12) { cx += g.base[i * 3]; cz += g.base[i * 3 + 2]; c++; } for (let i = 0; i < g.n; i++) if (g.base[i * 3] > 0 && g.base[i * 3 + 1] < .2) { const k = Math.round(Math.atan2(g.base[i * 3 + 2] - cz / c, g.base[i * 3] - cx / c) * 4), o = hem.get(k); if (o === undefined || g.base[i * 3 + 1] < g.base[o * 3 + 1]) hem.set(k, i); }
   for (const i of new Set(f ? drawn(f) : see)) { const q = f ? i - f.off : i, y = (f ? f.base : h.template)[q * 3 + 1]; if ((f ? f.base : h.template)[q * 3] > 0 && y < .4) top = Math.max(top, s(i)); } return top - Math.max(...[...hem.values()].map(i => s(i + g.off)));
 }
-for (const b in BUILD) for (const bottom of ['jeans', 'chinos'].filter(k => index[k])) for (const top of ['none', 'barefoot', ...Object.keys(index).filter(k => index[k].kind === 'top')]) {
+for (const b in BUILD) for (const bottom of ['jeans', 'chinos'].filter(k => index[k])) for (const top of ['none', 'barefoot', ...Object.keys(index).filter(k => index[k].kind === 'top' && !index[k].dress)]) {
   if (only.length && !only.every(k => [b, bottom, top].includes(k))) continue; if (!all && !only.length && !/none|barefoot/.test(top) && !(b === 'man' && bottom === 'jeans' || b === 'woman' && bottom === 'chinos')) continue; for (const k in h.sliders.body) h.setBody(k, BUILD[b][k] || 0); await w.wear({ top: top === 'barefoot' ? 'none' : top, bottom, shoes: top === 'barefoot' ? 'none' : 'sneakers', moving: false }); posed({ left: [90, 90], right: [90, 90] }); await B.ready();
   const [g, t, f] = ['bottom', 'top', 'shoes'].map(k => h.extras.find(g => g.def.kind === k)), see = skin(w.c.mask), whole = skin();
   for (const p in POSE) {
