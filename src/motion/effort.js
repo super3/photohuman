@@ -4,6 +4,7 @@
 // An estimate, not a medical measurement. Tables and where they come from: src/motion/strength.js.
 import { INDEX, GROUPS, TORQUE, FORCE, ANGLE, SPEED, PARTS, LEG, ARM, TRUNK, NECK, BLADE, AGAINST, TONE } from './strength.js';
 const { sqrt, abs, min, max, exp, acos, atan2, sin, cos, ceil, PI } = Math, DEG = 180 / PI, G = 9.81, SIDES = ['left_', 'right_'];
+const MODEL = 1.7;         // the body that the movements were solved with has the muscles of the leg model, and those are 1.5 to 2.6 times as strong as measured women are at hip, knee and ankle (LEG against TORQUE): its efforts are too small a share of her full power. 1 leaves them as they came
 const LAG = .038;           // seconds by which everything is looked at late, so that the shaking of the pose from picture to picture can be told from its movement
 const RISE = .05, FALL = .1, EVEN = .05, STEEP = 5.4;   // seconds a muscle needs to tense and to let go; how long efforts that came with the movement are evened out, so they are as late as the rest; the most any effort changes in a second (under .1 in a picture at 60 a second)
 const AIM = [.85, 0, .85, .45];    // how much of the way feet and palms on the floor push along their limbs instead of straight up: feet and palms sideways, feet and palms along the body. Feet assumed; palms so that the elbows give what Donkers 1993 measured in push-ups (23 Nm at 75 kg)
@@ -67,7 +68,7 @@ export class Effort {
     const parts = typeof mass === 'number' ? standard(Object.fromEntries(rig.names.map(n => [n, at(n)])), mass, man) : mass.parts, kg = this.mass = typeof mass === 'number' ? mass : mass.mass; this.leg = far(at('left_leg'), at('left_knee')) + far(at('left_knee'), at('left_foot')); const tall = this.height = this.leg / .799 * 1.709;
     // strength goes with the muscle, not with the fat: beyond 22 kg per square metre it grows with the .4th power of the mass; the slider for muscle adds up to a fifth. Assumed
     const lean = 22 * tall * tall; this.strong = (kg < lean ? kg : lean * (kg / lean) ** .4) * (1 + .2 * (sliders.muscle || 0)); this.cap = {}; for (const [k, [w, m]] of Object.entries({ ...TORQUE, ...FORCE })) this.cap[k] = (w + (m - w) * man) * this.strong;
-    this.scale = min(1.6, max(.7, kg * tall * TORQUE.hip_extension[0] / this.cap.hip_extension / SOLVED));   // a leg that was solved for a woman of 65 kg, in this body
+    this.scale = MODEL * min(1.6, max(.7, kg * tall * TORQUE.hip_extension[0] / this.cap.hip_extension / SOLVED));   // a leg that was solved for a woman of 65 kg, in this body: effort e becomes 1 - (1 - e)^scale, which never passes 1
     // every part as four points of equal mass that turn and speed up exactly as the part does; the last two are what the hands hold
     const f = n => new Float64Array(n); this.m = f(P); this.p0 = f(POINTS * 3); this.inv = f(P * 9);
     parts.forEach(({ joint, mass: m, at: c, spread: s }, k) => {
@@ -83,7 +84,7 @@ export class Effort {
     const list = (o, g = x => x) => Object.entries(o).map(([k, v]) => ({ id: INDEX[k] * 2, ...g(v) })), k = tall / 1.71, big = v => v && v.map(x => x * k); this.legs = list(LEG); this.arms = list(ARM, v => ({ ...v, near: v.pull * (v.share ?? 1), from: big(v.from), to: big(v.to), round: v.round * k })); const row = v => ({ v }); this.trunk = list(TRUNK, row); this.neck = list(NECK, row); this.blade = list(BLADE, row);
     this.tone = f(100); GROUPS.forEach(([k], i) => this.tone.fill(TONE[k] ?? TONE.rest, i * 2, i * 2 + 2)); this.against = Float64Array.from(AGAINST.flatMap(([a, b, s]) => [INDEX[a] * 2, INDEX[b] * 2, s]));
     for (const k of ['x', 'v', 'a', 'p', 'last', 'pace', 'from', 'go', 'bend']) this[k] = f(FLOOR + 12); /* points, joints, floor: force and place, left and right */ this.w = f(P * 3); this.S = f(P * 6); this.D = f(32); this.C = f(6); this.W = f(26); this.col = f(24); this.F = f(24); this.price = [6, 6, 4, 4, 3, 3, 3, 3].map(f); this.ask = [3, 3, 3, 3, 3, 3].map(f); this.R = f(6 * 24); this.A = f(24); this.M = f(6); this.h = f(24 * 3); this.shift = f(2); this.load = f(2);
-    this.torque = new Float32Array(TORQUES.length); this.use = new Float32Array(USES.length); this.want = f(100); this.goal = f(100); this.est = f(100); this.kept = f(100).fill(-1); this.given = f(100).fill(-1); this.now = f(100); this.fix = 0; this.ready = false;
+    this.torque = new Float32Array(TORQUES.length); this.use = new Float32Array(USES.length); this.want = f(100); this.goal = f(100); this.est = f(100); this.kept = f(100).fill(-1); this.given = f(100).fill(-1); this.trend = f(100); this.now = f(100); this.fix = 0; this.ready = false;
   }
   /** From the first picture on, and after every cut of the pose: this pose is taken as held still. Whoever knows the pictures before it gives them first: prime() with the oldest, update() with the rest. */
   prime(J, o, out) { this.ready = false; return this.update(J, 0, o, out); }
@@ -101,7 +102,7 @@ export class Effort {
       if (i < n) for (const j of this.used) { const a = was[j], b = J[j], c = now[j], t = i / n; for (let q = 0; q < 16; q++) c[q] = a[q] + (b[q] - a[q]) * t; }
       const M = this.mats = i < n ? now : J; this.press.fill(0); this._sums(M); this._floor(M, i < n ? this.toldBefore : this.told, o.hands); this._joints(M); this._muscles(); this._settle(h, o, i, n);
     }
-    for (const j of this.used) was[j].set(J[j]); this.had = o.solved ? 1 : 0; if (o.solved) for (let i = 0; i < 100; i++) this.given[i] = o.solved[i]; this.ready = true; out.set(this.now); return out;
+    for (const j of this.used) was[j].set(J[j]); this.had = o.solved ? 1 : 0; if (o.solved) for (let i = 0; i < 100; i++) { const b = o.solved[i]; this.trend[i] = h && this.given[i] >= 0 && b >= 0 ? (b - this.given[i]) / dt : NaN; this.given[i] = b; } this.ready = true; out.set(this.now); return out;
   }
   /** Where the points of the parts, the joints and the push of the floor are now. */
   _points(J, { place, floor: F, floorAt = 0 }) {
@@ -114,7 +115,7 @@ export class Effort {
   _afresh(from, to) { for (let i = from; i < to; i++) { this.last[i] = this.x[i] = this.p[i]; this.v[i] = this.a[i] = this.pace[i] = 0; } }
   /** The way every point has gone since the last picture: a bow, bent as the last three pictures say. from: where it is on it, go: how fast, bend: how that changes. */
   _bow(h) {
-    const { p, last, from, go, bend, pace: Q } = this, H = h && this.before ? 2 / (h + this.before) : 0; this.before = h; if (!h) { Q.fill(0); return; }
+    const { p, last, from, go, bend, pace: Q } = this, H = this.curve = h && this.before ? 2 / (h + this.before) : 0; this.before = h; if (!h) { Q.fill(0); return; }
     for (let i = 0; i < p.length; i++) { const s = (p[i] - last[i]) / h, k = bend[i] = (s - Q[i]) * H; from[i] = last[i]; go[i] = s - k * h / 2; Q[i] = s; }
   }
   /** Place, speed and speeding up of every point: a follower on a spring, damped so that it just does not swing; solved exactly for the bow, so the number of pictures a second hardly matters. All of it is late by LAG, the floor too, so it fits together. */
@@ -229,11 +230,11 @@ export class Effort {
   }
   /** From what would be needed to what the muscles do: tension on the other side, tone, their own speed; then the efforts that came with the movement. */
   _settle(dt, o, step, steps) {
-    const { want, goal, est, kept, given, now, tone, against: X, scale } = this, S = o.solved; for (let i = 0; i < X.length; i += 3) for (let s = 0; s < 2; s++) TMP2[X[i] + s] += X[i + 2] * min(1, want[X[i + 1] + s]);
+    const { want, goal, est, kept, given, trend, now, tone, against: X, scale } = this, S = o.solved; for (let i = 0; i < X.length; i += 3) for (let s = 0; s < 2; s++) TMP2[X[i] + s] += X[i + 2] * min(1, want[X[i + 1] + s]);
     const rise = exp(-dt / RISE), fall = exp(-dt / FALL), soft = exp(-dt / EVEN), most = STEEP * dt; if (o.mix != null) this.fix = o.mix; else { const to = S ? 1 : 0, d = to === this.had ? dt / .2 : 0; this.fix = dt ? this.fix + max(-d, min(d, to - this.fix)) : to; }
     for (let i = 0; i < 100; i++) {
       let g = want[i] + TMP2[i]; TMP2[i] = 0; g = max(tone[i], g < 1 ? g : 1); if (!dt) est[i] = g; else { const up = g > est[i], q = (up ? RISE : FALL) * (g - goal[i]) / dt; est[i] = min(1, max(0, g - q + (est[i] - goal[i] + q) * (up ? rise : fall))); } goal[i] = g; // exact for a goal that moves evenly between two pictures
-      if (S) { const b = S[i], c = given[i]; if (b < 0) kept[i] = -1; else if (!dt || c < 0 || kept[i] < 0 || !this.had) kept[i] = b; else { const r = (b - c) / steps, e = c + r * step, q = EVEN * r / dt; kept[i] = e - q + (kept[i] - e + r + q) * soft; } } const a = kept[i] >= 0 ? est[i] + (min(1, kept[i] * scale) - est[i]) * this.fix : est[i]; now[i] = dt ? now[i] + max(-most, min(most, a - now[i])) : a;
+      if (S) { const b = S[i], c = given[i]; if (b < 0) kept[i] = -1; else if (!dt || c < 0 || kept[i] < 0 || !this.had) kept[i] = b; else { const T = dt * steps, k = trend[i] === trend[i] ? this.curve * ((b - c) / T - trend[i]) / 2 : 0, u = dt * step, w = u - dt, e = c + (b - c) * step / steps + k * u * (u - T), r = e - c - (b - c) * (step - 1) / steps - k * w * (w - T), q = EVEN * r / dt; /* along a bow, as the points go */ kept[i] = e - q + (kept[i] - e + r + q) * soft; } } const a = kept[i] >= 0 ? est[i] + (1 - (1 - kept[i]) ** scale - est[i]) * this.fix : est[i]; now[i] = dt ? now[i] + max(-most, min(most, a - now[i])) : a;
     }
   }
 }
