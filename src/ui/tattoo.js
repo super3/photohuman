@@ -9,7 +9,7 @@ const ROOM = 160000; // characters a picture may take: eight of them have to fit
 const once = f => { let k = [], v; return (...a) => { if (a.length !== k.length || a.some((x, i) => x !== k[i])) { v = f(...a); k = a; } return v; }; };
 export function createTattoo({ engine: E, store: S, rig, app }) {
   const H = E.human, ink = E.skin?.ink; if (!ink) return null; let on = 0, drag = null, asked = 0;
-  const pictures = once(readInks), parsed = once((t, i, photo) => read(t, H.nBody, pictures(i), photo && spared(E))), inks = () => pictures(S.get(INKS)), list = () => parsed(S.get(KEY), S.get(INKS), !!E.people?.current?.local).map(t => ({ ...t })), text = L => L.length ? JSON.stringify(L.map(t => ({ ...t, u: +t.u.toFixed(4), v: +t.v.toFixed(4), s: +t.s.toFixed(4), r: Math.round(t.r) }))) : '';
+  const pictures = once(readInks), parsed = once((t, i, photo) => read(t, H.nBody, pictures(i), photo ? spared(E) : null)), inks = () => pictures(S.get(INKS)), list = () => parsed(S.get(KEY), S.get(INKS), !!E.people?.current?.local).map(t => ({ ...t })), text = L => L.length ? JSON.stringify(L.map(t => ({ ...t, u: +t.u.toFixed(4), v: +t.v.toFixed(4), s: +t.s.toFixed(4), r: Math.round(t.r) }))) : '';
   const save = L => S.edit(KEY, text(L)), change = o => { const L = list(); if (L[on]) { Object.assign(L[on], o); save(L); } }, now = () => list()[on];
 
   // ---- places: a point inside the body and a direction in which the skin lies, both for the average body, and the largest size that stays clear of a collar or a strap ----
