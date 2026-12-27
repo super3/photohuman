@@ -35,7 +35,7 @@ export const TORQUE = {
   neck_flexion: [.25, .4],          // read: the same, 15 +- 4 and 30 +- 5 Nm
   neck_side: [.27, .48],            // read: the same, 16 +- 8 and 36 +- 8 Nm
   neck_turn: [.1, .2],              // read: the same, 6 +- 3 and 15 +- 4 Nm
-  shoulder_raise: [.7, 1.03],       // men read: Aronis 2025 (CC BY 4.0), 77.2 +- 13.8 Nm with the arm level in front; women 55 % per person, 69 % per kg of it (Kritzer 2024: 40 to 70 %)
+  shoulder_raise: [.7, 1.03],       // men read: Aronis 2026 (CC BY 4.0), 77.2 +- 13.8 Nm with the arm level in front; women 55 % per person, 69 % per kg of it (Kritzer 2024: 40 to 70 %)
   shoulder_lower: [.8, 1.15],       // read: Holzbaur 2007, adduction 67.9 +- 28.4 Nm, mean of ten women and men
   shoulder_side: [.65, 1.],         // abduction of a hanging arm: assumed, close to the raise
   shoulder_push: [.85, 1.4],        // arm forwards across the chest: assumed
@@ -48,7 +48,7 @@ export const TORQUE = {
 };
 /** What the shoulder blade carries and pushes, and what a hand holds, newton per kg: assumed. */
 export const FORCE = { shoulder_up: [7.5, 9.5], shoulder_forward: [8.5, 11], grip: [5, 6.5] };
-/** How strength changes with the angle of the joint: degrees, factor. Assumed, apart from the raised arm (in a bent hip the two smaller glutei turn the leg inwards, see the levers in LEG; read: Aronis 2025, 77.2 Nm at 90 degrees down to 43.2 at 160 in 14 men). */
+/** How strength changes with the angle of the joint: degrees, factor. Assumed, apart from the raised arm (in a bent hip the two smaller glutei turn the leg inwards, see the levers in LEG; read: Aronis 2026, 77.2 Nm at 90 degrees down to 43.2 at 160 in 14 men). */
 export const ANGLE = {
   knee_extension: [20, .7, 60, 1, 80, 1, 110, .75, 130, .65], hip_extension: [0, 1, 45, 1.25, 90, 1.5], hip_flexion: [0, 1.3, 90, 1, 120, .8], hip_turn_in: [0, .9, 90, 1.5], plantarflexion: [-20, .55, 0, .85, 15, 1],
   elbow_flexion: [20, .75, 90, 1, 130, .7], shoulder_raise: [0, 1.3, 90, 1, 120, .84, 160, .56],
