@@ -51,7 +51,7 @@ void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.)
   c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v))*S,c,uBg.a);vec3 p=low&&(b.a>.5||uBg.a<.5)?F:e+d/max(textureLod(tRoomD,vUV,0.).r,2e-3);
 #ifdef STAGE
   vec3 q0=p;{float far=length(F.xz),k=uStage[0].a;c=mix(c,uStage[0].rgb*S,k);if(low){c*=1.+.06*k*exp(-far*far*.12);c=mix(c,c*uStage[1].rgb,lines(F.xz+uStage[2].xy,gx,gy,uStage[1].w)*smoothstep(9.,3.,far));
-   if(uStage[3].w>0.){vec2 q=F.xz-uStage[3].xy;float r=length(q),w=length(vec2(dot(gx,q),dot(gy,q)))/max(r,1e-3);c=mix(c,luma(c)>.12?c*.5:c*2.+.03,uStage[3].w*(1.-smoothstep(.006,.006+w*1.5,abs(r-uStage[3].z))));}
+   if(uStage[3].w>0.){vec2 q=F.xz-uStage[3].xy;float r=length(q),w=min(length(vec2(dot(gx,q),dot(gy,q)))/max(r,1e-3),.1);c=mix(c,luma(c)>.12?c*.5:c*2.+.03,uStage[3].w*(1.-smoothstep(.006,.006+w*1.5,abs(r-uStage[3].z))));}
    if(k>.5||uBg.a<.5)q0.xz+=uStage[2].zw;}}
 #else
 #define q0 p
