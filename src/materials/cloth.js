@@ -39,12 +39,15 @@ void surface(inout Out o){
  /* relief of thick ribs: short height-field march, only while the relief covers more than a few pixels */
  float par=m2.x*L*(1.-smoothstep(.25,.7,px/max(m2.x,1e-5)));
  if(par>1e-5){vec3 v=vec3(dot(V,T),dot(V,B),max(dot(V,Ng),.18));vec2 st=-v.xy/v.z*par*m.y/6.;float h=1.,ph,H,pH=1.;H=1.;for(int i=0;i<6;i++){ph=h;pH=H;H=textureGrad(tFab,vec3(tuv,m.x),tx,ty).b;if(H>=h)break;h-=1./6.;tuv+=st;}if(H>=h&&h<1.){float a=H-h,b=ph-pH+1e-4;tuv-=st*clamp(a/(a+max(b,0.)),0.,1.);}}
- vec4 t=textureGrad(tFab,vec3(tuv,m.x),tx,ty);float near=1.-smoothstep(.24,.5,px*m.y*4.);vec2 dn=(t.xy*2.-1.)*m.z*L*near;float hgt=t.b;   /* ribs of less than two pixels become an even tone, not a pattern of their own */
+ vec4 t=textureGrad(tFab,vec3(tuv,m.x),tx,ty);float near=1.-smoothstep(.24,.5,px*m.y*4.);vec2 dn=(t.xy*2.-1.)*m.z*L*near;   /* ribs of less than two pixels become an even tone, not a pattern of their own */
+ float strip=0.;if(sty==14u){vec2 r1=vec2(dFdx(vS.y),dFdy(vS.y));float fw=fwidth(vS.x)+1e-6,det=dx.x*dy.y-dx.y*dy.x;strip=1.-smoothstep(.0102-fw,.0108+fw,abs(vS.x));   /* an edge bound with a narrow strip of the same knit: its ribs run across the edge */
+  if(strip>0.&&abs(det)>1e-14){vec4 t2=textureGrad(tFab,vec3(vec2(vS.y,vS.x)*m.y,m.x),vec2(r1.x,r0.x)*m.y*.72,vec2(r1.y,r0.y)*m.y*.72);vec2 e1=vec2(r1.x*dy.y-r1.y*dx.y,-r1.x*dy.x+r1.y*dx.x)/det,e2=vec2(r0.x*dy.y-r0.y*dx.y,-r0.x*dy.x+r0.y*dx.x)/det,q=(t2.xy*2.-1.)*m.z*L*near;dn=mix(dn,e1/max(length(e1),1.)*q.x+e2/max(length(e2),1.)*q.y,strip);t=mix(t,t2,strip);}}
+ float hgt=t.b;
  vec2 fu=vec2(vUV.x,.5-.5*vUV.y),fx=dFdx(fu),fy=dFdy(fu);vec4 f=textureGrad(tFold,uFig>0.?fu:fu+vec2(0,.5),fx,fy);if(uFig>0.&&uFig<1.)f=mix(textureGrad(tFold,fu+vec2(0,.5),fx,fy),f,uFig);vec2 fn=(f.xy*2.-1.)*1.3;
  /* seams: distance to the nearest sewing line and position along it */
  float d=abs(vS.x),fd=fwidth(vS.x)+1e-6,groove=0.,thr=0.,tread,sn=0.,puck=0.;vec2 sd=vec2(0);
  if(d<.03){float det=dx.x*dy.y-dx.y*dy.x;if(abs(det)>1e-14)sd=vec2(r0.x*dy.y-r0.y*dx.y,-r0.x*dy.x+r0.y*dx.x)/det;sd/=max(length(sd),1.);float sg=vS.x<0.?-1.:1.;sd*=sg;
-  float w=sty==2u?.0007:.00055,wf=sqrt(w*w+fd*fd*.35),e=d/wf;float g=exp(-e*e)*w/wf;if(sty==12u){float q=d/sqrt(1e-6+fd*fd*.35);g=exp(-q*q)*.001/sqrt(1e-6+fd*fd*.35);}if(sty==0u||sty==3u||sty>=6u&&sty<=8u||sty==13u)g=0.;groove=g;sn+=g*e*1.9*(sty==5u?.6:1.);
+  float w=sty==2u?.0007:.00055,wf=sqrt(w*w+fd*fd*.35),e=d/wf;float g=exp(-e*e)*w/wf;if(sty==12u){float q=d/sqrt(1e-6+fd*fd*.35);g=exp(-q*q)*.001/sqrt(1e-6+fd*fd*.35);}if(sty==0u||sty==3u||sty>=6u&&sty<=8u||sty>=13u)g=0.;groove=g;sn+=g*e*1.9*(sty==5u?.6:1.);
   float al=vS.y,fs=fwidth(al),W3=sqrt(1.2e-6+fd*fd*.4);puck=(vnoise(vec3(al*150.,d*60.,part))*.65+vnoise(vec3(al*410.,d*120.,3.))*.35-.5)*exp(-d/.0075)*smoothstep(.0004,.003,d)*(sty==13u?0.:1.);
   if(sty==1u||sty==2u){float a=(d-.0032)/.0022;sn-=.16*a*exp(-a*a);}                                    /* turned allowance under the cloth */
   if(sty==3u){thr=ST(0.,.0165,.00042,.0031)+ST(.0015,.0215,.00042,.0031);float a=(d-.019)/.0045,q=(d-.0165)/W3,e3=(d-.0215)/W3;sn+=.26*a*exp(-a*a);groove=(exp(-q*q)+exp(-e3*e3))*.0006/W3;}   /* twin-needle hem: two rows of stitches pulled into the cloth, a soft welt between them */
@@ -55,6 +58,7 @@ void surface(inout Out o){
   if(sty==8u){thr=.35*ST(0.,.0100,.0003,.0026);float a=(d-.0112)/.0012;sn+=.18*exp(-a*a);}          /* narrow turned hem */
   if(sty==12u)thr=ST(0.,0.,.0005,.0046);                                                                 /* stitched groove in the side of a sole */
   if(sty==13u)sn+=.24*exp(-d/.016)*smoothstep(0.,.0009,d)*(1.-smoothstep(.50,.66,al));                                              /* crease pressed into the front and back of a trouser leg */
+  if(sty==14u){float a=(d-.0108)/.0010;sn+=.55*exp(-a*a);groove=.55*exp(-pow((d-.0114)/sqrt(3.6e-7+fd*fd*.35),2.));thr=.5*ST(0.,.0090,.0003,.0024);}   /* where the strip ends: a small step and a row of stitches */
   if(sty==9u){float a=(vS.x-.0006)/.0011;sn-=.60*exp(-a*a)*sg;thr=stitch(vS.x,al,.0042,.0003,.0024,fd,fs);}                                            /* free edge of a placket */
   thr*=uThread.w;}
  float sk=mix(.55,1.,L);vec2 pk=sd*(sn*sk)+vec2(-sd.y,sd.x)*puck*.55*sk+sd*puck*.25;

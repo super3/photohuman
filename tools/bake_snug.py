@@ -158,6 +158,30 @@ def cut_mark(X,F,T,f,tag):
     """Lays a row of points along f = 0 without taking anything away."""
     a,b=cut(X,F,f,tag,T),cut(X,F,lambda x:-f(x),tag,T); X=np.r_[a[0],b[0]]; T=np.r_[a[2],b[2]]; F=np.r_[a[1],b[1]+len(a[0])]; k=np.round(X/1e-7).astype(np.int64); _,u,i=np.unique(k,axis=0,return_index=True,return_inverse=True); F=i.ravel()[F]; return X[u],F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,2]!=F[:,0])],T[u]
 MAKERS=dict(tank=tank,trunks=trunks)
+# ====================================================================== folds
+def buckle(r,dx,dy,cell,wave,seed,time=60,dt=.15,c=1.3):
+    """Folds of a thin sheet that has a little too much cloth: they come up where r > 0, about `wave` apart, along the direction (dx, dy), end and branch by themselves and die out where r < 0. A pattern equation (Swift and Hohenberg 1977) that also dislikes change along the fold."""
+    w=np.random.default_rng(seed).normal(0,.05,r.shape); f=2*np.pi*np.fft.fftfreq(len(r)); k2=(2*np.pi/wave*cell)**2; q=(2-2*np.cos(f)); K=(q[:,None]+q[:r.shape[1]//2+1])/k2; low=1/(1+dt*((1-K)**2+c*K))
+    def along(a): p=np.pad(a,1,mode='wrap'); xx=p[1:-1,2:]+p[1:-1,:-2]-2*a; yy=p[2:,1:-1]+p[:-2,1:-1]-2*a; xy=(p[2:,2:]+p[:-2,:-2]-p[2:,:-2]-p[:-2,2:])/4; return dx*dx*xx+dy*dy*yy+2*dx*dy*xy-xx-yy
+    for _ in range(int(time/dt)): w=np.fft.irfft2(np.fft.rfft2(w+dt*(r*w-w**3+c*along(w)/k2))*low,r.shape)
+    return w
+def soft_noise(shape,scale,seed):
+    from scipy.ndimage import gaussian_filter; a=gaussian_filter(np.random.default_rng(seed).normal(size=shape),scale,mode='reflect'); return a/a.std()
+def fold_map(g,id,zones,size=1024,cell=2):
+    """Draws the folds into the picture that the shader reads: normals (red, green) and how deep in a fold (blue). zones(places, sheet coordinates) -> (how much cloth is too much, direction of the folds, wave, height in metres)."""
+    from PIL import Image; from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom, map_coordinates
+    n=size//cell; k=n/g['size']; t=g['I'][(g['sgn']>0)[g['I']].all(1)]; img=np.zeros((n,n,5)); c=np.zeros((n,n),np.uint8); G.uvraster(g['uv']*k,t,np.c_[g['P'][g['rg']],np.eye(int(g['pid'].max())+1)[g['pid']]@np.arange(int(g['pid'].max())+1),g['dist']],n,n,img,c); ok=c>0; i=distance_transform_edt(~ok,return_distances=False,return_indices=True); far=distance_transform_edt(~ok); img=img[i[0],i[1]]; mm=1000*g['size']/n; z=np.zeros((n,n))
+    for m,(r,ang,wave,high,seed) in enumerate(zones(img[...,:3],np.round(img[...,3]).astype(int),lambda s,q:soft_noise((n,n),s/mm,q))): N=lambda s,q:soft_noise((n,n),s/mm,seed+q); w=buckle(np.where(far<6,r,-1.),np.cos(ang),np.sin(ang),mm/1000,wave,seed+m); a=230*wave; w=map_coordinates(w,np.indices((n,n))+np.stack([N(900*wave,7),N(900*wave,8)])*a/mm,order=1,mode='nearest'); w=np.tanh(1.1*w); z+=high*(w-.35*w*w)*np.clip(.62+.5*N(1100*wave,9),0,1.5); print('   folds',id,m,'height',round(float(np.abs(z[ok]).max())*1e3,2),'mm',flush=True)
+    z+=.00028*soft_noise((n,n),14/mm,5); z=zoom(z,cell,order=3); gx,gy=np.gradient(gaussian_filter(z,1.2))[::-1]; e=g['size']/size; N=np.stack([-gx/e,-gy/e],-1)/1.3; deep=(z-gaussian_filter(z,9))/.0065
+    I=np.dstack([np.clip(N*.5+.5,0,1),np.clip(.5+.5*deep,0,1)])[::-1]; Image.fromarray((np.concatenate([I,I])*255+.5).astype(np.uint8)).save(f'{G.OUT}/{id}.jpg',quality=90,subsampling=0); return z
+def tank_folds(X,part,noise):
+    x,y,z=X[...,0],X[...,1],X[...,2]; back=part==1; side=smooth(.05,.13,np.abs(x)); waist=np.exp(-((y-1.075)/.050)**2); hips=np.exp(-((y-.955)/.03)**2); u=np.where(back,-x,x)
+    r=np.where(back,1.5*waist*(1-.5*side)+.5*hips*side,1.2*waist*(.3+.7*side)+.8*hips*(1-.7*side))-.62; turn=np.where(back,.10*np.sign(u)*side,-.34*np.sign(u)*side); yield r+.45*noise(26,11),turn+.22*noise(30,12),.026,.0009,21      # across the waist, at the sides rising outwards; at the small of the back
+    yield r+.1+.4*noise(40,17),turn*1.6+.3*noise(45,18),.050,.0014,25
+    arm=np.exp(-((np.abs(x)-.13)/.024)**2-((y-1.215)/.035)**2)*(~back); yield 1.5*arm-.5+.3*noise(15,14),np.where(u>0,.85,np.pi-.85)+.25*noise(20,15),.020,.0007,31      # from the armhole towards the chest
+def trunks_folds(X,part,noise):
+    x,y,z=X[...,0],X[...,1],X[...,2]; back=z<.014; band=y>.952; a=np.abs(x); lap=np.exp(-((y-(.795+.75*(a-.03)))/.030)**2)*smooth(.02,.05,a)*(1-smooth(.12,.16,a)); seat=np.exp(-((y-.775)/.022)**2)*smooth(.02,.05,a); r=np.where(band,-1,np.where(back,1.35*seat,1.45*lap))-.62+.38*noise(20,41); u=np.where(back,-x,x); yield r,np.where(back,.12,.62)*np.sign(u)+.25*noise(25,42),.024,.0008,51      # from the crotch towards the hip; under the seat
+    yield np.where(band,1.2,1.3*smooth(.915,.945,y))-.5+.2*noise(12,43),np.full(x.shape,np.pi/2),.0075,.00022,61      # gathered by the elastic
 def save(g,meta,id):
     blob=bytearray(); man={}
     def put(k,a,q=False):
@@ -170,7 +194,7 @@ def save(g,meta,id):
     ix=f'{G.OUT}/index.json'; J=json.load(open(ix)); J[id]=dict(meta,snug=1,stance=G.B_STANCE,main=g['nMain'],n=len(g['P']),nr=len(g['rg']),centre=c.tolist(),size=g['size'],arrays=man); json.dump(J,open(ix,'w'),indent=0); print(id,'saved',len(blob)//1024,'KB')
 def bake(id,B,preview=None):
     pt,S,o=MAKERS[id](B); g,R=make(pt,S,o); g['ring']=G.rings(len(g['P']),g['F']); g['P']=settle(B,g); g['N']=G.ring_normals(g['P'],g['ring']); G.tangents(g); print('   tight on the neutral body',flush=True)
-    g['hidden']=G.hidden(B,g,[(g['P'][r],o['clear']) for r in g['rims']]); meta=dict(o['meta']); save(g,meta,id); return g,pt,R,o
+    g['hidden']=G.hidden(B,g,[(g['P'][r],o['clear']) for r in g['rims']]); fold_map(g,id,dict(tank=tank_folds,trunks=trunks_folds)[id]); save(g,dict(o['meta'],map=id+'.jpg'),id); return g,pt,R,o
 if __name__=='__main__':
     q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); a=q.parse_args(); B=G.Body()
     for id in a.ids or MAKERS: bake(id,B,a.preview)

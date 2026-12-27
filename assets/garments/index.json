@@ -2466,6 +2466,7 @@
 "tank": {
 "kind": "top",
 "hem": 0.895,
+"map": "tank.jpg",
 "snug": 1,
 "stance": 3,
 "main": 5263,
@@ -2618,6 +2619,7 @@
 },
 "trunks": {
 "kind": "bottom",
+"map": "trunks.jpg",
 "snug": 1,
 "stance": 3,
 "main": 3328,
