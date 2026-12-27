@@ -3,6 +3,7 @@
 import { follow } from './player.js';
 import { quat, mul, inv, about, rot, axis, wrap, soft } from './turn.js';
 const { sin, cos, atan2, asin, sqrt, min, max, abs, hypot, PI } = Math, SIDES = ['left', 'right'], clamp = (x, a, b) => min(b, max(a, x));
+const WAY = ['x', 'y', 'z', 'yaw'];
 const LOW = .03, CLEAR = .012, STRETCH = .993;       // how far the pelvis may come down for a leg that is too short; what the sole keeps from the floor in the air; how straight a leg may get
 export class Plant {
   constructor(human) {
@@ -49,9 +50,12 @@ export class Plant {
   _roll(k, f, share) { const { T, v } = this, n = f.now, H = this.legs[k].tip, over = share * this._most(0, n.lift - .62, .12); n.lift -= over; n.pitch -= over; this._set(k, n); rot(T, 8, H[0], H[1], H[2], v); n.x = f.toe[0] - v[0]; n.z = f.toe[1] - v[2]; n.y = this._over(k); }
   /** Through the air: the movement's own way, and what is missing at its beginning and its end. */
   _flies(k, f, own, u, c) {
-    const n = f.now, a = f.from, g = f.to, e = soft(u), b = 1 - e, s = 1 - soft(u / .45); n.x = own.x + a.x * b + g.x * e; n.z = own.z + a.z * b + g.z * e; n.yaw = own.yaw + a.yaw * b + g.yaw * e; n.pitch = own.pitch + a.pitch * s; n.roll = own.roll + a.roll * s; n.lift = max(0, max(0, own.lift) + a.lift * (1 - soft(u / .65))); n.y = own.y + a.y * b + g.y * e;
+    const n = f.now, a = f.from, g = this._goal(f, u), e = soft(u), b = 1 - e, s = 1 - soft(u / .45); n.x = own.x + a.x * b + g.x * e; n.z = own.z + a.z * b + g.z * e; n.yaw = own.yaw + a.yaw * b + g.yaw * e; n.pitch = own.pitch + a.pitch * s; n.roll = own.roll + a.roll * s; n.lift = max(0, max(0, own.lift) + a.lift * (1 - soft(u / .65))); n.y = own.y + a.y * b + g.y * e;
     this._set(k, n); n.y = max(n.y, this._over(k) + (CLEAR + (c.high || 0)) * sin(PI * u) ** 2);
   }
+  /** Where the foot is going comes with the plan, and the plan may change on the way. The later it does, the less of it this foot can still follow, and it bends its way without a jump. */
+  _aims(k, p, f, u) { const old = f.old ||= {}, first = f.stamp < 0, g = this._goal(f, u); for (const n of WAY) old[n] = g[n]; f.stamp = p.stepNo; this._landing(k, p, f); f.since = first ? 0 : min(.999, u); const t = f.to, w = 1 - soft(f.since); if (first) for (const n of WAY) old[n] = t[n]; else for (const n of WAY) t[n] = old[n] + (n === 'yaw' ? wrap(t[n] - old[n]) : t[n] - old[n]) * w; }
+  _goal(f, u) { const o = f.goal ||= {}, a = soft(f.since || 0), k = clamp((soft(u) - a) / (1 - a), 0, 1), b = f.old || f.to; for (const n of WAY) o[n] = b[n] + (f.to[n] - b[n]) * k; return o; }
   _heel(k, f) { const { T, v } = this, n = f.now, H = this.legs[k].heel; this._set(k, n); rot(T, 12, H[0], H[1], H[2], v); n.x = f.lock[0] - v[0]; n.z = f.lock[1] - v[2]; }
   _knows(p) { if (this.src) return; this.srcHips = p.at.hips; this.src = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(n => p.at[s + '_' + n])); p.fit = c => this.level(c, p); }
   /** How much higher the pelvis has to be than in the file, in leg lengths, so that with these legs and shoes the sole is on the floor and not in it: the mean over the time in which the floor carries the foot. */
@@ -62,7 +66,7 @@ export class Plant {
     for (let k = 0; k < 2; k++) {
       const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k], D = max(L.long * STRETCH, L.rest + (L.long * STRETCH - L.rest) * live); // how long the leg may be
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
-      else { if (f.down || f.n !== c.n) { if (f.down) { const was = n.lift - n.pitch; this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true, was + 10 * dt - n.lift + n.pitch); /* who jumps is gone before the foot could turn any farther */ } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) { f.stamp = p.stepNo; this._landing(k, p, f); } this._flies(k, f, own, c.u, c); }
+      else { if (f.down || f.n !== c.n) { if (f.down) { const was = n.lift - n.pitch; this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true, was + 10 * dt - n.lift + n.pitch); /* who jumps is gone before the foot could turn any farther */ } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) this._aims(k, p, f, c.u); this._flies(k, f, own, c.u, c); }
       if (n.pitch < -.06) c.ball = false; // it rolls off over the toes
       f.n = c.n; if (!c.down) this._near(L, n, own, D); else if (c.set < 1) { this._heels(k, f, own, D, 1 - c.set, c.toe); if (c.toe && c.set === 0) this._near(L, n, own, D + .001); } // on the very tip of the toes no heel can help any more: the last millimetres the foot comes along
       const G = this.goals[SIDES[k]]; G.ball[0] = n.x - X; G.ball[1] = n.y; G.ball[2] = n.z - Z; for (let i = 0; i < 4; i++) G.q[i] = T[8 + i]; G.lift = n.lift;

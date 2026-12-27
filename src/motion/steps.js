@@ -5,6 +5,7 @@ const { min, max, abs, ceil, hypot, atan2, sign, PI } = Math, clamp = (x, a, b) 
 const RAMP = .7, HALF = .62;                         // how much more of a walk there may be after one more step; what is left of it before the last one
 const SPOT = 42 * DEG, BEND = 26 * DEG, SHARP = 50 * DEG; // how far she turns in a step on the spot and in one that goes on; from which angle she first turns and then walks
 const LOW = .3;                                       // the feet are lifted at least like this
+const GEAR = 1.1;                                     // how many places between walk and run she changes in a step
 export class Steps {
   constructor(player, opts = {}) { this.p = player; this.opts = opts; this.reset(); player.plan = () => this._plan(); }
   reset() { this.wish = null; this.next = null; this._done(); this.p.queue = []; }
@@ -39,7 +40,7 @@ export class Steps {
   /** All the steps to a place: on the spot (or in a slow bend, if she is on her way) until she faces it, then on the way, turning as she goes, and the last two so that she stands exactly there. */
   _to(A, w) {
     const p = this.p, g = p.g, L = [], X = w.to[0] - p.place[0], Z = w.to[1] - p.place[1], far0 = hypot(X, Z), T = p.pace(this.opts.speed || clamp(.75 + .22 * far0, .8, 1.5) * min(1.1, p.leg / .815)), half = p.length(T.s) / 2, B = { x: 0, z: 0 }; let yaw = A.yaw, d = A.d, x = 0, z = 0, far = far0, left = 0;
-    const see = () => { far = hypot(X - x, Z - z); left = far < .12 ? w.yaw != null ? wrap(w.yaw - yaw) : 0 : wrap(atan2(X - x, Z - z) - yaw); }, put = (a, D, turn) => { const was = L.at(-1) || A, s = { a: max(a, D > 0 ? LOW : a), d: D, s: T.s, r: D > 0 ? T.r : 1.05, yaw: yaw += turn, x: 0, z: 0, in: true, out: true }; const o = p.walk(was, s, !L.length); x += o.x; z += o.z; d = D; L.push(s); see(); };
+    const see = () => { far = hypot(X - x, Z - z); left = far < .12 ? w.yaw != null ? wrap(w.yaw - yaw) : 0 : wrap(atan2(X - x, Z - z) - yaw); }, put = (a, D, turn) => { const was = L.at(-1) || A, s = { a: max(a, D > 0 ? LOW : a), d: D, s: was.s + clamp(T.s - was.s, -GEAR, GEAR), r: D > 0 ? T.r : 1.05, yaw: yaw += turn, x: 0, z: 0, in: true, out: true }; const o = p.walk(was, s, !L.length); x += o.x; z += o.z; d = D; L.push(s); see(); };
     see(); if (far < .12) { while (abs(left) > .02 && L.length < 9) put(LOW, 0, clamp(left, -SPOT, SPOT)); put(0, 0, 0); return this._exact(L, w); }
     if (abs(left) > SHARP) while (abs(left) > BEND && L.length < 7) { const slow = d > .75 ? .4 : 0; put(max(LOW, slow), slow, clamp(left, -(slow ? BEND : SPOT), slow ? BEND : SPOT)); }
     // sum of the shares of the steps = way in half strides; the first may be RAMP more than now, the last but one HALF
