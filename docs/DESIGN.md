@@ -36,7 +36,7 @@ Joints 0 to 15 are what the app always had: hips, spine_1..3, neck, head, left_e
   |---|---|---|---|
   | hips, spine_1..3, neck, head | forwards | to their left | to their left |
   | eyes | down | | to their left |
-  | shoulder (collarbone) | forwards | up | |
+  | shoulder (collarbone) | forwards | up | tilts back |
   | arm | forwards | away from the body | outwards |
   | elbow | closes | | |
   | hand | towards the palm | towards the thumb | palm to the front (with the whole forearm) |
