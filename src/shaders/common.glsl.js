@@ -42,7 +42,7 @@ vec3 shadowUV(int i,vec3 P){vec4 q=uLMat[i]*vec4(P,1.);return q.xyz*.5+.5;}
 float shadow(int i,vec3 P,vec3 N,float noise,float bias){
  if(uLInfo[i].w<.5)return 1.; vec3 L=uLDir[i].xyz; float tan_=uLDir[i].w,size=uLInfo[i].x,range=uLInfo[i].y,tx=uLInfo[i].z;
  vec3 q=shadowUV(i,P+N*(bias+tx*1.5*(1.-saturate(dot(N,L))))); if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 1.;
- float z=min(q.z-(bias*.5+tx)/range,.9999) /* beyond the end of the box: what stands in front of it in the box counts, not the end itself */,a=noise*6.2831853; int n=uFlags.x>.5?1:12;
+ float z=q.z-(bias*.5+tx)/range,a=noise*6.2831853; int n=uFlags.x>.5?1:12;
  if(n==1){vec2 o=(vec2(hash1(uint(noise*65535.)+uint(uTime.w)*7u),hash1(uint(noise*65535.)+uint(uTime.w)*13u))-.5)*1.2*tx/size;return step(z,textureLod(tShadow,vec3(q.xy+o,float(i)),0.).r);}
  float sr=clamp(tan_*.33,tx*1.5,.10)/size,b=0.,c=0.;
  for(int k=0;k<8;k++){float r=sqrt((float(k)+.5)/8.),t=a+float(k)*2.39996323;float d=textureLod(tShadow,vec3(q.xy+sr*r*vec2(cos(t),sin(t)),float(i)),0.).r;if(d<z){b+=d;c+=1.;}}
