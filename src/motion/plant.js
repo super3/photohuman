@@ -26,7 +26,7 @@ export class Plant {
     const { T, v, legs, hips } = this, L = legs[k], [a, b, c, d] = this.src[k], S = L.leg; about(0, 1, 0, yaw, T, 0); quat(P, this.srcHips, T, 4); mul(T, 0, T, 4, T, 8); // pelvis
     rot(T, 0, root[0] * this.leg, 0, root[2] * this.leg, v); let X = x0 + hips[0] + v[0], Y = hips[1] + root[1] * this.leg - this.down, Z = z0 + hips[2] + v[2]; rot(T, 8, S[0] - hips[0], S[1] - hips[1], S[2] - hips[2], v); X += v[0]; Y += v[1]; Z += v[2]; o.hx = X; o.hy = Y; o.hz = Z;
     quat(P, a, T, 12); mul(T, 8, T, 12, T, 8); rot(T, 8, L.knee[0] - S[0], L.knee[1] - S[1], L.knee[2] - S[2], v); X += v[0]; Y += v[1]; Z += v[2]; quat(P, b, T, 12); mul(T, 8, T, 12, T, 8); rot(T, 8, L.ankle[0] - L.knee[0], L.ankle[1] - L.knee[1], L.ankle[2] - L.knee[2], v); X += v[0]; Y += v[1]; Z += v[2];
-    quat(P, c, T, 12); mul(T, 8, T, 12, T, 8); rot(T, 8, L.toe[0] - L.ankle[0], L.toe[1] - L.ankle[1], L.toe[2] - L.ankle[2], v); X += v[0]; Y += v[1]; Z += v[2]; const r = L.roll, lift = -(P[d] * r[0] + P[d + 1] * r[1] + P[d + 2] * r[2]); about(r[0], r[1], r[2], -lift, T, 12); mul(T, 8, T, 12, T, 8); // the foot without its lifted heel: what the toes do
+    o.far = hypot(X - o.hx, Y - o.hy, Z - o.hz); quat(P, c, T, 12); mul(T, 8, T, 12, T, 8); rot(T, 8, L.toe[0] - L.ankle[0], L.toe[1] - L.ankle[1], L.toe[2] - L.ankle[2], v); X += v[0]; Y += v[1]; Z += v[2]; const r = L.roll, lift = -(P[d] * r[0] + P[d + 1] * r[1] + P[d + 2] * r[2]); about(r[0], r[1], r[2], -lift, T, 12); mul(T, 8, T, 12, T, 8); // the foot without its lifted heel: what the toes do
     rot(T, 8, 0, 0, 1, v); o.yaw = atan2(v[0], v[2]); o.pitch = asin(clamp(v[1], -1, 1)); const cy = cos(o.yaw), sy = sin(o.yaw); rot(T, 8, 1, 0, 0, v); o.roll = asin(clamp(v[1] / max(.2, cos(o.pitch)), -1, 1)); o.lift = lift; o.x = X; o.y = Y; o.z = Z; return o;
   }
   /** Turn of a foot: heading, then pitch, then roll. */
@@ -69,6 +69,7 @@ export class Plant {
       const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k], D = max(L.long * STRETCH, L.rest + (L.long * STRETCH - L.rest) * live); // how long the leg may be
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
       else { if (f.down || f.n !== c.n) { if (f.down) { const was = n.lift - n.pitch; this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true, was + 10 * dt - n.lift + n.pitch); /* who jumps is gone before the foot could turn any farther */ } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) this._aims(k, p, f, c.u); this._flies(k, f, own, c.u, c); }
+      if (c.down && c.toe && c.set === 0 && this.most > 1) this._backs(k, f, own, min(own.far, D));
       if (n.pitch < -.06) c.ball = false; // it rolls off over the toes
       f.n = c.n; if (!c.down) this._near(L, n, own, D); else if (c.set < 1) { this._heels(k, f, own, D, 1 - c.set, c.toe); if (c.toe && c.set === 0) this._near(L, n, own, D + .001); } // on the very tip of the toes no heel can help any more: the last millimetres the foot comes along
       const G = this.goals[SIDES[k]]; G.ball[0] = n.x - X; G.ball[1] = n.y; G.ball[2] = n.z - Z; for (let i = 0; i < 4; i++) G.q[i] = T[8 + i]; G.lift = n.lift;
@@ -84,6 +85,11 @@ export class Plant {
     const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], far = () => { rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); }; let d = far(); const to = D - .0005, over = this._most(0, d - to, .003); if (over <= 0) return; const goal = d - over * share, from = n.lift;
     for (let i = 0; i < 5; i++) { const a = n.lift, h = .02; n.lift = a + h; this._set(k, n); const s = (far() - d) / h; n.lift = clamp(a + (s < -1e-3 ? (goal - d) / s : .05), from, from + max(0, most)); this._set(k, n); d = far(); if (abs(d - goal) < 1e-4) break; }
     if (toe) this._roll(k, f, share); else { this._heel(k, f); n.y = this._over(k); }
+  }
+  /** Push-ups: the feet stand on their toes, and how far the heels are pushed back decides how straight the knees are. As straight as the movement has them. */
+  _backs(k, f, own, goal) {
+    const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], w0 = n.lift - n.pitch, set = w => { n.lift = w; n.pitch = 0; this._roll(k, f, 1); rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); };
+    let w = w0, d = set(w); for (let i = 0; i < 6; i++) { const s = (set(w + .02) - d) / .02; if (abs(s) < .02) break; w = clamp(w + clamp((goal - d) / s, -.2, .2), max(.6, w0 - .5), w0 + .3); d = set(w); if (abs(d - goal) < 1e-4) break; } set(w);
   }
   /** The larger of two, without a corner where they meet; never under a. */
   _most(a, b, e = .004) { const d = b - a; return d < -e ? a : d > e ? b : a + (d + e) ** 2 / (4 * e); }
