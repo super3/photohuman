@@ -122,10 +122,12 @@ export class Player {
   }
   _stood(c, u) { return Object.values(c.meta.planted).every(P => P.some(([a, b]) => a <= .001 && b >= u)); }
   _pick(c, u, P, R, E) { const o = c.buf; c.sample(clamp(u, 0, c.loop ? 9 : 1) * c.seconds, o); for (let k = 0; k < 3; k++) R[k] = o[k]; R[1] += c.rise || 0; if (c.stride) R[2] -= c.stride * u; for (let i = 0; i < this.nP; i++) P[i] = o[3 + i]; if (E) { E.fill(.03); for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] = o[c.a + i * 2 + k]; } }
+  /** The way out that belongs to the k-th of these moments. */
+  _out(k) { const L = this.ix.moves[this.id].leave; return Array.isArray(L) ? L[max(0, k)] : L; }
   _move(dt) {
     let c = this.clip, T = c.seconds; this.rate1 += (this.way - this.rate1) * (1 - exp(-dt * 11)); const u0 = this.t / T; this.t += dt * this.rate1; let u = this.t / T; if (u <= 0 && this.rate1 < 0) return this._stop();
-    if (c.loop) { if (this.leaving && this.way > 0) { const E = this._exits(c), k = E.findIndex(e => u0 <= e && u >= e || u >= e + 1), L = this.ix.moves[this.id].leave, n = Array.isArray(L) ? L[k] : L; if (k >= 0) { if (!this.clips[n]) return this._stop(); this.way = this.rate1 = 1; this._clip(n, 0); this.out1 = n; } } else if (u >= 1) { this.t -= T; u -= 1; } }
-    else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); this._clip(this.id, this.t - T); if (this.leaving) { this.leaving = false; this.leave(); } }
+    if (c.loop) { if (this.leaving && this.way > 0) { const E = this._exits(c), k = E.findIndex(e => u0 <= e && u >= e || u >= e + 1), n = this._out(k); if (k >= 0) { if (!this.clips[n]) return this._stop(); this.way = this.rate1 = 1; this._clip(n, 0); this.out1 = n; } } else if (u >= 1) { this.t -= T; u -= 1; } }
+    else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); const rest = this.t - T; this._clip(this.id, rest); if (this.leaving) { const k = this._exits(this.clip).indexOf(0), n = this._out(k); if (k >= 0 && this.clips[n]) { this._clip(n, rest); this.out1 = n; } else { this.leaving = false; this.leave(); } } }
     if (c !== this.clip) { c = this.clip; T = c.seconds; } u = clamp(this.t / T, 0, 1);
     this.phase = u; this.speed = 0; this._pick(c, u, this.pose, this.root, this.effort); const P = c.meta.planted, H = c.meta.hands || {}; for (const f of this.feet) {
       const n = SIDES[f.i], h = P[n + '_heel'], b = P[n + '_ball'], heel = on(h, u), ball = on(b, u); if (heel || ball) { if (!f.down) { f.down = true; f.n++; } f.heel = heel; f.ball = f.toe = ball; f.tip = 0; f.flat = ball ? 1 : f.flat; if (heel && !ball) f.flat = 0; f.set = heel ? 1 : max(0, f.set - dt / .1); f.u = 0; } else { if (f.down) { f.down = false; f.n++; f.from = u; } f.heel = f.ball = f.toe = false; f.set = 0; f.to = next(h, b, u); f.u = clamp((u - f.from) / max(.02, f.to - f.from), 0, 1); f.flat = 0; } }

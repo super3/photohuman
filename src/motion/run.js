@@ -1,6 +1,7 @@
 // Brings together the player (what the body does), the plan (steps.js), the feet (plant.js) and the acting, which puts breath, feeling and gaze on top.
 import { Player } from './player.js';
 import { Plant } from './plant.js';
+import { Palms } from './palms.js';
 import { Steps } from './steps.js';
 const LABELS = { walk: 'Walk', run: 'Run', squat: 'Squats', jump: 'Jumps', side: 'Side bends', pushup: 'Push-ups', curl: 'Curls', wave: 'Wave', arms_up: 'Arms up' };
 /** For src/motion.js: fetches the list of movements. */
@@ -9,8 +10,8 @@ export async function open(m) { const r = await fetch(m.e.base + 'motion/index.j
 async function plain(b) { const a = new Uint8Array(b); return a[0] !== 31 || a[1] !== 139 ? a : new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
 class Run {
   constructor(m, index) {
-    this.m = m; this.e = m.e; this.ix = index; this.files = {}; const h = this.h = this.e.human, p = this.p = new Player(index); this.plant = new Plant(h); this.steps = new Steps(p, m.opts); this.busy = this.held = false;
-    this.base = { pose: p.out, joints: Int16Array.from(p.names, n => h.jointIndex[n]), root: [0, 0, 0], yaw: 0, weight: 0, turn: k => p.face(k), hands: null }; m.list = p.list(LABELS); m.effort = p.effort; this.who = this.e.people?.current?.id; this._bind();
+    this.m = m; this.e = m.e; this.ix = index; this.files = {}; const h = this.h = this.e.human, p = this.p = new Player(index); this.plant = new Plant(h); this.palms = new Palms(h); this.steps = new Steps(p, m.opts); this.busy = this.held = false;
+    this.base = { pose: p.out, joints: Int16Array.from(p.names, n => h.jointIndex[n]), root: [0, 0, 0], yaw: 0, weight: 0, turn: k => p.face(k), hands: null }; this.lay = h => this.palms.apply(h, p.place[0], p.place[1]); m.list = p.list(LABELS); m.effort = p.effort; this.who = this.e.people?.current?.id; this._bind();
   }
   _bind() { if (this.h.dirtyShape) this.h.shape(); this.plant.bind(); this.plant._knows(this.p); this.p.leg = this.plant.leg; }
   /** Fetches the files a movement needs. */
@@ -26,7 +27,7 @@ class Run {
     const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (!this.busy && !p.yaw || !A || !Q) return;
     dt = o.paused ? 0 : Math.min(dt, .1) * (o.slow ? .5 : 1); this._bind(); const was = p.id; this.steps.update(dt); p.update(dt);
     if (p.mode !== 'stand') { plant.update(p, dt); this.held = true; Q.free = p.free; if (!p.free) Q.hold(plant.goals); } else if (this.held) { plant.update(p, dt); this.held = false; Q.free = false; Q.hold(plant.goals); Q.hold(); }
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), R = p.root, l = p.leg; b.root[0] = (R[0] * c + R[2] * s) * l; b.root[1] = R[1] * l - (this.held ? plant.down : 0); b.root[2] = (R[2] * c - R[0] * s) * l; b.yaw = p.yaw; b.weight = p.weight;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), R = p.root, l = p.leg; b.root[0] = (R[0] * c + R[2] * s) * l; b.root[1] = R[1] * l - (this.held ? plant.down : 0); b.root[2] = (R[2] * c - R[0] * s) * l; b.yaw = p.yaw; b.weight = p.weight; b.hands = (p.hands[0] || p.hands[1] || this.palms.on) && this.palms.update(p.hands, dt) ? this.lay : null;
     if (p.mode === 'stand' && !p.weight && p.calm()) this.busy = false; A.base = this.busy || p.yaw ? b : null; this._out(); if (was !== p.id) this.m.tell();
   }
   _out() { const { p, m } = this, s = m.state, P = s.planted; m.place[0] = p.place[0]; m.place[1] = p.place[1]; s.id = p.id; s.phase = p.phase; s.speed = p.speed; s.weight = p.load; s.moving = p.mode !== 'stand'; P.left.heel = p.feet[0].heel; P.left.ball = p.feet[0].ball; P.right.heel = p.feet[1].heel; P.right.ball = p.feet[1].ball; P.leftHand = p.hands[0]; P.rightHand = p.hands[1]; }
