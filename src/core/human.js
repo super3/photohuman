@@ -192,8 +192,8 @@ export class Human {
     for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
     this.head.set(J[5]);
   }
-  /** Where legs are bent, flesh and trousers get the shape that turning joints cannot give them (src/core/bend.js). Code and numbers are fetched when a knee first passes 15 degrees or a thigh 25. Gives what has to be skinned once more. */
-  _bent(dt) { if (this.bend) return this.bend.frame(dt); const q = this.pose, I = this.jointIndex, past = (n, a) => { const o = I[n] * 3; return q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2 > (a * DEG) ** 2; }; if (!this.bending && (past('left_knee', 15) || past('right_knee', 15) || past('left_leg', 25) || past('right_leg', 25))) this.bends(); return []; }
+  /** Where legs are bent, flesh and trousers get the shape that turning joints cannot give them (src/core/bend.js). Code and numbers are fetched when a knee first passes 20 degrees or a thigh 25: more than anybody does who just stands about. Gives what has to be skinned once more. */
+  _bent(dt) { if (this.bend) return this.bend.frame(dt); const q = this.pose, I = this.jointIndex, past = (n, a) => { const o = I[n] * 3; return q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2 > (a * DEG) ** 2; }; if (!this.bending && (past('left_knee', 20) || past('right_knee', 20) || past('left_leg', 25) || past('right_leg', 25))) this.bends(); return []; }
   /** Fetches them ahead of time, for whoever knows that the legs are going to move. A failed download is tried again after a while. */
   bends() { return this.bending ||= import('./bend.js').then(m => new m.Bend(this).load()).then(b => { this.bend = b; }).catch(e => { console.warn('bent legs: ' + e.message); setTimeout(() => { this.bending = null; }, 6000); }); }
   /** Resolves when all that the present pose needs has arrived: a photo waits for it. */

@@ -8,7 +8,7 @@ ok(m.format === 1, 'format'); near(m.stance, h.meta.stance, .5, 'bend.json is ma
 // weights: they add up to 1, are 1 at their own angle and stay at both ends
 for (const x of [-9, 0, 20, 45, 70, 139, 170]) near(hats(m.knee, x).reduce((a, b) => a + b), 1, 1e-6, 'weights at ' + x); m.knee.forEach((x, i) => near(hats(m.knee, x)[i], 1, 1e-6, 'its own angle')); near(hats([0, 45], 99)[1], 1, 1e-6, 'beyond the end'); near(hats([-25, 0, 45], -80)[0], 1, 1e-6, 'before the start');
 // nothing is fetched until a leg really bends
-for (const [j, a, yes] of [['left_knee', 14, 0], ['right_leg', 24, 0], ['right_knee', 16, 1], ['left_leg', 26, 1], ['left_arm', 60, 0]]) { clear(); h.bend = h.bending = null; h.move(j, a * D); let calls = 0; const own = h.bends; h.bends = () => { calls++; }; ok(!h._bent(.1).length && calls === yes, `${j} at ${a} degrees: ${calls ? 'asks' : 'does not ask'} for the file`); h.bends = own; } ok(!asked.length, 'no file asked for so far');
+for (const [j, a, yes] of [['left_knee', 19, 0], ['right_leg', 24, 0], ['right_knee', 21, 1], ['left_leg', 26, 1], ['left_arm', 60, 0]]) { clear(); h.bend = h.bending = null; h.move(j, a * D); let calls = 0; const own = h.bends; h.bends = () => { calls++; }; ok(!h._bent(.1).length && calls === yes, `${j} at ${a} degrees: ${calls ? 'asks' : 'does not ask'} for the file`); h.bends = own; } ok(!asked.length, 'no file asked for so far');
 // two files that do not belong together are fetched again
 clear(); h.bend = h.bending = null; spoil = 1; await h.bends(); ok(h.bend, 'loads after a mixture of old and new files'); ok(asked.length === 4, 'fetched both once more: ' + asked.length); const b = h.bend;
 // angles() is the way back from move()
