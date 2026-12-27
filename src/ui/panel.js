@@ -2,6 +2,7 @@
 import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
+import { createTattoo } from './tattoo.js';
 import { feet, spoken, parseHeight, heights, BUILDS, WORDS as BODY } from './body.js';
 const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Acting', 'Moves', 'Light']; // what somebody looks like has a row of its own, shown under Look
 export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
@@ -12,11 +13,13 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const el = document.getElementById('panel'), top = document.getElementById('toptabs'), look = document.getElementById('looktabs'), body = document.getElementById('tabbody'), tabs = {}, btn = {}; let cur = null, seen = LOOK[0];
   const ctl = (tab, group_) => (E.controls || []).filter(c => c.tab?.toLowerCase() === tab.toLowerCase() && (!group_ || c.group === group_)), used = new Set();
   /** Groups the controls that modules registered for a tab, in the order they appear. */
-  const auto = tab => { const by = new Map(); for (const c of ctl(tab)) { if (used.has(c) || (c.type === 'choice' && c.options?.length < 2)) continue; const x = /^clothes\.(top|bottom)$/.test(c.key || '') ? { ...c, off: v => v === 'none' && !!E.people?.current?.local } : c, w = fromControl(S, E, c.type === 'choice' && c.label === c.group ? { ...x, label: '', name: c.label } : x); const g = (c.group || '').replace(/\bColor/, 'Color'); if (w) (by.get(g) || by.set(g, []).get(g)).push(w); } return [...by].map(([g, w]) => group(g, w)); };
+  const auto = tab => { const by = new Map(); for (const c of ctl(tab)) { if (used.has(c) || (c.type === 'choice' && c.options?.length < 2)) continue; const x = /^clothes\.(top|bottom)$/.test(c.key || '') ? { ...c, off: v => !!c.off?.(v) || (v === 'none' && !!E.people?.current?.local) } : c, w = fromControl(S, E, c.type === 'choice' && c.label === c.group ? { ...x, label: '', name: c.label } : x); const g = (c.group || '').replace(/\bColor/, 'Color'); if (w) (by.get(g) || by.set(g, []).get(g)).push(w); } return [...by].map(([g, w]) => group(g, w)); };
   const sliders = (names, kind, groups) => { const seen = new Set(), out = []; for (const g in groups) { const w = Object.keys(groups[g]).filter(n => names.includes(n)).map(n => (seen.add(n), kind === 'body' && n === 'height' && tall ? height() : range(S, { key: `${kind}:${n}`, label: groups[g][n], min: -1, max: 1, step: .01, ...(kind === 'body' && n === 'figure' ? { ends: ['Feminine', 'Masculine'], spoken: v => Math.abs(v) < .05 ? 'In between' : `${Math.round(Math.abs(v) * 100)} percent ${v < 0 ? 'feminine' : 'masculine'}` } : {}) }))); if (w.length) out.push(group(g, w)); } const rest = names.filter(n => !seen.has(n)); if (rest.length) out.push(group('More', rest.map(n => range(S, { key: `${kind}:${n}`, label: words(n), min: -1, max: 1, step: .01 })))); return out; };
   const empty = t => h('p.note.empty', null, t);
 
+  const tattoo = app.tattoo = createTattoo({ engine: E, store: S, rig, app });
   const BUILD = {
+    Skin: () => { const L = auto('Skin'); if (tattoo) L.splice(1, 0, tattoo.build()); return L; },
     People: () => [app.people.build(), ...auto('People'), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
     Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders, 'body', BODY), ...auto('Body')],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Moves: () => app.moves.build(), Light: light, Clothes: () => { const g = [glasses(), earrings()], L = auto('Clothes'); L.splice(1, 0, ...g); return L.filter(Boolean); /* right after the top: these show in a portrait */ },
@@ -54,11 +57,11 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
       group('Preview quality', [choice(S, { name: 'Preview quality', options: ['auto', 'low', 'medium', 'high'].map(v => ({ value: v, label: words(v) })), get: () => quality.mode, set: v => { quality.set(v); app.relayout(); S.save(); }, cols: 4 }), h('p.note', null, 'Auto keeps motion smooth. Photos always render at full quality.')])];
   }
   // what a pasted or saved setting may be; a colour with its own picker is free
-  S.ranges = {}; S.renamed = {}; S.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) };
+  S.ranges = {}; S.renamed = {}; S.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']), ...tattoo?.limits };
   for (const c of E.controls || []) if (c.renamed) S.renamed[c.key] = c.renamed; // choices an earlier version called something else
   for (const c of E.controls || []) if (c.key && c.type === 'range') S.ranges[c.key] = c; else if (c.key && c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !E.controls.some(x => x.key === c.key && x.type === 'color')) S.options[c.key] = new Set([...c.options.map(x => x.value), S.get(c.key)]);
 
-  const keysOf = t => ({ Face: E.human.meta.faceSliders.map(n => 'face:' + n), Body: E.human.meta.bodySliders.map(n => 'body:' + n), Light: [...Object.keys(S.scene), 'lens'] })[t] || []; const resetKeys = t => [...keysOf(t), ...ctl(t).map(c => c.key).filter(Boolean)];
+  const keysOf = t => ({ Face: E.human.meta.faceSliders.map(n => 'face:' + n), Body: E.human.meta.bodySliders.map(n => 'body:' + n), Light: [...Object.keys(S.scene), 'lens'], Skin: tattoo?.keys || [] })[t] || []; const resetKeys = t => [...keysOf(t), ...ctl(t).map(c => c.key).filter(Boolean)];
   const undo = h('button.plain', { 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)', onclick: () => S.undo() }, icon('undo')), redo = h('button.plain', { 'aria-label': 'Redo', title: 'Redo (Shift+Ctrl+Z)', onclick: () => S.redo() }, icon('redo')), reset = h('button.plain.text', { onclick: () => { S.reset(resetKeys(cur)); toast(`${cur} settings are back to where they started. Undo brings yours back.`); btn[cur].focus({ preventScroll: true }); } }, 'Reset all');
   document.getElementById('panelfoot').append(undo, redo, h('span.gap'), reset);
   const of = t => LOOK.includes(t) ? 'Look' : t, mark = (t, on) => { const b = btn[t]; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; };

@@ -89,6 +89,9 @@ void main(){
  /* gaps between locks are dark, crests catch the light. Between white hairs the furrows of combed hair are lit through them, or silver hair looks striped */
  col*=root*pow(vec3(mix(cv,1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5)))*(1.-.5*sleek*share));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}
+#ifdef OWN_COLOUR
+ oC=vec4(C,a);
+#endif
 }`;
 export const RIBBON_VS = `
 uniform highp sampler2D tP,tC,tD; uniform vec4 uLay; uniform vec2 uSeg; /* vertices along a strand, curve steps per point */ uniform vec4 uPx; /* least half width in pixels, 1/fraction */

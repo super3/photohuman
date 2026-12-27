@@ -2,6 +2,7 @@
 // Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
 import { Program, Block, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { rotAbout, ident } from './math.js';
+import { Heel } from './heel.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
@@ -57,6 +58,7 @@ export class Human {
     this.bend = this.bending = null;         // corrections for bent legs, see _bent()
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
+    this.heel = new Heel(this); this.drop = 0; // how far below 0 the floor lies under shoes with a heel
     this.capacity = W * 256;
     this.rest = new Float32Array(this.capacity * 3); this.cur = new Float32Array(this.capacity * 4); this.joints = new Float32Array(this.nJ * 3); this.joints.set(a.joints); this.eyes = m.eyes.map(e => e.slice());
     const mk = (fmt, C, n) => texture(gl, W, 256, fmt, new C(this.capacity * n));
@@ -164,10 +166,11 @@ export class Human {
     this.mixed().forEach((w, s) => { if (!w) return; const I = a.mixIdx, D = a.mixDelta, o = s * I.length; for (let i = 0; i < I.length; i++) rest[I[i] * 3 + 2] += w * D[o + i]; });
     for (let e = 0; e < 2; e++) { const c = eyeMove[e]; for (const v of ev[e]) for (let k = 0; k < 3; k++) c[k] += (rest[v * 3 + k] - this.personBase[v * 3 + k]) / ev[e].length; this.eyes[e] = [0, 1, 2].map(k => this.personEyes[e][k] + c[k]).concat(this.personEyes[e][3]); const j = 6 + e; for (let k = 0; k < 3; k++) this.joints[j * 3 + k] = this.eyes[e][k]; }
     for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
-      const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) continue; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
+      const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) { if (g.flat) rest.set(g.flat, g.off * 3); continue; } for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
       for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
-      g.afterShape?.(this, g); for (let i = g.off - g.lead, v = g.off + g.like; i < g.off; i++) for (let k = 0; k < 3; k++) rest[i * 3 + k] = rest[v * 3 + k];
+      g.afterShape?.(this, g); for (let i = g.off - g.lead, v = g.off + g.like; i < g.off; i++) for (let k = 0; k < 3; k++) rest[i * 3 + k] = rest[v * 3 + k]; if (g.def?.heel) (g.flat ||= new Float32Array(g.n * 3)).set(rest.subarray(g.off * 3, (g.off + g.n) * 3)); // as it is before the foot turns
     }
+    const shoe = this.extras.find(g => g.def?.heel); this.drop = shoe ? this.heel.stand(shoe) : 0;
     this.tuck?.(this);                       // clothes.js: bare legs inside trousers
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));

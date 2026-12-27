@@ -46,6 +46,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `motion/*` (first `motion/make.sh`) | `assets/motion/*`: the movements of the whole body with their floor forces and the effort of the muscles, worked out by a solver. Needs `casadi` and a few hours; how it works stands in `../docs/DESIGN.md` |
 | `people/*` | `assets/people/*`: the built-in people |
+| `blender/photohuman_import.py` | nothing: it is the add-on that opens people saved with "Save as 3D model" in Blender, see [`blender/README.md`](blender/README.md). The app links to it, so it is published with the site |
 | `shot.mjs` | a still of the app without a window, for tests |
 | `test_rig.mjs` (with `nogl.mjs`) | checks of the skeleton in a second and without a browser: what the angles of a joint mean, limits, mirror images, weights of body and clothes. `nogl.mjs` is the body in plain Node, without a graphics chip, for other tests as well |
 | `test_legs.mjs` | the same for standing on two feet: legs reach their feet from wherever the pelvis is, a standing foot does not move by a tenth of a millimetre in a minute of idle life or while somebody turns once round, steps, and what is held from outside |

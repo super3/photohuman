@@ -89,10 +89,11 @@ export class Engine {
   _freeTargets() { this.rtKey = ''; if (!this.rt) return; for (const v of Object.values(this.rt)) for (const t of [v].flat(2)) freeTarget(this.gl, t); this.rt = null; }
   eyeWorld(e) { return M.xform(this.human.J[6 + e], this.human.eyes[e]); }
   camPos(c = this.camera) { const y = c.yaw * M.DEG, p = c.pitch * M.DEG; return [c.target[0] + c.dist * Math.sin(y) * Math.cos(p), c.target[1] + c.dist * Math.sin(p), c.target[2] + c.dist * Math.cos(y) * Math.cos(p)]; }
+  /** Height of the view in radians; portrait windows see more above and below, or little would be left at the sides. */
+  fovOf(fov, asp) { return asp < 1 ? 2 * Math.atan(Math.tan(fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : fov * M.DEG; }
   _frame(w, h, photo) {                                  // fills the uniform block
     const P = this.params, B = this.block, H = this.human, c = this.camera, asp = w / h; let eye = this.camPos(), tgt = c.target;
-    // keep the horizontal framing usable in portrait windows
-    const fov = asp < 1 ? 2 * Math.atan(Math.tan(c.fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : c.fov * M.DEG; this.fovy = fov;
+    const fov = this.fovy = this.fovOf(c.fov, asp);
     const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo);
     const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view], proj0 = proj.slice();
     const vpnj0 = M.mul(proj, view); let jx, jy;
@@ -260,11 +261,12 @@ vC=vQ=vec4(0);
 #endif
 }`;
     const IN = 'in vec3 vP,vN;in vec2 vUV;in vec4 vC,vQ;\n'; const mini = clip ? fragment : 'void clip_(){}';
-    const STRUCT = 'struct Out{vec3 diffuse;float sss;vec3 specular;vec3 albedo;vec3 N;};\n';
+    const STRUCT = 'struct Out{vec3 diffuse;float sss;vec3 specular;vec3 albedo;vec3 N;float rough,open;};\n';
     const FS = { SHADOW: `${IN}${clip ? STRUCT : ''}${mini}\nvoid main(){${clip ? 'clip_();' : ''}}`, DEPTH: `${IN}${clip ? STRUCT : ''}layout(location=0) out vec4 o0;${mini}\nvoid main(){${clip ? 'clip_();' : ''}o0=vec4(octEnc(normalize(gl_FrontFacing?vN:-vN)),0,1);}`,
-      SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);surface(o);
+      SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);o.rough=.5;o.open=1.;surface(o);
 float vd=-(uView*vec4(vP,1.)).z;o0=vec4(max(o.diffuse,0.),o.sss);o1=vec4(max(o.specular,0.),${(id / 16).toFixed(3)});o2=vec4(o.albedo,vd);o3=vec4((vC.xy/vC.w-vQ.xy/vQ.w)*.5,octEnc(o.N));}` };
     this.prog = {}; for (const p of ['SHADOW', 'DEPTH', 'SHADE']) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
+    this.prog.SHADE.src = { vertex, fragment, defines, STRUCT };   // for src/export, which draws the same surface into pictures
   }
   draw(engine, pass, shared) { const gl = engine.gl; this.cull ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); const p = this.prog[pass].use(shared); p.set(this.uniforms(engine, pass)); this._draw(engine, p, pass); }
 }

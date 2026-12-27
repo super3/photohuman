@@ -73,7 +73,7 @@ class Hair {
   }
   async _local() { this.worker?.terminate(); this.worker = null; if (!this.local) { const { Groomer } = await import('./groom.js'); this.local = new Groomer(this.mesh); } } // workers blocked: grow on the page in short slices
   _shape() {
-    const H = this.engine.human, n = H.nBody * 3, ex = H.extras.filter(g => g.on !== false && !/^(bottom|shoes)$/.test(g.def?.kind)); /* no hair gets down to trousers and shoes */ let s = 0; for (let i = 0; i < n; i += 31) s = Math.imul(s ^ (H.rest[i] * 1e6 | 0), 0x01000193) + i | 0; const eyes = H.eyes.map(e => e.slice()); return { body: s, cloth: ex.map(g => g.id).join('+'), ex, eyes };
+    const H = this.engine.human, n = H.nBody * 3, ex = H.extras.filter(g => g.on !== false && !/^(bottom|shoes)$/.test(g.def?.kind)); /* no hair gets down to trousers and shoes, nor to feet, which turn in shoes with a heel */ let s = 0; for (let i = 0; i < n; i += 31) if (H.template[i - i % 3 + 1] > .2) s = Math.imul(s ^ (H.rest[i] * 1e6 | 0), 0x01000193) + i | 0; const eyes = H.eyes.map(e => e.slice()); return { body: s, cloth: ex.map(g => g.id).join('+'), ex, eyes };
   }
   /** Compares settings and shape with what was grown last and starts a job for the layers that differ. It calls off the one in progress if that grows hair (or else a beard) nobody wants any more; back at what is on screen, the new job has no layers and only stops the worker. */
   check(force = false) {

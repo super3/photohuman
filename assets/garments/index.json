@@ -1520,5 +1520,947 @@
 },
 "rig": 1,
 "bend": 1
+},
+"shorts": {
+"kind": "bottom",
+"map": "shorts.jpg",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 3791,
+"nr": 4821,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 0.9207852575118121,
+"arrays": {
+"pos": {
+"shape": [
+3791,
+3
+],
+"scale": 8.520922807593308e-06,
+"dtype": "int16",
+"off": 0
+},
+"posF": {
+"shape": [
+3791,
+3
+],
+"scale": 8.278360021756937e-06,
+"dtype": "int16",
+"off": 22748
+},
+"ring": {
+"shape": [
+3791,
+8
+],
+"dtype": "uint16",
+"off": 45496
+},
+"skinIdx": {
+"shape": [
+3791,
+4
+],
+"dtype": "uint8",
+"off": 106152
+},
+"skinWgt": {
+"shape": [
+3791,
+4
+],
+"dtype": "uint8",
+"off": 121316
+},
+"bindIdx": {
+"shape": [
+3791,
+4
+],
+"dtype": "uint16",
+"off": 136480
+},
+"bindWgt": {
+"shape": [
+3791,
+4
+],
+"dtype": "uint16",
+"off": 166808
+},
+"gap": {
+"shape": [
+3791
+],
+"scale": 1.4479033630549912e-06,
+"dtype": "int16",
+"off": 197136
+},
+"rGeo": {
+"shape": [
+4821
+],
+"dtype": "uint16",
+"off": 204720
+},
+"rUV": {
+"shape": [
+4821,
+2
+],
+"dtype": "float32",
+"off": 214364
+},
+"rTan": {
+"shape": [
+4821
+],
+"dtype": "uint16",
+"off": 252932
+},
+"rAng": {
+"shape": [
+4821,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 262576
+},
+"rSeam": {
+"shape": [
+4821,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 281860
+},
+"rInfo": {
+"shape": [
+4821,
+2
+],
+"dtype": "uint8",
+"off": 301144
+},
+"idx": {
+"shape": [
+7388,
+3
+],
+"dtype": "uint16",
+"off": 310788
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 355116
+}
+},
+"rig": 1
+},
+"singlet": {
+"kind": "top",
+"hem": 0.8991893297430933,
+"map": "singlet.jpg",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 7025,
+"nr": 8386,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0686088824237527,
+"arrays": {
+"pos": {
+"shape": [
+7025,
+3
+],
+"scale": 1.7054531777094062e-05,
+"dtype": "int16",
+"off": 0
+},
+"posF": {
+"shape": [
+7025,
+3
+],
+"scale": 1.680370779701519e-05,
+"dtype": "int16",
+"off": 42152
+},
+"ring": {
+"shape": [
+7025,
+8
+],
+"dtype": "uint16",
+"off": 84304
+},
+"skinIdx": {
+"shape": [
+7025,
+4
+],
+"dtype": "uint8",
+"off": 196704
+},
+"skinWgt": {
+"shape": [
+7025,
+4
+],
+"dtype": "uint8",
+"off": 224804
+},
+"bindIdx": {
+"shape": [
+7025,
+4
+],
+"dtype": "uint16",
+"off": 252904
+},
+"bindWgt": {
+"shape": [
+7025,
+4
+],
+"dtype": "uint16",
+"off": 309104
+},
+"gap": {
+"shape": [
+7025
+],
+"scale": 1.428660141645718e-06,
+"dtype": "int16",
+"off": 365304
+},
+"rGeo": {
+"shape": [
+8386
+],
+"dtype": "uint16",
+"off": 379356
+},
+"rUV": {
+"shape": [
+8386,
+2
+],
+"dtype": "float32",
+"off": 396128
+},
+"rTan": {
+"shape": [
+8386
+],
+"dtype": "uint16",
+"off": 463216
+},
+"rAng": {
+"shape": [
+8386,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 479988
+},
+"rSeam": {
+"shape": [
+8386,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 513532
+},
+"rInfo": {
+"shape": [
+8386,
+2
+],
+"dtype": "uint8",
+"off": 547076
+},
+"idx": {
+"shape": [
+13687,
+3
+],
+"dtype": "uint16",
+"off": 563848
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 645972
+}
+},
+"sim": {
+"n": 1829,
+"arrays": {
+"tri": {
+"shape": [
+3505,
+3
+],
+"dtype": "uint16",
+"off": 0
+},
+"at": {
+"shape": [
+1829,
+3
+],
+"dtype": "uint16",
+"off": 21032
+},
+"atWgt": {
+"shape": [
+1829,
+3
+],
+"dtype": "uint16",
+"off": 32008,
+"scale": 1.5259021896696422e-05
+},
+"on": {
+"shape": [
+7025
+],
+"dtype": "uint16",
+"off": 42984
+},
+"onWgt": {
+"shape": [
+7025,
+2
+],
+"dtype": "uint16",
+"off": 57036,
+"scale": 1.5259021896696422e-05
+},
+"kind": {
+"shape": [
+1829
+],
+"dtype": "uint8",
+"off": 85136
+},
+"hold": {
+"shape": [
+1829
+],
+"dtype": "uint8",
+"off": 86968,
+"scale": 0.00392156862745098
+},
+"bend": {
+"shape": [
+1829
+],
+"dtype": "uint8",
+"off": 88800,
+"scale": 0.0625
+}
+}
+},
+"rig": 1
+},
+"minidress": {
+"kind": "top",
+"dress": 1,
+"hem": 0.6363330796220088,
+"map": "minidress.jpg",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 6574,
+"nr": 7890,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0528166329298057,
+"arrays": {
+"pos": {
+"shape": [
+6574,
+3
+],
+"scale": 1.819455781229038e-05,
+"dtype": "int16",
+"off": 0
+},
+"posF": {
+"shape": [
+6574,
+3
+],
+"scale": 1.805864931363153e-05,
+"dtype": "int16",
+"off": 39444
+},
+"ring": {
+"shape": [
+6574,
+8
+],
+"dtype": "uint16",
+"off": 78888
+},
+"skinIdx": {
+"shape": [
+6574,
+4
+],
+"dtype": "uint8",
+"off": 184072
+},
+"skinWgt": {
+"shape": [
+6574,
+4
+],
+"dtype": "uint8",
+"off": 210368
+},
+"bindIdx": {
+"shape": [
+6574,
+4
+],
+"dtype": "uint16",
+"off": 236664
+},
+"bindWgt": {
+"shape": [
+6574,
+4
+],
+"dtype": "uint16",
+"off": 289256
+},
+"gap": {
+"shape": [
+6574
+],
+"scale": 1.6176950619764773e-06,
+"dtype": "int16",
+"off": 341848
+},
+"rGeo": {
+"shape": [
+7890
+],
+"dtype": "uint16",
+"off": 354996
+},
+"rUV": {
+"shape": [
+7890,
+2
+],
+"dtype": "float32",
+"off": 370776
+},
+"rTan": {
+"shape": [
+7890
+],
+"dtype": "uint16",
+"off": 433896
+},
+"rAng": {
+"shape": [
+7890,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 449676
+},
+"rSeam": {
+"shape": [
+7890,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 481236
+},
+"rInfo": {
+"shape": [
+7890,
+2
+],
+"dtype": "uint8",
+"off": 512796
+},
+"idx": {
+"shape": [
+12803,
+3
+],
+"dtype": "uint16",
+"off": 528576
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 605396
+}
+},
+"rig": 1
+},
+"gown": {
+"kind": "top",
+"dress": 1,
+"hem": 0.02952297695843065,
+"map": "gown.jpg",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 7241,
+"nr": 8693,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.4392612233362887,
+"arrays": {
+"pos": {
+"shape": [
+7241,
+3
+],
+"scale": 2.6365133865332362e-05,
+"dtype": "int16",
+"off": 0
+},
+"posF": {
+"shape": [
+7241,
+3
+],
+"scale": 2.6270274846767623e-05,
+"dtype": "int16",
+"off": 43448
+},
+"ring": {
+"shape": [
+7241,
+8
+],
+"dtype": "uint16",
+"off": 86896
+},
+"skinIdx": {
+"shape": [
+7241,
+4
+],
+"dtype": "uint8",
+"off": 202752
+},
+"skinWgt": {
+"shape": [
+7241,
+4
+],
+"dtype": "uint8",
+"off": 231716
+},
+"bindIdx": {
+"shape": [
+7241,
+4
+],
+"dtype": "uint16",
+"off": 260680
+},
+"bindWgt": {
+"shape": [
+7241,
+4
+],
+"dtype": "uint16",
+"off": 318608
+},
+"gap": {
+"shape": [
+7241
+],
+"scale": 4.279317718169642e-06,
+"dtype": "int16",
+"off": 376536
+},
+"rGeo": {
+"shape": [
+8693
+],
+"dtype": "uint16",
+"off": 391020
+},
+"rUV": {
+"shape": [
+8693,
+2
+],
+"dtype": "float32",
+"off": 408408
+},
+"rTan": {
+"shape": [
+8693
+],
+"dtype": "uint16",
+"off": 477952
+},
+"rAng": {
+"shape": [
+8693,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 495340
+},
+"rSeam": {
+"shape": [
+8693,
+2
+],
+"scale": 3.581262313370838e-05,
+"dtype": "int16",
+"off": 530112
+},
+"rInfo": {
+"shape": [
+8693,
+2
+],
+"dtype": "uint8",
+"off": 564884
+},
+"idx": {
+"shape": [
+14135,
+3
+],
+"dtype": "uint16",
+"off": 582272
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 667084
+}
+},
+"rig": 1
+},
+"pumps": {
+"kind": "shoes",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 5216,
+"nr": 5732,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0,
+"arrays": {
+"pos": {
+"shape": [
+5216,
+3
+],
+"scale": 2.9765434131668193e-05,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+5216,
+8
+],
+"dtype": "uint16",
+"off": 31296
+},
+"skinIdx": {
+"shape": [
+5216,
+4
+],
+"dtype": "uint8",
+"off": 114752
+},
+"skinWgt": {
+"shape": [
+5216,
+4
+],
+"dtype": "uint8",
+"off": 135616
+},
+"bindIdx": {
+"shape": [
+5216,
+4
+],
+"dtype": "uint16",
+"off": 156480
+},
+"bindWgt": {
+"shape": [
+5216,
+4
+],
+"dtype": "uint16",
+"off": 198208
+},
+"gap": {
+"shape": [
+5216
+],
+"scale": 2.3589326725832096e-06,
+"dtype": "int16",
+"off": 239936
+},
+"rGeo": {
+"shape": [
+5732
+],
+"dtype": "uint16",
+"off": 250368
+},
+"rUV": {
+"shape": [
+5732,
+2
+],
+"dtype": "float32",
+"off": 261832
+},
+"rTan": {
+"shape": [
+5732
+],
+"dtype": "uint16",
+"off": 307688
+},
+"rAng": {
+"shape": [
+5732,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 319152
+},
+"rSeam": {
+"shape": [
+5732,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 342080
+},
+"rInfo": {
+"shape": [
+5732,
+2
+],
+"dtype": "uint8",
+"off": 365008
+},
+"idx": {
+"shape": [
+9344,
+3
+],
+"dtype": "uint16",
+"off": 376472
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 432536
+}
+},
+"rig": 1
+},
+"flats": {
+"kind": "shoes",
+"stance": 3,
+"mixed": [
+"chestMan"
+],
+"n": 5176,
+"nr": 5696,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0,
+"arrays": {
+"pos": {
+"shape": [
+5176,
+3
+],
+"scale": 2.7841979964178005e-05,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+5176,
+8
+],
+"dtype": "uint16",
+"off": 31056
+},
+"skinIdx": {
+"shape": [
+5176,
+4
+],
+"dtype": "uint8",
+"off": 113872
+},
+"skinWgt": {
+"shape": [
+5176,
+4
+],
+"dtype": "uint8",
+"off": 134576
+},
+"bindIdx": {
+"shape": [
+5176,
+4
+],
+"dtype": "uint16",
+"off": 155280
+},
+"bindWgt": {
+"shape": [
+5176,
+4
+],
+"dtype": "uint16",
+"off": 196688
+},
+"gap": {
+"shape": [
+5176
+],
+"scale": 6.027146116561673e-07,
+"dtype": "int16",
+"off": 238096
+},
+"rGeo": {
+"shape": [
+5696
+],
+"dtype": "uint16",
+"off": 248448
+},
+"rUV": {
+"shape": [
+5696,
+2
+],
+"dtype": "float32",
+"off": 259840
+},
+"rTan": {
+"shape": [
+5696
+],
+"dtype": "uint16",
+"off": 305408
+},
+"rAng": {
+"shape": [
+5696,
+2
+],
+"scale": 9.587672516830327e-05,
+"dtype": "int16",
+"off": 316800
+},
+"rSeam": {
+"shape": [
+5696,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 339584
+},
+"rInfo": {
+"shape": [
+5696,
+2
+],
+"dtype": "uint8",
+"off": 362368
+},
+"idx": {
+"shape": [
+9120,
+3
+],
+"dtype": "uint16",
+"off": 373760
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 428480
+}
+},
+"rig": 1
 }
 }

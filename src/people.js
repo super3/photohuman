@@ -32,14 +32,14 @@ export async function create(engine) {
   /** Hands a person to every module in turn; stops as soon as somebody else is wanted. */
   const tell = async (p, wanted) => { for (const k of others()) { if (!wanted()) return false; try { await engine[k].setPerson(p); } catch (e) { console.warn(`${k}: ${e.stack || e}`); } } return wanted(); };
   const looks = () => Object.keys(engine.defaults || {}).filter(k => k !== 'acting'), say = () => { self.version++; for (const f of ears) try { f(self); } catch (e) { console.warn(e); } };
-  // ---- people from photos wear clothes, whatever the settings say ----
+  // ---- everybody wears a top and trousers or a dress, and people from photos never a dress, whatever the settings say ----
   const wore = {}; let bare = false, mask = null;
-  const clothed = () => !!self.current?.local, kindOf = id => engine.clothes?.garments?.[id]?.kind;
+  const clothed = () => !!self.current?.local, kindOf = id => { const g = engine.clothes?.garments?.[id]; return g?.cast ? '' : g?.kind; } /* a dress is only for the invented people */;
   function dress() {
+    const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (c[k] === 'none' || clothed() && engine.clothes) c[k] = wore[k] || d[k]; } // nobody is undressed
     if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; H.setHidden(w.length ? engine.clothes.mask : null); } return; }
-    const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (engine.clothes || c[k] === 'none') c[k] = wore[k] || d[k]; }
     // cloth missing (still loading, or its download failed): the body below the collar is not drawn at all
-    const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
+    const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k && !g.def.cast)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
     if (!bare || H.range.skinBody.count !== bare) { if (!mask) { mask = new Uint8Array(H.nBody); for (let i = 0; i < mask.length; i++) mask[i] = H.template[i * 3 + 1] < 1.445 ? 1 : 0; } H.setHidden(mask); bare = H.range.skinBody.count || -1; }
   }
   /** The settings of whoever is on screen, as they are now. */

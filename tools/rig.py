@@ -68,11 +68,11 @@ def shared(S, kept):
     return o
 
 # ---------- clothes ----------
-ROUNDS = dict(top=20, bottom=24, shoes=6); SLEEVES = 300; WAIST = .985; TOP = .6; SOCK = .095, .16      # metres up: where hips and spine take over; share of the thighs' way that a hem goes; where a sock changes from the foot to the skin it lies on. SLEEVES: the skin at the armpit turns from trunk to arm within a finger's breadth; cloth that did the same would fold sharply there when a raised arm turns
+ROUNDS = dict(top=20, bottom=24, shoes=6, dress=60); SLEEVES = 300; WAIST = .985; TOP = .6; SOCK = .095, .16      # metres up: where hips and spine take over; share of the thighs' way that a hem goes; where a sock changes from the foot to the skin it lies on. SLEEVES: the skin at the armpit turns from trunk to arm within a finger's breadth; cloth that did the same would fold sharply there when a raised arm turns
 def soften(kind, kept, skin, ring, P):
     """Weights of a garment. kept: what it takes from the first 16 joints (bind() in bake_garments.py, or read from the finished garment); skin: the 70 weights of the skin each vertex is bound to; ring, P: its neighbours and places.
     Folded back to 16 joints the result is `kept` again, so whoever stands looks the same, and lifted arms differ only in how their turn is spread. What is new is how the share of hips and arms is divided among legs, helpers and joint, evened out along the cloth.
-    bottom: a trouser leg goes with the shin, never with the foot, and the waistband with hips and spine only. shoes: all shin goes to the foot, except for the sock, which goes over to exactly what the skin under it does above the collar, or that would come through when the ankle bends; the toes stay, the sole bends at the ball. top: the hem takes part of what the thighs do."""
+    bottom: a trouser leg goes with the shin, never with the foot, and the waistband with hips and spine only. shoes: all shin goes to the foot, except for the sock, which goes over to exactly what the skin under it does above the collar, or that would come through when the ankle bends; the toes stay, the sole bends at the ball. top: the hem takes part of what the thighs do. dress: all of it, and below the hips one cloth hangs round both legs."""
     import scipy.sparse as sp; from scipy.sparse.csgraph import connected_components; from scipy.spatial import cKDTree; n = len(P); S = skin.copy()
     ring = np.asarray(ring, int); i = np.repeat(np.arange(n), 8); j = ring.ravel(); k = i != j; L = sp.csr_matrix((np.ones(k.sum()), (i[k], j[k])), (n, n)); L.data[:] = 1; d = np.asarray(L.sum(1)).ravel(); piece = connected_components(L, False)[1]; L = sp.diags(1 / np.maximum(d, 1)) @ L + sp.diags((d == 0) * 1.)      # single points keep what they have
     high = np.zeros(piece.max() + 1); np.maximum.at(high, piece, P[:, 1]); sock = (high[piece] > SOCK[1]) * np.clip((P[:, 1] - SOCK[0]) / (SOCK[1] - SOCK[0]), 0, 1); sock = sock * sock * (3 - 2 * sock)
@@ -83,6 +83,9 @@ def soften(kind, kept, skin, ring, P):
         if kind == 'shoes': t = part(s, 'leg') + shin; S[:, at(s + '_foot')] += S[:, t].sum(1); S[:, t] = 0
         if kind == 'top': S[:, 0] += S[:, LEG[s]].sum(1) * (1 - TOP); S[:, LEG[s]] *= TOP
     limb = np.stack([skin[:, g].sum(1) for g in (*ARM.values(), *LEG.values())], 1); q = np.array(sorted(cKDTree(P).query_pairs(.0042)), int).reshape(-1, 2); q = q[np.abs(limb[q[:, 0]] - limb[q[:, 1]]).max(1) < .6]; K = sp.csr_matrix((np.ones(2 * len(q) + n), (np.r_[q[:, 0], q[:, 1], np.arange(n)], np.r_[q[:, 1], q[:, 0], np.arange(n)])), (n, n)); K = sp.diags(1 / np.asarray(K.sum(1)).ravel()) @ K
+    if kind == 'dress':
+        sm = np.clip((P[:, 0] + .07) / .14, 0, 1); sm = sm * sm * (3 - 2 * sm); low = np.clip((.86 - P[:, 1]) / .14, 0, 1); A, B = (part(q, 'leg') + part(q, 'knee') + part(q, 'foot', 'toe_base') for q in ('left', 'right')); a, b = S[:, A].copy(), S[:, B].copy(); t = a + b
+        for q in range(min(len(A), len(B))): S[:, A[q]] = a[:, q] * (1 - low) + low * t[:, q] * sm; S[:, B[q]] = b[:, q] * (1 - low) + low * t[:, q] * (1 - sm)      # one cloth round both legs: from left to right the share changes softly
     for _ in range(ROUNDS[kind]): S = K @ (.5 * S + .5 * (L @ S))        # layers that lie on each other share their weights
     if kind == 'shoes': S += (skin - S) * sock[:, None]        # only now: the rows of a sock lie 3 cm apart, evening them out would carry the foot far up the shin
     if kind == 'top':

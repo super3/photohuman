@@ -6,7 +6,7 @@ const hex = c => '#' + c.map(x => Math.round(clamp(x) * 255).toString(16).padSta
 const hex_ = c => Array.isArray(c) ? hex(c) : /^#[0-9a-f]{6}$/i.test(c || '') ? c : null; // presets may be stored by name
 const unhex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
 
-export const group = (title, items, { reset, note } = {}) => { const i = id(), el = h('section.group', title ? { 'aria-labelledby': i } : {}, title && h('div.ghead', null, h('h3', { id: i }, title), reset), note && h('p.note', null, note)); for (const w of items.flat()) if (w && (w.el || w.nodeType)) el.append(w.el || w); return { el, items: items.flat().filter(w => w?.sync), sync() { for (const w of this.items) w.sync(); } }; };
+export const group = (title, items, { reset, note } = {}) => { const i = id(), el = h('section.group', title ? { 'aria-labelledby': i } : {}, title && h('div.ghead', null, h('h3', { id: i }, title), reset), note && h('p.note', null, note)); for (const w of items.flat()) if (w && (w.el || w.nodeType)) el.append(w.el || w); return { el, items: items.flat().filter(w => w?.sync), sync() { for (const w of this.items) w.sync(); if (this.items.some(w => w.when)) el.hidden = this.items.every(w => w.when && w.el.hidden); } }; };
 
 /** o: {key?, get?, set?, label, min, max, step, show?(v), spoken?(v), read?(text), limits?() -> [min, max], ends?: [left, right], isChanged?, reset?, hint, bad?} */
 export function range(S, o) {
@@ -49,7 +49,7 @@ export function fromControl(S, engine, c) {
     if (c.key && S.get(c.key) === undefined && !c.get) { console.warn(`control ${c.key}: no such setting`); return null; }
     const o = { ...c }; if (c.type === 'color') o.names = v => engine.controls?.find(x => x.key === c.key && x.options)?.options.find(x => x.value === v)?.swatch; if (c.run && c.key) o.set = v => { const was = S.state(); S.raw(c.key, v); c.run(engine, v); if (JSON.stringify(S.state()) === JSON.stringify(was)) return; S.mark(c.key, was); S.emit(c.key); S.save(); };
     const w = c.type === 'range' ? range(S, o) : c.type === 'choice' ? choice(S, o) : c.type === 'toggle' ? toggle(S, o) : c.type === 'color' ? color(S, o) : null; if (!w || !c.when) return w;
-    const { sync } = w; w.sync = () => { if (!(w.el.hidden = !c.when())) sync(); }; w.sync(); return w; // shown only when it makes a difference
+    const { sync } = w; w.sync = () => { if (!(w.el.hidden = !c.when())) sync(); }; w.when = true; w.sync(); return w; // shown only when it makes a difference
   } catch (x) { console.warn(`control ${c.key || c.label}:`, x); return null; }
 }
 

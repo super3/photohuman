@@ -4,7 +4,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 
 ## Ground rules (they hold for every part)
 - One plain line beside the button: "Use a photo of yourself, or of an adult who said yes. It stays on this device."
-- People made from a photo always wear a top and trousers: `clothes.top`/`bottom` = 'none' is ignored for them, and the build-up never shows their bare body (clay or cloth below the collar).
+- People made from a photo always wear a top and trousers: `clothes.top`/`bottom` = 'none' is ignored for them, and the build-up never shows their bare body (clay or cloth below the collar). The two dresses are only for the invented people, and tattoos never go on the face of somebody from a photo (`spared()` in `src/tattoo.js`).
 - Nothing names, identifies or labels the person: no guess of age, sex, origin or who it is. Hair, beard, skin, brow and eye colours are only measured. The body starts neutral; the visitor sets figure (asked while the photo is being read: Woman, Neutral or Man), build and height.
 - Pictures saved of them carry the note "3D render made with Photohuman" in the PNG metadata.
 

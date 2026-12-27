@@ -17,6 +17,10 @@ float lipOut(vec3 p){return smoothstep(0.,2.5,p.z-lipAt(p.x).z);}
 float lipVis(vec3 p,vec3 d,float w){float o=lipOut(p);if(d.z<.04)return o;float t=max(lipAt(p.x).z-p.z,0.)/d.z;vec3 q=p+t*d;t=clamp((lipAt(q.x).z-p.z)/d.z,0.,90.);q=p+t*d;vec4 a=lipAt(q.x);float s=.35+t*w;float e=min(q.x-uLipX.x,uLipX.y-q.x);return mix(smoothstep(-s,s,a.x-q.y)*smoothstep(-s,s,q.y-a.y)*smoothstep(-s,s*2.,e),1.,o);}
 /* share of the sky seen through the opening from p, for a surface that faces it */
 float lipSky(vec3 p){vec4 a=lipAt(p.x);float z=max(a.z-p.z,.5),u=a.x-p.y,l=p.y-a.y,r=uLipX.y-p.x,m=p.x-uLipX.x;float v=.5*(u/sqrt(u*u+z*z)+l/sqrt(l*l+z*z)),h=.5*(r/sqrt(r*r+z*z)+m/sqrt(m*m+z*z));return mix(saturate(v)*saturate(h),1.,lipOut(p));}
+#ifdef PICTURE
+/* for a 3D file: how much light a point gets in a half open mouth, 24 by 46 mm, by its depth behind the lips */
+float halfOpen(vec3 p){float z=max(lipAt(p.x).z-p.z,0.);return 12./sqrt(144.+z*z)*23./sqrt(529.+z*z);}
+#endif
 `;
 const VS = `${LIPS}layout(location=0) in uvec2 aId;/* number of the tooth (30, 31 gums, 99 tongue), vertex of the tongue */layout(location=1) in vec2 aUV;layout(location=2) in vec3 aP;layout(location=3) in vec4 aN;layout(location=4) in vec4 aA;uniform vec3 uJaw[40];/* two rows now, two rows last frame */uniform float uTuck;uniform vec2 uBack[3];/* how far the upper row stands back, how much further its edges lean back, how far the lower row stands back: in the middle, and more with the square of the place along the row */
 out vec3 vT0,vRest;flat out vec3 vT1;out float vAO;
@@ -62,6 +66,12 @@ void surface(inout Out o){
  vec3 R=reflect(-V,N);float vis=lipVis(p,R*Rh,.10+rough)*mix(bao,1.,.35)*mix(1.,sao,.3)*shade;vec2 e=envBRDF(rough,NoV);
  vec3 sp=envSpecular(R,rough)*vis*specShadow(R,rough,sh)+D0*vec3(.10,.045,.04)*(1.-vis)*sky;o.specular=sp*(f0*e.x+e.y*.8)+K;
  o.diffuse=D;o.sss=sss;o.albedo=alb;o.N=N;
+ o.rough=rough;
+#ifdef PICTURE
+ {/* a 3D file: other programs light the inside as if there were no lips, so the darkness is painted, by the depth alone, because the lips move */
+  float s=halfOpen(p),a=(tooth?s:s*sqrt(s))*bao*mix(1.,face,.4);vec3 L=aoBounce(a,alb*vec3(1.,.8,.8))+vec3(.050,.022,.019)*(.35+.65*s);if(tooth)L=mix(vec3(luma(L)),L,.45)*1.25;o.diffuse=L;
+  s=smoothstep(.3,.8,s);o.open=mix(.35,1.,s);o.rough=mix(.85,rough,s);o.N=normalize(mix(N0,N,s));/* hardly anything mirrors deep inside: they would show the whole room there */}
+#endif
  if(on<1.){Out c=o;clay(c,N0,vP,grey);o.specular=mix(c.specular,o.specular,on);o.diffuse*=on;}
 }`;
 export async function createMouth(engine, data) {

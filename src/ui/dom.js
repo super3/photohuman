@@ -18,10 +18,10 @@ export function icon(n) { const s = document.createElementNS('http://www.w3.org/
 export function toast(text, ms = 3200, act) {
   const t = document.getElementById('toast'); if (!t) return; const off = () => { t.classList.remove('on', 'act'); t.querySelector('button')?.remove(); }; t.replaceChildren(h('span', null, text), ...(act ? [h('button', { onclick: () => { off(); act.run(); } }, act.label)] : [])); t.classList.add('on'); t.classList.toggle('act', !!act); clearTimeout(toast.t); toast.t = setTimeout(off, Math.max(ms, 1600 + text.length * 45));
 }
-/** Modal dialog with a title; returns the element. Closes on Escape, on the close button and on a click outside. */
-export function modal(title, body, { wide = false, onclose } = {}) {
+/** Modal dialog with a title; returns the element. Closes on Escape, on the close button and on a click outside, but not on that while held() says so. */
+export function modal(title, body, { wide = false, onclose, held } = {}) {
   const d = h('dialog', { className: wide ? 'wide' : '', 'aria-label': title }, h('header', null, h('h2', null, title), h('button.plain', { 'aria-label': 'Close', onclick: () => d.close() }, icon('close'))), h('div.body', null, body));
-  d.addEventListener('close', () => { d.remove(); onclose?.(); }); d.addEventListener('pointerdown', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
+  d.addEventListener('close', () => { d.remove(); onclose?.(); }); d.addEventListener('pointerdown', e => { if (e.target === d && !held?.()) d.close(); }); document.body.append(d); d.showModal(); return d;
 }
 /** Progress for people who listen: a live region that speaks at the start and at every quarter. The numbers people see change far too often to be read out. */
 export const quarters = el => { let q = -1; return (f, text) => { const n = Math.floor(clamp(f) * 4); if (n === q) return; q = n; el.textContent = text; }; };

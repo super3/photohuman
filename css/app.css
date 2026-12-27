@@ -86,7 +86,8 @@ claude-share:not(:defined){display:none}
 .working>:not(h2,.work,.quiet){visibility:hidden}
 .pstate{font-variant-numeric:tabular-nums}
 .framing.solo:not(.sheet) #stage{right:var(--panel)}
-#menu{left:50%;transform:translateX(-50%);bottom:calc(var(--sheet) + 64px);width:250px;padding:5px;max-height:calc(100% - var(--sheet) - 80px);overflow:auto;z-index:5}
+#menu{left:50%;transform:translateX(-50%);bottom:calc(var(--sheet) + 64px);width:250px;padding:5px;max-height:min(var(--cut,100%),calc(100% - var(--sheet) - 80px));overflow:auto;z-index:5}
+#menu.on:after{content:"";display:block;position:sticky;bottom:-5px;grid-column:1/-1;height:26px;margin:-26px -5px -5px;background:linear-gradient(transparent,#111);pointer-events:none}
 #menu button{display:block;width:100%;text-align:start;border-color:transparent;background:none;min-height:max(34px,var(--row))}
 #menu button:hover,#menu button:focus-visible{background:var(--raise2);outline:none}
 #menu hr{border:0;border-top:1px solid var(--line);margin:5px 7px}
@@ -176,6 +177,7 @@ button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){a
 button.drawn.small svg{max-width:46px}
 button.drawn.figure{gap:1px;padding:4px 2px 7px}button.drawn.figure svg{max-width:54px}
 .truth{padding-top:20px}
+button.drawn.small img.ink{width:46px;height:46px;object-fit:contain;background:#d9c3b3;border-radius:5px}.ownink{margin:var(--gap) 0}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}

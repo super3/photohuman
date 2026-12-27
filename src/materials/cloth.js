@@ -84,6 +84,7 @@ base=mix(base,uThread.rgb*(.75+.5*yarn+.25),saturate(thr*1.2));
  vec3 env=envSpecular(R,rough)*(.04*e.x+e.y*.8)*so*specShadow(R,rough,sh);
  if(uFlags.x<.5)env+=sc*E*mix(envDiffuse(Nm),envSpecular(normalize(N+R*.3),1.),.4)*ao*ha;
  o.diffuse=vec3(0);o.sss=0.;o.albedo=alb;o.specular=dif*alb*(1.-.6*E*max(sc.x,max(sc.y,sc.z)))+spc+env;o.N=N;
+ o.rough=rough;
 }`;
 
 /** draws: () => [{off,size,fold,vao,count,slots}], one entry per worn garment. */

@@ -9,7 +9,9 @@ export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre &
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 export const put = (o, path, v) => { const p = path.split('.'), l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
 export const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: settings last for this visit */ } };
+const write = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; } }; // false: private mode, or no room; settings last for this visit
+/** Says whether everything was stored. Pictures of the visitor's own are large: when there is no room for them, the rest is kept without. */
+const store = s => { if (write(s)) return true; const { 'skin.inks': pictures, ...p } = s.p || {}; if (pictures) write({ ...s, p }); return false; };
 
 export class Store {
   constructor(engine, sceneDefaults) {
@@ -103,5 +105,7 @@ export class Store {
   still() { clearTimeout(this._t); this.unsaved = false; }
   save() { if (this.muted || !this.due()) return; clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 400); }
   /** Writes at once what is not written yet. Only that: all tabs share one place, and one that was only looked at must not write over the work done in another. */
-  flush() { if (!this.unsaved) return; this.unsaved = false; clearTimeout(this._t); store(this.full()); this.stored?.(); }
+  flush() { if (!this.unsaved) return; this.unsaved = false; clearTimeout(this._t); this.kept = store(this.full()); this.stored?.(); }
+  /** Writes at once; false if the browser did not take it all. */
+  write() { if (this.due()) this.flush(); return this.kept !== false; }
 }

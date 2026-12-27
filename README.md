@@ -11,8 +11,10 @@
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
-- **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
+- **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device. The face of people made from a photo stays free.
+- **Change everything.** Face, body, skin, eyes, 20 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
 - **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
+- **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. See [below](#people-as-3d-models).
 
 | From a photo | Everyone has their own build |
 |---|---|
@@ -44,11 +46,25 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## Put it online
 
-`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor` and `docs`.
+`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor`, `docs` and `tools/blender`.
 
 ## People from photos
 
 **People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: brown and dark skin can still come out too light, most of all in bright photos, and the jaw and neck of older people a little too young. Tied hair is guessed from the front: now and then a bun is missed, or short hair combed straight back gets one. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+
+## People as 3D models
+
+**More → Save as 3D model** makes one `.glb` file (glTF 2.0) of the person on screen: head, hands, clothes, hair, a skeleton with 24 joints and all 52 ARKit face shapes. It is made on the device and has 20 to 30 MB. Tried in Blender 4.5, Godot 4.3 and three.js; reports from Unity and Unreal are welcome.
+
+Good to know before you put somebody into a game:
+
+- There is no skin under the clothes. Taking them off, or putting on others, shows holes.
+- The arms hang down (not a T-pose). There are no finger joints and no animations.
+- One person has 250,000 to 420,000 triangles, most of them hair.
+- The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
+- Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
+- For Blender there is a small [add-on](tools/blender/README.md), linked in the dialog. It brings back the glow of the skin and the wet eyes. With the switch "Every hair, light and camera" it also shows every single hair, in the light of the place.
+- What comes from others in the file is under Apache 2.0 or MIT. Both allow use in work you sell, as long as the licence notes inside the file stay. A person made from a photo also has to agree.
 
 ## How it works
 

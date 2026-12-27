@@ -29,6 +29,7 @@ jobs:
           mkdir -p _site/docs/media
           cp -r index.html LICENSE assets css src vendor _site/
           cp -r docs/CREDITS.md docs/licenses _site/docs/
+          mkdir -p _site/tools/blender && cp tools/blender/photohuman_import.py _site/tools/blender/ # the dialog "Save as 3D model" links to it
           cp docs/media/*.mp4 _site/docs/media/ # GitHub does not play videos of this size, the site does
           du -sh _site
       - uses: actions/upload-pages-artifact@v5

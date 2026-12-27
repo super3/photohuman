@@ -61,6 +61,9 @@ void surface(inout Out o){
  float wob=.10*sin(dir.x*5.+dir.y*3.+uWet.z)+.07*sin(dir.y*9.-dir.x*4.),RL=uWet.y-.12+wob,lim=mix(1.,smoothstep(RL-.5-pxm*.6,RL+.5+pxm*.6,rho),front);
  // ---- lighting shared by all parts
  float gapAO=lidAO(h),sao=screenAO(gl_FragCoord.xy),ao=gapAO*mix(1.,sao,.45);vec2 gp=lidGap(h);
+#ifdef PICTURE
+ if(kind<.5){gp=max(gp,vec2(2.2,1.5));ao=max(ao,.6);} /* for a 3D file the eyeball is painted once and then turns: what the lids shade now must not come along as a dark stain */
+#endif
  vec3 up=Rh*vec3(0,1,0),Na=normalize(N-up*.65*(1.-smoothstep(0.,6.,gp.x))+up*.25*(1.-smoothstep(0.,3.,gp.y)));
  float hA=hairAmbient(vP,N);vec3 D=envDiffuse(Na)*ao*hA,D0=envDiffuse(N);float sh[4],sv[4];for(int i=0;i<4;i++){sh[i]=1.;sv[i]=0.;}
  vec3 Ld[4],Lhd[4];
@@ -110,6 +113,7 @@ void surface(inout Out o){
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
  float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.50,.455,.435),vec3(1),und)*mix(vec3(.62,.575,.555),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
+ o.rough=rough;
  if(eyeOn<1.){Out c=o;bare(c,Ne,Re,q,kind,pxm);o.specular=mix(c.specular,o.specular,eyeOn);o.diffuse*=eyeOn;}
 }`;
 // ------------------------------------------------------------------ geometry
