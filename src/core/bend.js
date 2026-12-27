@@ -45,7 +45,7 @@ export class Bend {
   /** The corrections of a garment: from its own file, which is asked for now (`bends` comes from clothes.js), or from the skin. Until they are there it follows the joints alone. */
   of(g) {
     if (g.bend) { g.bend.off = g.off; return g.bend; } if (!g.bends) return g.bend = this._bound(g);
-    if (!g.bending) g.bending = g.bends().then(({ meta, buf }) => { g.bend = this._item(meta, this._layers(meta, buf, g.n), g.off, g.n); }).catch(e => { console.warn(`bends: ${g.id}: ${e.message}`); g.bend = this._bound(g); /* better the skin's than none */ }); return null;
+    if (!g.bending) { if (g.meta?.kind === 'top') this.both; /* its shader is built while the file is on its way */ g.bending = g.bends().then(({ meta, buf }) => { g.bend = this._item(meta, this._layers(meta, buf, g.n), g.off, g.n); }).catch(e => { console.warn(`bends: ${g.id}: ${e.message}`); g.bend = this._bound(g); /* better the skin's than none */ }); } return null;
   }
   /** Angles of both legs in degrees, as Human.move() means them: how far the thigh goes forwards and outwards from where it stands, how far the knee closes. */
   angles() {
