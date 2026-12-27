@@ -48,9 +48,9 @@ export const TORQUE = {
 };
 /** What the shoulder blade carries and pushes, and what a hand holds, newton per kg: assumed. */
 export const FORCE = { shoulder_up: [7.5, 9.5], shoulder_forward: [8.5, 11], grip: [5, 6.5] };
-/** How strength changes with the angle of the joint: degrees, factor. Assumed, apart from the raised arm (read: Aronis 2025, 77.2 Nm at 90 degrees down to 43.2 at 160 in 14 men). */
+/** How strength changes with the angle of the joint: degrees, factor. Assumed, apart from the raised arm (in a bent hip the two smaller glutei turn the leg inwards, see the levers in LEG; read: Aronis 2025, 77.2 Nm at 90 degrees down to 43.2 at 160 in 14 men). */
 export const ANGLE = {
-  knee_extension: [20, .7, 60, 1, 80, 1, 110, .75, 130, .65], hip_extension: [0, 1, 45, 1.25, 90, 1.5], hip_flexion: [0, 1.3, 90, 1, 120, .8], plantarflexion: [-20, .55, 0, .85, 15, 1],
+  knee_extension: [20, .7, 60, 1, 80, 1, 110, .75, 130, .65], hip_extension: [0, 1, 45, 1.25, 90, 1.5], hip_flexion: [0, 1.3, 90, 1, 120, .8], hip_turn_in: [0, .9, 90, 1.5], plantarflexion: [-20, .55, 0, .85, 15, 1],
   elbow_flexion: [20, .75, 90, 1, 130, .7], shoulder_raise: [0, 1.3, 90, 1, 120, .84, 160, .56],
 };
 /** And with its speed: a muscle that shortens at `fast` rad/s has lost `loss` of its strength, one that is drawn out gains `gain` (all of it from `slow` rad/s on). Assumed, the usual shape; in the lunge with a load the way down needs .52 to .79 of the way up (PMC7112217, CC BY 4.0). */
@@ -84,7 +84,7 @@ export const LEG = {
 /** The left shoulder: greatest pull (N, read: Holzbaur 2005), and where the muscle leaves the shoulder blade (`blade`) or the chest and where it reaches the upper arm, metres from the middle of the ball (x to the side, y up, z forwards, arm hanging, a body of 1.71 m), `round`: it cannot come nearer to the middle than this, it lies on the ball. The places are ours, set by hand after the usual anatomy: assumed. elbow: lever in mm, read there. */
 export const ARM = {
   supraspinatus: { pull: 488, blade: 1, from: [-.07, .030, -.030], to: [.022, .018, .004], round: .022 },
-  deltoid_front: { pull: 1143, blade: 1, from: [-.045, .036, .030], to: [.034, -.115, .008], round: .026 },
+  deltoid_front: { pull: 1143, blade: 1, from: [-.022, .034, .034], to: [.034, -.115, .008], round: .026 },
   deltoid_side: { pull: 1143, blade: 1, from: [.010, .034, .000], to: [.036, -.115, .004], round: .028 },
   deltoid_back: { pull: 260, blade: 1, from: [-.055, .020, -.050], to: [.034, -.115, .002], round: .022 },
   infraspinatus: { pull: 1211, blade: 1, from: [-.070, -.030, -.055], to: [.026, .008, -.010], round: .020 },
