@@ -48,17 +48,17 @@ void main(){
   vec4 Da=AT(tSim,sa,ga),Db=AT(tSim,sb,gb),Ea=AT(tSim,sa+da,ga),Eb=AT(tSim,sb+db,gb);w=mix(w,step(.5,w),smoothstep(.015,.045,distance(Da.xyz,Db.xyz))); /* guides that part ways: follow the nearer one */
   float c0=mix(REST(Db,sb),REST(Da,sa),w),c1=mix(REST(Eb,sb+db),REST(Ea,sa+da),w);vec3 D=mix(Db.xyz,Da.xyz,w),rp=(uHeadI*vec4(P,1.)).xyz,rn=(uHeadI*vec4(P+T*.5,1.)).xyz,P1=mix(P+T*.5,(uBodyM*vec4(rn,1.)).xyz,c1)+mix(Eb.xyz,Ea.xyz,w);
   P=mix(P,(uBodyM*vec4(rp,1.)).xyz,c0)+D;Pq=mix(Pq,(uPrevBodyM*vec4(rp,1.)).xyz,c0)+mix(AT(tSimPrev,sb,gb).xyz,AT(tSimPrev,sa,ga).xyz,w);T=(P1-P)*2.;away=smoothstep(.01,.07,length(D));
-  float mv=smoothstep(.0004,.004,length(D)+c0*distance(P,F))*step(.5,float(k));if(mv>0.){vec3 O=P;vec4 e=sdf(tSdfH,uSdf[0],(uHeadI*vec4(P,1.)).xyz);if(e.a<.0015)P+=mat3(uHeadM)*e.xyz*(.0015-e.a)*mv;vec3 b=(uBodyI*vec4(P,1.)).xyz;e=sdf(tSdfB,uSdf[1],b);if(e.a<.002)P+=mat3(uBodyM)*e.xyz*(.002-e.a)*mv*smoothstep(.0,.02,uSdf[1].y+float(textureSize(tSdfB,0).y)/uSdf[1].w-b.y);Pq+=P-O;}}
+  float mv=smoothstep(.0004,.004,length(D)+c0*distance(P,F))*step(.5,float(k));if(mv>0.){vec3 O=P;vec4 e=sdf(tSdfH,uSdf[0],(uHeadI*vec4(P,1.)).xyz);if(e.a<.0015)P+=mat3(uHeadM)*e.xyz*(.0015-e.a)*mv;vec3 b=(uBodyI*vec4(P,1.)).xyz;e=sdf(tSdfB,uSdf[1],b);float in0=min(.002,sdf(tSdfB,uSdf[1],rp).a); /* no further out than it was groomed: the grid is coarse, and hair below the top layer must not come up through it */ if(e.a<in0)P+=mat3(uBodyM)*e.xyz*(in0-e.a)*mv*smoothstep(.0,.02,uSdf[1].y+float(textureSize(tSdfB,0).y)/uSdf[1].w-b.y);Pq+=P-O;}}
  T=normalize(T+1e-9);float s=t/float(K-1);if(ahead>0.)s=max(s,.5); /* a piece from the middle of a braid */
  /* width: tapers to the tip; strands near the level-of-detail limit fade out so nothing pops */
- bool one=float(id)<uMore.x;float many=one?1.:uLod.y*uMore.z,rank=(float(id)+.5)/max(uLay.z,1.)*uLod.y,keep=one||uLod.y>=.999?1.:1.-smoothstep(uLod.y*.86,uLod.y,rank);float tip=float(k)/float(K-1);float hw=.5*B.y*(one?1.:uLod.x)*keep*mix(1.,uLod.w>=.99?.12:.35,pow(tip,2.2)*uLod.w);
+ bool one=float(id)<uMore.x;float full=one?1.:uLod.y,many=one?1.:full*uMore.z,rank=(float(id)+.5)/max(uLay.z,1.)*uLod.y,keep=one||uLod.y>=.999?1.:1.-smoothstep(uLod.y*.86,uLod.y,rank);float tip=float(k)/float(K-1);float hw=.5*B.y*(one?1.:uLod.x)*keep*mix(1.,uLod.w>=.99?.12:.35,pow(tip,2.2)*uLod.w);
  vec3 V=normalize(uCam.xyz-P);float a=k==0?1.-uMore.y*(one?.4:(1.-uLod.y)*(1.-.35*r2)):1.; /* one wide strand stands for hairs that begin at several places, so it sets in softly */if(kind==4){float nv=abs(dot(Ns,V));a=1.-smoothstep(.22,.55,nv);if(a<=0.)return;}
  oP=vec4(P,hw);oD=vec4(P-Pq,0);
  /* pigment */
- float gz=uPig.z,gd=1.5*sqrt(gz*(1.-gz)*many),ga=mix(min(1.,gz+gd),1.,many),gl=mix(max(0.,gz-gd),0.,many),gs=(gz-gl)/max(ga-gl,1e-4),gw=min(.03+.15*(1.-many),.6*min(gs,1.-gs)+.01),white=mix(ga,gl,smoothstep(gs-gw,gs+gw,B.w+(vnoise(vec3(float(k)*.45+r1*70.,r2*50.,.5))-.5)*.3*(1.-many)*min(1.,gs*3.)))*step(.0005,gz); /* one strand that stands for several is a blend of them: more often a little grey, less often white */
+ float gz=uPig.z,apart=kind==0?mix(1.,full,smoothstep(.05,.15,B.x)*(1.-smoothstep(.3,.6,gz))):1.,gd=mix(1.15,1.5,apart)*sqrt(gz*(1.-gz)*many),ga=mix(min(1.,gz+gd),1.,many*apart),gl=mix(max(0.,gz-gd),0.,many*apart),gs=(gz-gl)/max(ga-gl,1e-4),gw=min(.03+.15*(1.-many),.6*min(gs,1.-gs)+.01),white=mix(ga,gl,smoothstep(gs-gw,gs+gw,B.w+(vnoise(vec3(float(k)*.45+r1*70.,r2*50.,.5))-.5)*(1.-many)*mix(.7,.3,apart)*min(1.,gs*mix(10.,3.,apart))))*step(.0005,gz); /* one strand that stands for several is a blend of them: more often a little grey, less often white. In long hair with some grey it also changes on its way, as one or another of them lies on top; otherwise a few white lines run from the crown to the shoulders like chalk */
  float r4=float(A.z>>24)/255.,sun=kind==0?smoothstep(.10,.32,B.x)*s:0.,vary=exp((r4-.5)*uPig.w*2.6-sun*.55);vec3 clear=vec3(.0108,.0114,.0132)*(.55+r2),sa=uPig.x*vec3(.419,.697,1.37)*vary+uPig.y*vec3(.187,.4,1.05)*mix(1.,vary,.5)+clear;
- vec3 sd=sa,sw=clear;if(white>0.){vec3 m=mix(exp(-sqrt(sa)*5.89),exp(-sqrt(clear)*5.89),white);m=log(max(m,vec3(1e-6)))/5.89;sa=m*m;} /* mix what you see, not the pigment: thinned-out pigment would turn ginger */
- vec3 dy=uDye.rgb*mix(1.,vary,.5);sa=mix(sa,dy,uDye.a*mix(1.,.8,white));vec3 C=exp(-sqrt(sa)*5.89);
+ vec3 sd=sa,sw=clear,si=sa;if(white>0.){vec3 m=mix(exp(-sqrt(sa)*5.89),exp(-sqrt(clear)*5.89),white);m=log(max(m,vec3(1e-6)))/5.89;sa=m*m;si=-log(mix(exp(-sd*1.7),exp(-sw*1.7),white))/1.7;} /* mix what you see, not the pigment: thinned-out pigment would turn ginger. si: the same for light from behind, or a dark strand with a tenth of white hairs would let it through like glass */
+ vec3 dy=uDye.rgb*mix(1.,vary,.5);float dw=uDye.a*mix(1.,.8,white);sa=mix(sa,dy,dw);si=mix(si,dy,dw);vec3 C=exp(-sqrt(sa)*5.89);
  /* colour of the hair around this strand: white hairs among dark ones do not glow like a white head of hair */
  float share=uPig.z>.0005?1./(1.+(1.-uPig.z)/uPig.z*exp((.5-float((A.z>>16)&255u)/255.)*16.)):0.;vec3 Ca=mix(exp(-sqrt(mix(sd,dy,uDye.a))*5.89),exp(-sqrt(mix(sw,dy,uDye.a*.8))*5.89),share);
  oP.w*=1.-white*(1.-share)*mix(.55,.3,many); /* a single white hair among dark ones stays a thin line, also where one strand stands for several */
@@ -73,10 +73,10 @@ void main(){
   vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?1.:smoothstep(-.6,.1,e);}if(sh<=0.)continue;
   float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
-  vec3 S=fibre(T,V,L,sa,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));col+=uLCol[i].rgb*sh*S;}
+  vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
   vec3 Na=normalize(mix(Nf,No,.55)),E=envDiffuse(Na),Er=envDiffuse(normalize(Nf-T*.25)),Eb=envDiffuse(-V);vec3 oc=pow(vec3(open),mix(vec3(1.1),vec3(.75),pow(Ca,vec3(.4))));
-  col+=C*E*oc*uLook.w*1.05*alone+Er*open*(.032*uLook.y+.035*exp(-sa*3.4))+Eb*exp(-sa*1.7)*.16*open*open;}
+  col+=C*E*oc*uLook.w*1.05*alone+Er*open*(.032*uLook.y+.035*exp(-si*3.4))+Eb*exp(-si*1.7)*.16*open*open;}
  /* gaps between locks are dark, crests catch the light */
  col*=root*pow(vec3(mix(crev(t),1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5))));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}

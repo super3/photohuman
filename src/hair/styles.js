@@ -1,13 +1,13 @@
 // Hair styles as plain numbers. Lengths in metres. groom.js turns one of these plus the user's sliders into strands.
 // len: [top, sides, back]; flow: how it is combed; lift: angle away from the skin (radians); r / adv: curl radius and how much of the
 // strand length moves forward (1 = straight, .3 = tight spring); coh: neighbours curl together; lock / tuft: big and small clumps {size, pull at the tip};
-// ears: the style hides them (the photo matcher asks);
+// ears: the style hides them (the photo matcher asks), and hair passes over them in one line;
 // vol: thickness of the layer hair builds up as it lies on the head; bend: distance over which a strand can turn; fall: how soon gravity wins.
 export const SCALP = {
   bald: null,
   buzz: { name: 'Buzz cut', len: [.0075, .0045, .005], flow: 'whorl', lift: .75, r: 0, adv: 1, coh: 0, lock: [.01, 0], tuft: [.003, .05], frizz: .25, vol: .004, bend: .05, fall: 0, per: 190, K: 6, w: 88, taper: .3, fade: .5 },
   coils: { name: 'Short coils', len: [.019, .0145, .015], flow: 'radial', lift: .8, r: .00105, adv: .56, flat: .6, tilt: .9, coh: .12, lock: [.009, .1], tuft: [.0024, .1], frizz: .7, vol: .008, bend: .03, fall: 0, per: 145, K: 14, w: 70, taper: .3, fade: .45, crev: .4, mix: 0 },
-  short: { name: 'Short, textured', len: [.05, .015, .017], crown: .034, snug: .7, flow: 'crop', lift: .8, r: .004, adv: .985, coh: .8, lock: [.013, .35], tuft: [.0045, .66], frizz: .3, vol: .012, bend: .022, fall: .1, per: 145, K: 10, w: 80, taper: .8, fade: .75, mess: .3 },
+  short: { name: 'Short, textured', len: [.05, .015, .017], crown: .034, snug: .7, flow: 'crop', lift: .8, r: .004, adv: .985, coh: .8, lock: [.013, .35], tuft: [.0045, .66], frizz: .3, vol: .012, bend: .022, fall: .1, per: 145, K: 10, w: 80, taper: .8, fade: .75, mess: .3, cover: 1.9 },
   sidepart: { name: 'Side part', len: [.095, .021, .021], crown: .05, snug: .75, sweep: 1.2, flow: 'part', part: .68, lift: .62, r: .006, adv: .985, coh: .9, lock: [.02, .3], tuft: [.006, .55], frizz: .22, vol: .0115, bend: .02, fall: .15, per: 145, K: 14, w: 80, taper: .7, fade: .85, mess: .14, back: .55, halo: .006 },
   slick: { name: 'Slicked back', len: [.12, .055, .032], crown: .075, snug: .6, flow: 'back', lift: .42, r: .008, adv: .99, coh: .95, lock: [.016, .3], tuft: [.0036, .4], frizz: .18, vol: .009, bend: .015, fall: .1, per: 145, K: 14, w: 76, taper: .6, fade: .55, mess: .09, mix: .04, halo: .008 },
   medium: { name: 'Medium, wavy', len: [.42, .36, .30], flow: 'part', part: .25, lift: .7, r: .0082, adv: .84, coh: .95, lock: [.026, .2], tuft: [.0042, .36], frizz: .17, vol: .024, bend: .027, fall: .9, per: 122, K: 28, w: 78, taper: .55, fade: 0, mess: .08, back: .28, wave: 1, mix: 0, hem: .085, crownv: .36, rise: .014, lean: .1, split: 14, frame: .45, layers: .06, halo: .004 },
