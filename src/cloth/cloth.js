@@ -72,8 +72,13 @@ export class Cloth {
   _shape() {
     if (this.half) { this.nedo.setSheet(this.half); this.half = null; this.stale = false; return; }
     const { gl, h, sheet, top } = this, x = restOf(sheet, h.rest, top.off), hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); this.collider.setShape(sheet, top, x, this.low);
+    this.home = d; this._put(d); this.collider.setShape(sheet, top, x, this.low);
     const A = areas(sheet, x); this.half = { n: sheet.n, tri: sheet.tri, rest: x, mass: A.map((a, i) => a * FABRIC[this.fabric][0] * (sheet.bend[i] > 3.5 ? 2 : 1)), bend: sheet.bend, hold: grip };
+  }
+  _put(d) { const { gl } = this; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); }
+  /** At bent legs a top may have a resting shape of its own (src/core/bend.js): then the sheet is drawn towards that. */
+  _lap() {
+    const L = this.h.bend?.sheet(this.top, this.sheet) || null; if (!L && !this.lap) return; const d = this.home.slice(); if (L) for (let i = 0; i < this.sheet.n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] += L[i * 3 + k]; this.lap = !!L; this._put(d);
   }
   /** 0 = moves freely … 1 = goes with the skeleton. Cloth under long hair is held as well: the strands lie on the resting drape. */
   _hold(x) {
@@ -112,7 +117,7 @@ export class Cloth {
   _wake() { const { gl, rt, h } = this, vp = [0, 0, SW, this.rows], keep = this.state === 'asleep' ? 1 : 0, U = { ...this._uni(), tOff: rt.off.tex[0] }; h.bonesLast.upload(); fullscreen(gl, this.p.target, rt.t[this.flip], { ...U, uKeep: 0 }, vp); fullscreen(gl, this.p.target, rt.start, { ...U, uKeep: keep }, vp); h.bones.bind(); this.nedo.reset(rt.start.tex[0]); if (!keep) this.collider.reset(); this.calm = 0; this.state = 'awake'; }
   _run(dt, far) {
     const { gl, rt, p, nedo, collider } = this, E = this._effort, n = max(clamp(ceil(dt / E.h - .05), 1, E.most), ceil(far / REACH)), h = dt / n, vp = [0, 0, SW, this.rows], was = rt.t[this.flip], now = rt.t[this.flip ^= 1], k = 1 + 6 * smooth(.5, LINGER, this.calm), late = smooth(.2, 1.2, this.calm), back = 1 + 1.3 * late; // settles down, slides more easily and finds back into the drape before it goes to sleep
-    this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
+    this._lap(); this.h.normals(0, collider.rows); fullscreen(gl, p.target, now, { ...this._uni(), tOff: rt.off.tex[0], uKeep: 0 }, vp); let a = was.tex[0];
     for (let i = 1; i <= n; i++) {
       const b = i === n ? now.tex[0] : rt.s[i & 1].tex[0]; if (i < n) fullscreen(gl, p.mix, rt.s[i & 1], { tA: was.tex[0], tB: now.tex[0], uF: i / n }, vp);
       fullscreen(gl, p.push, rt.push, { tX: nedo.tex, tP: nedo.prevTex, tT: b, tTP: a, tG: now.tex[1], uH: h, uDrag: DRAG * k, uDrop: DROP }, vp); collider.find(nedo.tex, b, i / n, 1 / n, THICK, this.rows);

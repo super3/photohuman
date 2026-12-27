@@ -54,13 +54,13 @@ export async function create(engine) {
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit, bends: m.bend && (() => fetchBytes(`${base}${id}_bend.bin`).then(buf => ({ meta: m.bend, buf }))) /* its folds at bent legs, asked for by src/core/bend.js when they are needed */ };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
   /** Frees what has not been worn for longest, except the last few pieces. */
   function tidy() {
     for (const { id } of worn) { const p = cache.get(id); cache.delete(id); if (p) cache.set(id, p); } const off = [...cache.keys()].filter(id => !worn.some(g => g.id === id));
-    for (const id of off.slice(0, -SPARE)) { cache.get(id).then(g => { gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); if (g.fold !== engine.flatFold) freeTex(gl, g.fold); }, () => { }); cache.delete(id); }
+    for (const id of off.slice(0, -SPARE)) { cache.get(id).then(g => { gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); if (g.fold !== engine.flatFold) freeTex(gl, g.fold); g.bend?.free(); }, () => { }); cache.delete(id); }
   }
   let turns = 0;
   /** Puts on a set of garments, all at once. */
