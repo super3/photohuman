@@ -9,7 +9,7 @@ solve stand spot.py "stand 1" track=.003
 solve walk_1 walk.py 16 speed=1.13 vol=0 iter=400
 solve walk walk.py 20 sol/walk_1.npz speed=1.13 rate=5 jerk=.04 vt=.03 mu=1e-2
 solve walk_slow walk.py 20 sol/walk.npz speed=.8 rate=5 jerk=.04 vt=.03 mu=1e-2
-solve walk_fast walk.py 20 sol/walk.npz speed=1.5 rate=5.5 jerk=.05 vt=.02 skid=.15 mu=1e-2
+solve walk_fast walk.py 20 sol/walk.npz speed=1.5 rate=5.5 jerk=.05 vt=.02 skid=.15 sink=.48 toes=.47 mu=1e-2
 # running
 solve run_1 walk.py 16 speed=2.64 run=1 vol=0 iter=400
 solve run_2 walk.py 18 sol/run_1.npz speed=2.64 run=1 vt=.05 mu=1e-2 iter=250
