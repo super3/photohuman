@@ -13,6 +13,7 @@ def toes(B,x,z,o):
     f=1 if o=='r' else -1; r={}
     for n in('in','out','toe'): bd,c,rd=B.site[n+'_'+o]; r[n+'_'+o]=c*[1,0,1]+[x,-SINK2,z*f]
     return r
+BELLY=(.1353,.0674,0)                                    # front of the belly from the hips: stays 12 mm over the floor
 def places(B): return {**{k:v for o,f in(('r',1),('l',-1)) for k,v in {**{k:v for k,v in palm(HANDS['x'],HANDS['z']*f,HANDS['out'],o).items() if k[:3]!='tip'},**toes(B,FEET['x'],FEET['z'],o)}.items()}}
 def poses(B,R=None):
     """top and bottom, as a guide: bent as little as possible so that hands and toes are in their places"""
@@ -38,7 +39,7 @@ if __name__=='__main__':
     def extra(s_,q,v,a,tau,o,p):
         """the depth, and how far the elbows stand off"""
         K=o['K']; sh=K['upperarm_r']['pos']; u=K['forearm_r']['pos']-sh; u=u/ca.norm_2(u); hip=K['thigh_r']['pos']; d=hip-sh; d=d/ca.norm_2(d); hd=K['head']['R'][:,0]; look=(hd[1]-p[2])
-        return g_('depth',.1)*((sh[1]-p[0])/.01)**2+g_('flare',.02)*p[1]*((ca.dot(u,d)-np.cos(rad(FLARE)))/.05)**2+.05*(look/.1)**2,[],[]
+        return g_('depth',.1)*((sh[1]-p[0])/.01)**2+g_('flare',.02)*p[1]*((ca.dot(u,d)-np.cos(rad(FLARE)))/.05)**2+.05*(look/.1)**2,[(K['pelvis']['pos'][1]+ca.dot(K['pelvis']['R'][1,:].T,ca.DM(BELLY)))*10],[.12]
     xp=lambda t:np.c_[y0-DROP*deep(t),deep(t)**2,np.full(len(t),-.50)]
     m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),effort=g_('effort',1),acc=g_('acc',.02),stay=g_('stay',2)),extra=extra,xp=xp,nx=3,loop=True)
     if ini: m.start(ini[0])
