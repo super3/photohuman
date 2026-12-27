@@ -3,15 +3,17 @@
 import { Program, Block, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { rotAbout, ident } from './math.js';
 import { Heel } from './heel.js';
+import { qmul, qinv, qrot, qvec, qaxis } from './legs.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 const MATS = 70, DEG = Math.PI / 180;       // joints and helpers together, see _rig()
+const SOCKET = [-.010, .027, .010], CENTRE = [.75440, .17365, .63302];   // on the left: metres from the arm joint of the skeleton to the middle of the shoulder joint; the middle of where arms point when they are raised (100 degrees up, 40 to the front), see _upper()
 /** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton. */
 export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}];};\n`;
-/** Skinning. CLOTH: a top that moves. BEND: corrections for bent legs (src/core/bend.js), at most that many at a time, pairs of weight and layer in uBend. */
+/** Skinning. CLOTH: a top that moves. BEND: corrections for bent legs and raised arms (src/core/bend.js), at most that many at a time, pairs of weight and layer in uBend. */
 export const SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -42,6 +44,8 @@ function bend(m, x, y, z, p, at, o) {
   const a0 = t * x * x + c, a1 = t * x * y + s * z, a2 = t * x * z - s * y, b0 = t * x * y - s * z, b1 = t * y * y + c, b2 = t * y * z + s * x, c0 = t * x * z + s * y, c1 = t * y * z - s * x, c2 = t * z * z + c, d0 = X - a0 * X - b0 * Y - c0 * Z, d1 = Y - a1 * X - b1 * Y - c1 * Z, d2 = Z - a2 * X - b2 * Y - c2 * Z;
   for (let i = 0; i < 3; i++) { const u = m[i], v = m[4 + i], w = m[8 + i]; o[i] = u * a0 + v * a1 + w * a2; o[4 + i] = u * b0 + v * b1 + w * b2; o[8 + i] = u * c0 + v * c1 + w * c2; o[12 + i] = u * d0 + v * d1 + w * d2 + m[12 + i]; } o[3] = o[7] = o[11] = 0; o[15] = 1;
 }
+/** The shortest turn from direction a to direction b. */
+function least(a, b) { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l = Math.hypot(x, y, z, w) || 1; return [x / l, y / l, z / l, w / l]; }
 export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {
@@ -53,6 +57,8 @@ export class Human {
     this.personBase = a.base.slice(); this.personJoints = a.joints.slice(); this.personEyes = m.eyes.map(e => e.slice());
     this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this._skeleton(m);
+    this.socket = 0;                         // 0 to 1, for movements: how much arms are raised as a shoulder does it, see _upper()
+    this.arms = ['left', 'right'].map((s, k) => { const j = this.jointIndex[s + '_arm'], m = v => v.map((x, c) => c || !k ? x : -x), hang = [6, 7, 8].map(c => -a.axes[j * 9 + c]), C = m(CENTRE); return { at: j * 3, off: m(SOCKET), p: new Float32Array(3), hang, centre: C, to: least(hang, C), way: hang, twist: 0 }; });
     this.pose = new Float32Array(this.nJ * 3); // axis-angle per joint, in rest (world-aligned) axes; all zero = standing
     this.held = new Map(); this.feet = null;   // what hold() holds; who bends the legs so that the feet stay where they stand (src/acting/feet.js)
     this.bend = this.bending = null;         // corrections for bent legs, see _bent()
@@ -192,16 +198,23 @@ export class Human {
   /** Pose -> matrices: the joints, parents first, then the helpers. A helper stands where its joint stands but has only a share of a turn about the length of the limb, so a leg turned outwards or a hand turned over twists evenly instead of wringing at one place. */
   _rig() {
     const { J, parents: N, joints: p, pose: q, root: r } = this; this.prevHead.set(this.head);
-    for (let j = 0, o = 0; j < this.nJ; j++, o += 3) if (N[j] >= 0) bend(J[N[j]], q[o], q[o + 1], q[o + 2], p, o, J[j]); else { const m = rotAbout(q.subarray(o, o + 3), p.subarray(o, o + 3), J[j]); m[12] += r[0]; m[13] += r[1]; m[14] += r[2]; }
-    for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
+    if (this.socket) this.arms.forEach(a => this._upper(a));
+    for (let j = 0, o = 0; j < this.nJ; j++, o += 3) if (N[j] >= 0) { const a = this.socket && this.arms.find(a => a.at === o); bend(J[N[j]], q[o], q[o + 1], q[o + 2], a ? a.p : p, a ? 0 : o, J[j]); } else { const m = rotAbout(q.subarray(o, o + 3), p.subarray(o, o + 3), J[j]); m[12] += r[0]; m[13] += r[1]; m[14] += r[2]; }
+    for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, arm = this.socket && of === by && this.arms.find(a => a.at === o), d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = arm ? share * arm.twist : d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
     this.head.set(J[5]);
+  }
+  /** A raised arm. It turns about the middle of the shoulder joint; the arm joint of the skeleton lies lower and further out, which makes no difference with the arm down, but overhead the arm would grow out of the edge of the shoulder. And the skin at its top lies the same whichever way the arm has come:
+   *  how it is turned about its length is counted from the middle of where arms go, not from the hanging arm, or it would wring overhead. Leaves the point it turns about, where it points, seen from the chest, and the turn about its length that is spread along it. */
+  _upper(a) {
+    const { pose: q, joints: p } = this, o = a.at, x = a.hang, t = this.parents[o / 3] * 3, on = this.socket; for (let k = 0; k < 3; k++) a.p[k] = p[o + k] + a.off[k] * on; const A = qvec([q[o], q[o + 1], q[o + 2]]), Q = qmul(qvec([q[t], q[t + 1], q[t + 2]]), A), d = a.way = qrot(Q, x), r = q => 2 * Math.atan2(-(q[0] * x[0] + q[1] * x[1] + q[2] * x[2]), q[3]), s = r(A), n = r(qmul(qinv(qmul(least(a.centre, d), a.to)), Q)), w = v => v - 2 * Math.PI * Math.round(v / (2 * Math.PI)); a.twist = w(s) + w(n - s) * on;
   }
   /** Where legs are bent, flesh and trousers get the shape that turning joints cannot give them (src/core/bend.js). Code and numbers are fetched when a knee first passes 20 degrees or a thigh 25: more than anybody does who just stands about. Gives what has to be skinned once more. */
   _bent(dt) { if (this.bend) return this.bend.frame(dt); const q = this.pose, I = this.jointIndex, past = (n, a) => { const o = I[n] * 3; return q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2 > (a * DEG) ** 2; }; if (!this.bending && (past('left_knee', 20) || past('right_knee', 20) || past('left_leg', 25) || past('right_leg', 25))) this.bends(); return []; }
-  /** Fetches them ahead of time, for whoever knows that the legs are going to move. A failed download is tried again after a while. */
-  bends() { return this.bending ||= import('./bend.js').then(m => new m.Bend(this).load()).then(b => { this.bend = b; }).catch(e => { console.warn('bent legs: ' + e.message); setTimeout(() => { this.bending = null; }, 6000); }); }
+  /** Fetches them ahead of time, for whoever knows that the legs are going to move; `arms`: shoulders and elbows too, only movements have a use for them. A failed download is tried again after a while. */
+  bends(arms) { const b = this._bends(); return arms ? b.then(() => this.bend?.arms()) : b; }
+  _bends() { return this.bending ||= import('./bend.js').then(m => new m.Bend(this).load()).then(b => { this.bend = b; }).catch(e => { console.warn('bent legs: ' + e.message); setTimeout(() => { this.bending = null; }, 6000); }); }
   /** Resolves when all that the present pose needs has arrived: a photo waits for it. */
-  async ready() { await this.bending; await this.bend?.ready(); }
+  async ready() { await this.bending; await this.bend?.arming; await this.bend?.ready(); }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
     if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this.keep(); this.feet?.apply(); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };

@@ -23,13 +23,13 @@ class Run {
   stop() { return new Promise(r => this.steps.stop(r)); }
   layer(id, on) { this._begin(); this.p.layer(id, on); }
   set() { this.steps.set(); }
-  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(); this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
-  reset() { this.p.reset(); this.steps.reset(); this.bells?.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this._out(); }
+  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(true); this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
+  reset() { this.p.reset(); this.steps.reset(); this.bells?.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this.h.socket = 0; this._out(); }
   update(dt) {
     const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (!this.busy && !p.yaw || !A || !Q) return;
     dt = o.paused ? 0 : Math.min(dt, .1) * (o.slow ? .5 : 1); this._bind(); const was = p.id; this.steps.update(dt); p.update(dt);
     if (p.mode !== 'stand') { plant.update(p, dt); this.held = true; Q.free = p.free; if (!p.free) Q.hold(plant.goals); } else if (this.held) { plant.update(p, dt); this.held = false; Q.free = false; Q.hold(plant.goals); Q.hold(); }
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), R = p.root, l = p.leg; b.root[0] = (R[0] * c + R[2] * s) * l; b.root[1] = R[1] * l - (this.held ? plant.down : 0); b.root[2] = (R[2] * c - R[0] * s) * l; b.yaw = p.yaw; b.weight = p.weight; const kg = p.load || this.ix.moves[this.steps.next]?.load || 0, bar = this.bells?.update(kg, dt); b.hands = (p.hands[0] || p.hands[1] || this.palms.on) && this.palms.update(p.hands, dt) || bar ? this.lay : null;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), R = p.root, l = p.leg; b.root[0] = (R[0] * c + R[2] * s) * l; b.root[1] = R[1] * l - (this.held ? plant.down : 0); b.root[2] = (R[2] * c - R[0] * s) * l; b.yaw = p.yaw; b.weight = this.h.socket = p.weight; const kg = p.load || this.ix.moves[this.steps.next]?.load || 0, bar = this.bells?.update(kg, dt); b.hands = (p.hands[0] || p.hands[1] || this.palms.on) && this.palms.update(p.hands, dt) || bar ? this.lay : null;
     if (p.mode === 'stand' && !p.weight && p.calm() && !bar) this.busy = false; A.base = this.busy || p.yaw ? b : null; this._out(); if (was !== p.id) this.m.tell();
   }
   _out() { const { p, m } = this, s = m.state, P = s.planted, c = p.ix.moves[p.id]; m.place[0] = p.place[0]; m.place[1] = p.place[1]; s.id = c?.load && c.family || p.id /* one name for a movement that is there once for each weight, the same as in `list` */; s.phase = p.phase; s.speed = p.speed; s.weight = p.load; s.moving = p.mode !== 'stand'; P.left.heel = p.feet[0].heel; P.left.ball = p.feet[0].ball; P.right.heel = p.feet[1].heel; P.right.ball = p.feet[1].ball; P.leftHand = p.hands[0]; P.rightHand = p.hands[1]; }

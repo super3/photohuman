@@ -1,6 +1,6 @@
 // Thin WebGL2 layer: programs with named textures, render targets, a frame uniform block.
 export const F = {
-  RGBA32F: ['RGBA32F', 'RGBA', 'FLOAT'], RGBA16F: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], RG16F: ['RG16F', 'RG', 'HALF_FLOAT'], R16F: ['R16F', 'RED', 'HALF_FLOAT'],
+  RGBA32F: ['RGBA32F', 'RGBA', 'FLOAT'], RGBA16F: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], RGBA16D: ['RGBA16F', 'RGBA', 'FLOAT'] /* kept as halves, handed over as floats */, RG16F: ['RG16F', 'RG', 'HALF_FLOAT'], R16F: ['R16F', 'RED', 'HALF_FLOAT'],
   RGBA8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], RGBA8S: ['RGBA8_SNORM', 'RGBA', 'BYTE'], SRGB8: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], R8: ['R8', 'RED', 'UNSIGNED_BYTE'], RG8: ['RG8', 'RG', 'UNSIGNED_BYTE'],
   RGBA8UI: ['RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE'], RGBA32UI: ['RGBA32UI', 'RGBA_INTEGER', 'UNSIGNED_INT'], R11G11B10F: ['R11F_G11F_B10F', 'RGB', 'HALF_FLOAT'],
 };

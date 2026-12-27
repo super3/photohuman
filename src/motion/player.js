@@ -169,9 +169,12 @@ export class Player {
       const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] *= 1 - .75 * u;
     }
   }
-  /** Most movements know no collar bones: from 30 degrees on these take a sixth of an arm's lift, and the arm keeps its direction in the room. */
+  /** From 30 degrees on collar bone and shoulder take a fifth of an arm's lift, 24 degrees at most, and the arm keeps its direction in the room. Some movements bring collar bones of their own: these get what is missing. The shoulder blade turns further, by three tenths: that is in the shape of the raised arm (tools/bake_arms.py). */
   _girdle(O) {
-    const { Q } = this, own = this.mode === 'move' && this.clip?.meta.collar; /* this one has its own */ for (let k = 0; k < 2; k++) { const { shoulder: s, arm: a } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; quat(O, a, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = clamp((acos(clamp(-Q[5], -1, 1)) - .5236) / 6, 0, .349) * (own ? this.up[k * 2] : 1); if (up <= 0) continue; const fw = max(0, Q[6]); O[s] += 0; O[s + 1] += -f * up * .5 * fw; O[s + 2] += f * up; quat(O, s, Q, 8); inv(Q, 8, Q, 8); mul(Q, 8, Q, 0, Q, 12); axis(Q, 12, O, a); }
+    const { Q } = this; for (let k = 0; k < 2; k++) {
+      const { shoulder: s, arm: a } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; quat(O, s, Q, 8); quat(O, a, Q, 12); mul(Q, 8, Q, 12, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = min(max(0, acos(clamp(-Q[5], -1, 1)) - .5236) / 5, .42) - f * O[s + 2]; if (up <= 0) continue; const fw = max(0, Q[6]);
+      O[s + 1] += -f * up * .5 * fw; O[s + 2] += f * up; quat(O, s, Q, 8); inv(Q, 8, Q, 8); mul(Q, 8, Q, 0, Q, 12); axis(Q, 12, O, a);
+    }
   }
   /** Neck and head: the trunk's own swinging is taken back, and of what the movement turns the head away from straight ahead a share k is left. Gives the way she then faces. */
   face(k) {
