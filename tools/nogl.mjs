@@ -21,3 +21,5 @@ export async function wardrobe(h) {
   globalThis.Image ||= class { width = 1; height = 1; async decode() { } }; globalThis.fetch = async u => new Response(await read(String(u))); const engine = { gl: h.gl, human: h, base: '', params: {}, addDefaults(d) { for (const k in d) this.params[k] = { ...d[k] }; }, addMaterial() { }, addModule() { } }, c = await (await import('../src/clothes.js')).create(engine);
   return { c, engine, async wear(o) { Object.assign(engine.params.clothes, o); c.update(); await c.busy(); h.shape(); } };
 }
+/** Where vertex v is with the fingers as they are now: human.posed() leaves them at ease. */
+export function fingered(h, v, q = [0, 0, 0]) { const o = v * 4, c = h.cur, b = c[o + 3], was = [c[o], c[o + 1], c[o + 2]]; if (b) { const f = h.fingers[was[0] > 0 ? 0 : 1] * h.curlScale; c[o] += ((b & 255) - 128) * f; c[o + 1] += ((b >> 8 & 255) - 128) * f; c[o + 2] += ((b >> 16) - 128) * f; } h.posed(v, q); c.set(was, o); return q; }
