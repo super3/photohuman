@@ -26,7 +26,7 @@ void main(){vec4 c=textureLod(tDiff,vUV,0.);if(c.a<=0.||uScatter.r<=0.){o=c;retu
 export const COMPOSITE = `in vec2 vUV; layout(location=0) out vec4 o; layout(location=1) out vec4 oV; uniform sampler2D tDiff,tSpec,tAlb,tVel,tHair,tHairV,tDepth,tRoom,tRoomD,tFloor,tSole; uniform vec4 uBg,uFloor; /* turn and scale of the floor picture, height of the panorama's camera, how much of the picture is there */ uniform vec4 uRay[4]; /* right, up, ahead, eye */ uniform float uGnd; /* height of the floor */ uniform vec3 uLensF; /* aperture radius, 1 / focus distance, pixels per radian */ uniform float uWhite;/* brighter than this is white anyway, and would only make hard edges against it */
 uniform vec4 uSole[6]; /* each foot: from the floor to its picture in tSole; height of foot and of toes above the floor, see _feet() */ uniform vec2 uMid; /* the middle of the body on the floor */ uniform vec4 uBody[12]; /* thighs, shins, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${DECODE}
 #ifdef STAGE
-uniform vec4 uStage[3]; /* a plain studio in place of the room: colour, whether; lines on the floor, metres from one to the next; how far the floor has gone by, and went in this picture */
+uniform vec4 uStage[4]; /* a plain studio in place of the room: colour, how much of it; lines on the floor, metres from one to the next; how far the floor has gone by, and went in this picture; a ring on the floor: place, radius, strength */
 /* hairlines on the studio floor, everywhere about 1.3 pixels wide */
 float lines(vec2 p,vec2 gx,vec2 gy,float gap){vec2 w=max(sqrt(gx*gx+gy*gy),vec2(1e-6)),d=abs(fract(p/gap-.5)-.5)*gap/w,l=(1.-smoothstep(.25,1.15,d))*smoothstep(.22,.08,w/gap);return max(l.x,l.y);}
 #endif
@@ -50,7 +50,9 @@ void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.)
   if(low&&b.a>0.){vec3 f=textureLod(tEnvSpec,envRot(normalize(F-vec3(0,uGnd+uFloor.z,0))),0.).rgb;/* until the picture of the floor is there */if(uFloor.w>0.){mat2 M=mat2(uFloor.x,uFloor.y,-uFloor.y,uFloor.x);float k=max(1.,uLensF.x*abs(uLensF.y-1./h)*uLensF.z*1.6);f=mix(f,dec(textureGrad(tFloor,M*g+.5,M*gx*k,M*gy*k).rgb),uFloor.w);}c+=min(f*uEnvRot.z,vec3(uWhite))*b.a*S;}
   c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v))*S,c,uBg.a);vec3 p=low&&(b.a>.5||uBg.a<.5)?F:e+d/max(textureLod(tRoomD,vUV,0.).r,2e-3);
 #ifdef STAGE
-  vec3 q0=p;{float far=length(F.xz);c=uStage[0].rgb*S;if(low){c*=1.+.06*exp(-far*far*.12);c=mix(c,c*uStage[1].rgb,lines(F.xz+uStage[2].xy,gx,gy,uStage[1].w)*smoothstep(9.,3.,far));q0.xz+=uStage[2].zw;}}
+  vec3 q0=p;{float far=length(F.xz),k=uStage[0].a;c=mix(c,uStage[0].rgb*S,k);if(low){c*=1.+.06*k*exp(-far*far*.12);c=mix(c,c*uStage[1].rgb,lines(F.xz+uStage[2].xy,gx,gy,uStage[1].w)*smoothstep(9.,3.,far));
+   if(uStage[3].w>0.){vec2 q=F.xz-uStage[3].xy;float r=length(q),w=length(vec2(dot(gx,q),dot(gy,q)))/max(r,1e-3);c=mix(c,luma(c)>.12?c*.5:c*2.+.03,uStage[3].w*(1.-smoothstep(.006,.006+w*1.5,abs(r-uStage[3].z))));}
+   if(k>.5||uBg.a<.5)q0.xz+=uStage[2].zw;}}
 #else
 #define q0 p
 #endif

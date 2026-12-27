@@ -48,7 +48,7 @@ export class Engine {
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');      // many phones cannot smooth 32-bit textures: sampling one with 'linear' would read black
     for (const e of ['OES_texture_float_linear', 'EXT_float_blend', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(e);
     this.params = structuredClone(DEFAULTS); this.materials = []; this.modules = []; this.time = 0; this.frameNo = 0; this.reset = true;
-    this.stage = null; /* a plain studio in place of the room: { color, line: what the lines on its floor take away, gap: metres between them } */ this.camera = { target: [0, 1.545, .02], yaw: 0, pitch: 2, dist: 1.12, fov: 23 }; this.focus = null; this.part = null; /* the frame of a photo inside the live picture, which gets the dark corners then (uPart in post.glsl.js); null: all of it */
+    this.stage = null; /* a plain studio in place of the room: { color, line: what the lines on its floor take away, gap: metres between them, mix: how much of it (1), ring: [x, z, radius, strength] marks a place, counted like engine.motion.place } */ this.camera = { target: [0, 1.545, .02], yaw: 0, pitch: 2, dist: 1.12, fov: 23 }; this.focus = null; this.part = null; /* the frame of a photo inside the live picture, which gets the dark corners then (uPart in post.glsl.js); null: all of it */
     this.block = new Block(gl, 'Frame', FRAME_FIELDS); this.prefix = this.block.glsl + COMMON;
     this.dummy3D = texture(gl, 1, 1, 'R8', new Uint8Array([0]), { target: gl.TEXTURE_3D, depth: 1 }); this.white = solid(gl, [255, 255, 255, 255]); this.black = solid(gl, [0, 0, 0, 0]);
     this.hairVolume = { tex: this.dummy3D, matrix: M.ident(), density: 0, reach: .06, on: false }; // set by the hair module
@@ -169,7 +169,7 @@ export class Engine {
     // scattering radius: red travels furthest
     const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0011 * k, .00046 * k, .00023 * k, this.pxPerM] });
     // what is behind the person comes before the hair pass, because glasses show it too
-    const T = this.stage, room = P.backdrop === 'room' && !T ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
+    const T = this.stage, room = P.backdrop === 'room' && !(T && (T.mix ?? 1) >= 1) ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
     if (room > 0 && !photo?.i && (photo || this.room.key !== key)) { this.room.key = key; this.room.draw(R, this.env.cur, enc, { ...V, width: w, lens: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], white: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05) }); }
     const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = hair.length && P.layers.hair > .005;
     if (useHair) {
@@ -179,10 +179,11 @@ export class Engine {
       for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    fullscreen(gl, T ? this.staged ||= new Program(gl, 'COMPOSITE/STAGE', FULL_VS, this.prefix + POST.COMPOSITE, { STAGE: 1 }) : this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c, ...(T && { uStage: [...T.color, 1, ...T.line, T.gap, ...this._way()] }) });
+    fullscreen(gl, T ? this.staged ||= new Program(gl, 'COMPOSITE/STAGE', FULL_VS, this.prefix + POST.COMPOSITE, { STAGE: 1 }) : this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c, ...(T && { uStage: this._studio(T) }) });
   }
   /** In a movement that lies down the box for the shadows is over the whole body, not only over the head. */
   _middle(e) { const H = this.human; return !this.acting?.base ? e : e.map((x, k) => { const a = H.J[0][12 + k] + H.J[0][k] * H.joints[0] + H.J[0][4 + k] * H.joints[1] + H.J[0][8 + k] * H.joints[2] + (k === 1 ? 0 : H.eyes[0][k] - H.joints[k]); return (x + a) / 2; }); }
+  _studio(T) { const w = this._way(), r = T.ring; return [...T.color, T.mix ?? 1, ...T.line, T.gap, ...w, ...(r ? [r[0] - w[0], r[1] - w[1], r[2], r[3]] : [0, 0, 0, 0])]; }
   /** How far the floor has gone by under somebody who walks (src/motion.js), and how far in this picture, for lines on it. */
   _way() { const p = this.motion?.place || [0, 0], w = this.way ||= [...p]; if (this.reset) { w[0] = p[0]; w[1] = p[1]; } const o = [...p, p[0] - w[0], p[1] - w[1]]; w[0] = p[0]; w[1] = p[1]; return o; }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */

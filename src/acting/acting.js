@@ -45,7 +45,7 @@ export class Acting {
       C('Performances', { label: '', name: 'Performances', type: 'choice', cols: 2, options: [...this.performances.map(p => ({ value: p.id, label: p.label })), { value: 'stop', label: 'Stop' }], get: () => this.playing, set: v => { v === 'stop' ? this.stop() : this.play(v); } }),
       C('Feeling', { key: 'acting.feeling', label: '', name: 'Feeling', type: 'choice', cols: 2, options: opt(Object.keys(FEELINGS).map(k => [k, k])) }), C('Feeling', { key: 'acting.strength', label: 'Strength', type: 'range', min: 0, max: 1.5, step: .01 }),
       C('Feeling', { key: 'acting.gaze', label: 'Eyes', type: 'choice', cols: 3, options: opt([['viewer', 'At you'], ['around', 'Around'], ['ahead', 'Ahead']]) }), C('Feeling', { key: 'acting.alive', label: 'Alive', type: 'toggle', hint: 'Breathing, blinking and small movements' }),
-      ...MUSCLES.map(([k, label, , two]) => C('Muscles', { key: 'acting.muscles.' + k, label, type: 'range', min: two ? -1 : 0, max: 1, step: .01 })),
+      ...MUSCLES.map(([k, label, , two]) => C('Face muscles', { key: 'acting.muscles.' + k, label, type: 'range', min: two ? -1 : 0, max: 1, step: .01 })),
     ];
   }
   // ---- what the page can ask for ----
