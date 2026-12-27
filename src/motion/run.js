@@ -24,7 +24,7 @@ class Run {
   layer(id, on) { this._begin(); this.p.layer(id, on); }
   set() { this.steps.set(); }
   _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(true); this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
-  reset() { this.p.reset(); this.steps.reset(); this.bells?.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this.h.socket = this.base.fist = 0; this._out(); }
+  reset() { this.p.reset(); this.palms.reset(); this.steps.reset(); this.bells?.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this.h.socket = this.base.fist = 0; this._out(); }
   update(dt) {
     const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (!this.busy && !p.yaw || !A || !Q) return;
     dt = o.paused ? 0 : Math.min(dt, .1) * (o.slow ? .5 : 1); this._bind(); const was = p.id; this.steps.update(dt); p.update(dt);

@@ -25,7 +25,7 @@ export class Player {
   }
   /** At rest, facing the front, no way gone. */
   reset() {
-    this.clear?.forget(this); this.mode = 'stand'; this.id = 'stand'; this.phase = this.speed = this.weight = this.yaw = 0; this.ended = false; this.aim = null; this.queue = []; this.clip = null; this.part = this.out1 = ''; this.leaving = false; this.free = false; this.fresh = this.offOn = false; this.wantUp = 0; for (const a of [this.pose, this.root, this.out, this.last, this.vel, this.off, this.offV, this.went, this.place, this.arm, this.look, this.up, this.effort]) a.fill(0);
+    this.clear?.forget(this); this.mode = 'stand'; this.id = 'stand'; this.phase = this.speed = this.weight = this.yaw = 0; this.ended = false; this.aim = null; this.queue = []; this.clip = null; this.part = this.out1 = ''; this.leaving = false; this.free = false; this.fresh = this.offOn = false; this.wantUp = this.load = 0; this.hands.fill(false); this.flat.fill(0); for (const a of [this.pose, this.root, this.out, this.last, this.vel, this.off, this.offV, this.went, this.place, this.arm, this.look, this.up, this.effort]) a.fill(0);
     this.g = { phi: 0, from: 0, to: 0, a: 0, s: 0, prep: -1, first: 0, k: 0, last: false, A: { a: 0, d: 0, s: 0, r: 1, yaw: 0, b: 0 }, B: null, M: null }; this._rest();
   }
   _rest() { for (const f of this.feet) { f.down = f.heel = f.ball = f.toe = true; f.flat = f.set = 1; f.u = f.tip = 0; } }
