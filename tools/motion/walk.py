@@ -82,6 +82,7 @@ if __name__=='__main__':
         if run:
             if z>off+late: S+=[(k,i,NO,0) for i in(3,4,5)]
             if .05<z<off-.06: S.append((k,4,0.,ANY))
+            if z<.12: S.append((k,3,NO,g('sink',.42)))          # cm in the floor: no hard heel
             if .03<z<off-late: S.append((k,5,0.,ANY))
             if z<.485: S+=[(k,i,NO,-.1 if z>.46 else -.9 if z>.42 else -1.5) for i in(6,7,8)]          # the coming foot stays clear of the floor until it lands
         else:
