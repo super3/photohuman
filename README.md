@@ -10,6 +10,7 @@
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
+- **They move.** They walk, run, squat, jump, bend, do push-ups and lift dumbbells (tab Moves). Click the floor and they walk there. Every movement is worked out from body weight, joints and muscles, not recorded.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
 - **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device. The face of people made from a photo stays free.
 - **Change everything.** Face, body, skin, eyes, 20 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
@@ -59,7 +60,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 Good to know before you put somebody into a game:
 
 - There is no skin under the clothes. Taking them off, or putting on others, shows holes.
-- The arms hang down (not a T-pose). There are no finger joints and no animations.
+- The arms hang down (not a T-pose). Legs, feet and fingers have joints. There are no animations.
 - Somebody with a lot of hair has up to 420,000 triangles, most of them in the hair.
 - The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
 - Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
