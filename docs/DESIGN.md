@@ -117,6 +117,7 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | cloth solver | `src/cloth/nedo.js`, `assets/cloth/nedo.bin`, `tools/{convert_nedo,cloth_ref,test_cloth}.py`, `tools/run_cloth.mjs` |
 | glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
 | earrings | `src/earrings.js`, `src/jewels.js`, `src/readearrings.js`, `src/materials/jewel.js` |
+| motion | `src/motion.js`, `src/motion/*`, `assets/motion/*` |
 | acting | `src/acting/*`, `src/core/legs.js`, `vendor/*`, `assets/voice/*` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
 
@@ -166,6 +167,20 @@ Only tops move. The solver never sees the garment that is drawn but a coarse she
 
 ### Movements (`src/acting/`)
 `motions.js` lists what can be asked for: `at(t)` moves the head, `body(t)` the rest. `body.js` turns the channels of `body` (twist, bow, side, arms, elbows, collarbones …) into joint angles; each channel is a target with a spring of its own, soft for the arms, so they trail behind the trunk. The pelvis takes a third of a twist and nearly half of a bow (and goes back 12 cm per radian of it, so nobody tips over), and it tilts with the weight; the feet stay where they stand and the legs follow ("Feet that stand" under "Skeleton"). While the legs are in the picture the weight goes over to one leg for all to see; in a portrait the sway stays small. What is held from outside (`human.hold()`) comes after all of it, before the gaze is worked out. Gaze and head aim in the frame of the turned chest (`Body.frame`), so the person keeps looking at the viewer while the trunk turns. The same springs carry the small shifts of weight while somebody just stands there.
+
+### Walking and exercise (`src/motion.js`, `src/motion/`)
+People can walk, run, go to a place and do exercises. `src/motion.js` is all that is loaded with the page; code and files come with the first wish, and until then nothing here is asked for, drawn or counted.
+
+- **Where the movements come from**: `assets/motion/` holds them as small packed files (`index.json` lists them), worked out by a solver of our own from the laws of mechanics. No recording is played back. Where a published average of many people guided the solver, its source is written down with the solver.
+- **Interface**: `engine.motion.play(id, { speed, weight })`, `stop()`, `goTo([x, z])`, `face(yaw)`, `layer('arms_up', on)`, `set({ speed, weight, paused, slow })`, `reset()`; `list` for a menu, `state` (id, phase, speed, moving, which parts of the feet stand), `effort` (0 to 1 for each group of muscles, left and right), `on('change', f)`. The promise of `play` comes true when the movement has begun, that of `goTo` when she stands at the place.
+- **She stays where she is and the world moves.** `motion.place` = how far she has come, in metres. Whoever draws a floor shifts it by that. Her heading is real: it is part of the turn of the hips.
+- **Order in a picture**: `motion.update()` works out pose, root and one goal for each foot, sets `engine.acting.base` and calls `human.feet.hold()`; `acting.update()` puts breath, feeling and gaze on top of the base; `human.update()` bends the legs so that the feet stand on their goals.
+- **`player.js`** (pure, runs in Node): what the body does now. Walk and run are one movement whose speed changes from step to step: two neighbouring speeds are mixed at equal phase. A step is `{ a, d, s, r, yaw }`: how much of the walk the body does at its end, how much of the way it goes, which speed, how quick, which heading. Setting off, stopping, turning and changing between walk and run are made of such steps. Between two other movements nothing is cross-faded: the difference in pose and speed is kept and dies away, in .3 s, for the arms in .5 s.
+- **`steps.js`**: decides at every landing how the next steps will be. To a place she first turns, head, chest, then feet, at most 42 degrees a step, then walks, and the last step sets the feet side by side.
+- **`plant.js`**: a foot stays where it came down, held first by the heel, then by the tip of the toes, over which it rolls off. Its height comes from the outline of the sole or shoe she really wears. What is missing is made up for on the way through the air, so that it comes down where the body will need it. If a leg would be too short the heel comes up a little earlier, and the pelvis goes down by at most 3 cm. `palms.js` does the same for hands on the floor.
+- **Other bodies**: the way of the pelvis and the length of the steps grow with the length of the legs.
+- **A plain studio** in place of the room: `engine.stage = { color, line, gap }` (linear colours; `line` = what is left of the floor's light on a line, all 1 for no lines; `gap` = metres from line to line), or null. The lines go by with `motion.place`.
+- `node tools/test_motion.mjs` checks all this on five bodies without a browser.
 
 ### Voice
 `engine.acting.say(text, {voice})` speaks any English text on the device; `play('speech')` plays the recorded speech of the chosen voice, which needs no model.

@@ -45,6 +45,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `shot.mjs` | a still of the app without a window, for tests |
 | `test_rig.mjs` (with `nogl.mjs`) | checks of the skeleton in a second and without a browser: what the angles of a joint mean, limits, mirror images, weights of body and clothes. `nogl.mjs` is the body in plain Node, without a graphics chip, for other tests as well |
 | `test_legs.mjs` | the same for standing on two feet: legs reach their feet from wherever the pelvis is, a standing foot does not move by a tenth of a millimetre in a minute of idle life or while somebody turns once round, steps, and what is held from outside |
+| `test_motion.mjs` | the same for walking, running and exercises on five bodies: feet that stand do not slide, nothing goes into the floor, no joint jumps when movements change at any moment (2,000 times), 200 places are reached. Two minutes; `short` takes seconds, `only=rosa` one body |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
