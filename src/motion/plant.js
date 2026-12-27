@@ -1,6 +1,7 @@
 // Puts the feet of a movement on the floor. The movement says how the body moves and when heel and ball of each foot stand; from then on the foot stays where it came down, first on the heel, then on the ball while the heel lifts,
 // and on the way through the air what was missing is made up for. The result is one goal per foot for human.feet.hold(), which bends the legs (src/acting/feet.js, src/core/legs.js).
 import { follow } from './player.js';
+import { Clear } from './clear.js';
 import { quat, mul, inv, about, rot, axis, wrap, soft } from './turn.js';
 const { sin, cos, atan2, asin, sqrt, min, max, abs, hypot, PI } = Math, SIDES = ['left', 'right'], clamp = (x, a, b) => min(b, max(a, x));
 const WAY = ['x', 'y', 'z', 'yaw'];
@@ -51,13 +52,14 @@ export class Plant {
   /** Through the air: the movement's own way, and what is missing at its beginning and its end. */
   _flies(k, f, own, u, c) {
     const n = f.now, a = f.from, g = this._goal(f, u), e = soft(u), b = 1 - e, s = 1 - soft(u / .45); n.x = own.x + a.x * b + g.x * e; n.z = own.z + a.z * b + g.z * e; n.yaw = own.yaw + a.yaw * b + g.yaw * e; n.pitch = own.pitch + a.pitch * s; n.roll = own.roll + a.roll * s; n.lift = max(0, max(0, own.lift) + a.lift * (1 - soft(u / .65))); n.y = own.y + a.y * b + g.y * e;
+    const over = soft((u - .5) * 2) * this._most(0, n.lift - .62, .12); n.lift -= over; n.pitch -= over; // whoever comes down on bent toes (push-up) has them already as they will stand, see _roll()
     this._set(k, n); n.y = max(n.y, this._over(k) + (CLEAR + (c.high || 0)) * sin(PI * u) ** 2);
   }
   /** Where the foot is going comes with the plan, and the plan may change on the way. The later it does, the less of it this foot can still follow, and it bends its way without a jump. */
   _aims(k, p, f, u) { const old = f.old ||= {}, first = f.stamp < 0, g = this._goal(f, u); for (const n of WAY) old[n] = g[n]; f.stamp = p.stepNo; this._landing(k, p, f); f.since = first ? 0 : min(.999, u); const t = f.to, w = 1 - soft(f.since); if (first) for (const n of WAY) old[n] = t[n]; else for (const n of WAY) t[n] = old[n] + (n === 'yaw' ? wrap(t[n] - old[n]) : t[n] - old[n]) * w; }
   _goal(f, u) { const o = f.goal ||= {}, a = soft(f.since || 0), k = clamp((soft(u) - a) / (1 - a), 0, 1), b = f.old || f.to; for (const n of WAY) o[n] = b[n] + (f.to[n] - b[n]) * k; return o; }
   _heel(k, f) { const { T, v } = this, n = f.now, H = this.legs[k].heel; this._set(k, n); rot(T, 12, H[0], H[1], H[2], v); n.x = f.lock[0] - v[0]; n.z = f.lock[1] - v[2]; }
-  _knows(p) { if (this.src) return; this.srcHips = p.at.hips; this.src = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(n => p.at[s + '_' + n])); p.fit = c => this.level(c, p); }
+  _knows(p) { if (this.src) return; this.srcHips = p.at.hips; this.src = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(n => p.at[s + '_' + n])); p.fit = c => this.level(c, p); p.clear = new Clear(this.h); /* hands beside the hips, not in them */ }
   /** How much higher the pelvis has to be than in the file, in leg lengths, so that with these legs and shoes the sole is on the floor and not in it: the mean over the time in which the floor carries the foot. */
   level(c, p) { this._knows(p); if (c.fits === this.seen) return; c.fits = this.seen; c.rise = 0; const P = this._P ||= new Float32Array(p.nP), R = this._R ||= new Float32Array(3), o = this._o; let s = 0, n = 0; this.down = 0; for (let i = 0; i < 24; i++) { p._pick(c, i / 24, P, R, null); for (let k = 0; k < 2; k++) { const w = max(0, c.buf[c.a - 9 + k * 5]); if (w < .2) continue; this._own(k, P, R, 0, o); o.lift = max(0, o.lift); this._set(k, o); s += w * (o.y - this._over(k)); n += w; } } c.rise = n ? clamp(-.7 * s / n / this.leg, -.02, .02) : 0; }
   /** One picture. p: the player, after its update. Leaves `goals` for human.feet.hold(), seen from where the person is drawn (the world has gone back by p.place), and `down`, how far the pelvis has to come down. */

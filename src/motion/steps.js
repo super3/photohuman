@@ -10,11 +10,12 @@ export class Steps {
   constructor(player, opts = {}) { this.p = player; this.opts = opts; this.reset(); player.plan = () => this._plan(); }
   reset() { this.wish = null; this.next = null; this._done(); this.p.queue = []; }
   _done(f) { const g = this.done; this.done = f || null; g?.(); }
-  play(id, done) { this._done(done); const p = this.p; if (p.onFoot(id)) { this.wish = { go: id }; this.next = null; if (p.mode === 'gait') { this._done(); p.id = id; } } else { this.wish = null; this.next = id; } this._ask(); }
+  play(id, done) { this._done(done); const p = this.p; if (p.onFoot(id)) { this.wish = { go: id }; this.next = null; if (p.mode === 'gait') { this._done(); p.id = id; } } else { this.wish = null; this.next = p.pick(id, this.opts.weight ?? NaN); } this._ask(); }
   stop(done) { this._done(done); this.wish = null; this.next = null; if (this.p.mode === 'stand') return this._done(); this._ask(); }
   /** to: place in metres, or null to stay; yaw: the heading to end with, or undefined. */
   goTo(to, yaw, done) { this._done(done); this.wish = { to: to ? [to[0], to[1]] : [...this.p.place], yaw, turn: !to }; this.next = null; if (!to && abs(wrap(yaw - this.p.yaw)) < .02) { this.wish = null; return this._done(); } this._ask(); }
-  set() { this.p.setLoad(this.opts.weight); }
+  /** Another weight: what is made once for each weight ends its turn with the arms hanging, and goes on with the other one. */
+  set() { const p = this.p, w = this.opts.weight; if (w != null && p.mode === 'move' && !this.next && !this.wish) { const n = p.pick(p.ix.moves[p.id]?.family, w); if (n && n !== p.id && p.clips[n]) { this.next = n; p.leave(); return; } } p.setLoad(w); }
   /** A new wish: a step that has only just begun is still changed. */
   _ask() { const p = this.p, g = p.g; if (p.mode === 'gait' && g.prep < 0 && g.B && !g.last && (g.phi - g.from) / (g.to - g.from) < .3 && !this.wish?.go) p.replan(); if (p.mode === 'move') p.leave(); }
   update() {

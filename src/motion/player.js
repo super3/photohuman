@@ -25,16 +25,20 @@ export class Player {
   }
   /** At rest, facing the front, no way gone. */
   reset() {
-    this.mode = 'stand'; this.id = 'stand'; this.phase = this.speed = this.weight = this.yaw = 0; this.ended = false; this.aim = null; this.queue = []; this.clip = null; this.part = this.out1 = ''; this.leaving = false; this.free = false; this.fresh = this.offOn = false; this.wantUp = 0; for (const a of [this.pose, this.root, this.out, this.last, this.vel, this.off, this.offV, this.went, this.place, this.arm, this.look, this.up, this.effort]) a.fill(0);
+    this.clear?.forget(this); this.mode = 'stand'; this.id = 'stand'; this.phase = this.speed = this.weight = this.yaw = 0; this.ended = false; this.aim = null; this.queue = []; this.clip = null; this.part = this.out1 = ''; this.leaving = false; this.free = false; this.fresh = this.offOn = false; this.wantUp = 0; for (const a of [this.pose, this.root, this.out, this.last, this.vel, this.off, this.offV, this.went, this.place, this.arm, this.look, this.up, this.effort]) a.fill(0);
     this.g = { phi: 0, from: 0, to: 0, a: 0, s: 0, prep: -1, first: 0, k: 0, last: false, A: { a: 0, d: 0, s: 0, r: 1, yaw: 0, b: 0 }, B: null, M: null }; this._rest();
   }
   _rest() { for (const f of this.feet) { f.down = f.heel = f.ball = f.toe = true; f.flat = f.set = 1; f.u = f.tip = 0; } }
   /** Movements to choose from: loops of one family are one entry, with their speeds. */
-  list(labels) { const M = this.ix.moves, o = [], part = new Set(['stand', ...Object.values(M).flatMap(m => [m.enter, m.leave].flat())]); for (const n in M) { if (part.has(n)) continue; const m = M[n], id = this.onFoot(m.family || n.split('_')[0]) ? m.family || n.split('_')[0] : n, e = o.find(x => x.id === id), v = m.speed ? m.speed * REF : 0; if (m.kind === 'part') continue; if (e) { if (v) e.speeds.push(v); } else o.push({ id, label: labels[id] || labels[id.split('_')[0]] || id, kind: m.kind || (m.loop ? 'loop' : 'once'), ...(v ? { speeds: [v] } : {}), ...(m.load ? { weights: [m.load] } : {}) }); } for (const e of o) e.speeds?.sort((a, b) => a - b); return o; }
+  list(labels) { const M = this.ix.moves, o = [], part = new Set(['stand', ...Object.values(M).flatMap(m => [m.enter, m.leave].flat())]); for (const n in M) { if (part.has(n)) continue; const m = M[n], id = this.onFoot(m.family || n.split('_')[0]) ? m.family || n.split('_')[0] : m.load && m.family || n, e = o.find(x => x.id === id), v = m.speed ? m.speed * REF : 0; if (m.kind === 'part') continue; if (e) { if (v) e.speeds.push(v); if (m.load) e.weights.push(m.load); } else o.push({ id, label: labels[id] || labels[id.split('_')[0]] || id, kind: m.kind || (m.loop ? 'loop' : 'once'), ...(v ? { speeds: [v] } : {}), ...(m.load ? { weights: [m.load] } : {}) }); } for (const e of o) e.speeds?.sort((a, b) => a - b); return o; }
   onFoot(id) { return id === 'walk' || id === 'run'; }
+  /** A movement there is once for each weight (curl: 1, 5, 10 kg): its files, lightest first. */
+  weights(id) { const M = this.ix.moves; return Object.keys(M).filter(n => M[n].family === id && M[n].load).sort((a, b) => M[a].load - M[b].load); }
+  /** The file for what is asked for: of several weights the one that comes nearest. */
+  pick(id, kg) { const L = this.weights(id), M = this.ix.moves; return L.length ? L.reduce((a, b) => abs(M[b].load - kg) < abs(M[a].load - kg) ? b : a, L.find(n => M[n].usual) || L[0]) : id; }
   /** Files a movement needs, with its way in and out. */
-  needs(id) { const M = this.ix.moves, fam = f => Object.keys(M).filter(n => (M[n].family || n.split('_')[0]) === f && M[n].loop); if (id === 'run') return [...fam('walk'), ...fam('run')]; if (id === 'walk') return fam('walk'); const m = M[id]; return [id, m?.enter, m?.leave].flat().filter(n => M[n]); }
-  add(name, bytes) { const c = this.clips[name] = new Clip(this.ix, name, bytes); c.buf = new Float32Array(c.k); c.map = c.meta.groups.map(g => this.ix.groups.indexOf(g)); this._nodes(); return c; }
+  needs(id) { const M = this.ix.moves, fam = f => Object.keys(M).filter(n => (M[n].family || n.split('_')[0]) === f && M[n].loop); if (id === 'run') return [...fam('walk'), ...fam('run')]; if (id === 'walk') return fam('walk'); const L = this.weights(id); if (L.length) return L; const m = M[id]; return [id, m?.enter, m?.leave].flat().filter(n => M[n]); }
+  add(name, bytes) { const c = this.clips[name] = new Clip(this.ix, name, bytes); c.buf = new Float32Array(c.k); c.map = c.meta.groups.map(g => this.ix.groups.indexOf(g)); this._nodes(); this.clear?.of(this, c); return c; }
   // ---------- on foot ----------
   /** The speeds there are, slowest first: a place between two neighbours is one number, `s`. */
   _nodes() { this.nodes = Object.entries(this.clips).filter(([n, c]) => c.loop && c.stride > .2).map(([n, c]) => ({ name: n, c, v: c.stride / c.seconds, run: (c.meta.family || n.split('_')[0]) === 'run', w: 0, on: this._contact(c) })).sort((a, b) => a.v - b.v); this.gait = this.nodes.length > 0; this.runs = this.nodes.findIndex(n => n.run); }
@@ -100,6 +104,7 @@ export class Player {
   _sample(phi, a, arm, P = this.pose, R = this.root, E = this.effort) {
     P.fill(0); R.fill(0); if (E) E.fill(0); phi -= floor(phi);
     for (const n of this.nodes) { if (!n.w) continue; const c = n.c, o = c.buf; c.sample(phi * c.seconds, o); o[2] -= c.stride * phi; for (let k = 0; k < 3; k++) R[k] += n.w * a * o[k]; R[1] += n.w * a * (c.rise || 0); for (let i = 0, j = 0; i < this.nP; i += 3, j++) { const w = n.w * (this.isArm[j] ? arm : a); P[i] += w * o[3 + i]; P[i + 1] += w * o[4 + i]; P[i + 2] += w * o[5 + i]; } if (E) for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] += n.w * (a * o[c.a + i * 2 + k] + (1 - a) * .03); }
+    if (arm > 0) for (const n of this.nodes) if (n.w) this.clear?.add(this, n.c, phi, n.w * min(1, arm), P);
   }
   /** Which part of each foot stands, or how far it has come through the air. */
   _contacts(g) {
@@ -126,12 +131,12 @@ export class Player {
   /** Whether there is a moment in it without a foot on the floor. */
   _jumps(c) { if (c.jumps == null) { const P = c.meta.planted; c.jumps = false; if (P && !c.meta.free && c.seconds) for (let u = .01; u < 1; u += .02) if (!SIDES.some(n => on(P[n + '_heel'], u) || on(P[n + '_ball'], u))) c.jumps = true; } return c.jumps; }
   _stood(c, u) { return Object.values(c.meta.planted).every(P => P.some(([a, b]) => a <= .001 && b >= u)); }
-  _pick(c, u, P, R, E) { const o = c.buf; c.sample(clamp(u, 0, c.loop ? 9 : 1) * c.seconds, o); for (let k = 0; k < 3; k++) R[k] = o[k]; R[1] += c.rise || 0; if (c.stride) R[2] -= c.stride * u; for (let i = 0; i < this.nP; i++) P[i] = o[3 + i]; if (E) { E.fill(.03); for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] = o[c.a + i * 2 + k]; } }
+  _pick(c, u, P, R, E, bare = false) { const o = c.buf; c.sample(clamp(u, 0, c.loop ? 9 : 1) * c.seconds, o); for (let k = 0; k < 3; k++) R[k] = o[k]; R[1] += c.rise || 0; if (c.stride) R[2] -= c.stride * u; for (let i = 0; i < this.nP; i++) P[i] = o[3 + i]; if (!bare) this.clear?.add(this, c, u, 1, P); if (E) { E.fill(.03); for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] = o[c.a + i * 2 + k]; } }
   /** The way out that belongs to the k-th of these moments. */
   _out(k) { const L = this.ix.moves[this.id].leave; return Array.isArray(L) ? L[max(0, k)] : L; }
   _move(dt) {
     let c = this.clip, T = c.seconds; const v = follow(this.go, 0, this.way, 12, 1, dt); /* turning round in the middle takes its time */ const u0 = this.t / T; this.t += dt * v; let u = this.t / T; if (u <= 0 && v < 0) { const n = this.ix.moves[this.id].enter; if (this.part !== this.id || !this.clips[n]) return this._stop(); this._clip(n); this.t = this.clip.seconds; } // back through the way in
-    if (c !== this.clip) { } else if (c.loop) { if (this.leaving) { const E = this._exits(c), k = E.findIndex(e => u0 <= e && u >= e || u >= e + 1 || this.way < 0 && e > 0 && u0 >= e && u <= e), n = this._out(k); if (k >= 0) { if (!this.clips[n]) return this._stop(); this._clip(n, 0); this.out1 = n; this.way = clamp(this.clip.seconds / 1.1, 1, 1.5); } } if (this.clip === c && u >= 1) { this.t -= T; u -= 1; } }
+    if (c !== this.clip) { } else if (c.loop) { if (this.leaving) { const E = this._exits(c), k = E.findIndex(e => u0 <= e && u >= e || u >= e + 1 || this.way < 0 && e > 0 && u0 >= e && u <= e), n = this._out(k); if (k >= 0) { if (!this.clips[n]) return this._stop(); this._clip(n, 0); this.out1 = n; this.way = this.clip.meta.hands ? 1 : clamp(this.clip.seconds / 1.1, 1, 1.5); /* nobody hurries up from the floor */ if (this.go[0] < 0) this.go.fill(0); } } if (this.clip === c && u >= 1) { this.t -= T; u -= 1; } }
     else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); const rest = this.t - T; this._clip(this.id, rest); if (this.leaving) { const k = this._exits(this.clip).indexOf(0), n = this._out(k); if (k >= 0 && this.clips[n]) { this._clip(n, rest); this.out1 = n; } else { this.leaving = false; this.leave(); } } }
     if (c !== this.clip) { c = this.clip; T = c.seconds; } u = clamp(this.t / T, 0, 1);
     this.phase = u; this.speed = 0; this._pick(c, u, this.pose, this.root, this.effort); if (this.part === this.out1 && this._near()) return this._stop(); const P = c.meta.planted, H = c.meta.hands || {}; for (const f of this.feet) {
@@ -146,7 +151,7 @@ export class Player {
   /** Whether everything has died away. */
   calm() { return !this.offOn && abs(this.arm[0]) + abs(this.arm[1]) < 1e-3 && !this.wantUp && this.up[0] + this.up[2] < 1e-3 && abs(this.look[0]) + abs(this.look[2]) < 1e-3; }
   update(dt) {
-    this.went.fill(0); this.ended = false; const { pose: P, root: R, out: O, nP } = this; if (this.mode === 'gait') this._gait(dt); else if (this.mode === 'move') this._move(dt); if (this.mode === 'stand' && !this.ended) { R.fill(0); this.speed = 0; const a = follow(this.arm, 0, 0, LAG, SWING, dt); if (this.nodes.length) { this._mix(this.g.s); this._sample(this.g.phi, 0, a); } else P.fill(0); this._rest(); } if (this.mode === 'stand') this.id = 'stand';
+    this.clear?.tick(this, dt); this.went.fill(0); this.ended = false; const { pose: P, root: R, out: O, nP } = this; if (this.mode === 'gait') this._gait(dt); else if (this.mode === 'move') this._move(dt); if (this.mode === 'stand' && !this.ended) { R.fill(0); this.speed = 0; const a = follow(this.arm, 0, 0, LAG, SWING, dt); if (this.nodes.length) { this._mix(this.g.s); this._sample(this.g.phi, 0, a); } else P.fill(0); this._rest(); } if (this.mode === 'stand') this.id = 'stand';
     this.place[0] += this.went[0]; this.place[1] += this.went[1]; const live = this.mode !== 'stand'; this.weight = live ? min(1, this.weight + dt / .45) : max(0, this.weight - dt / .5); this._settle(dt); O.set(P); this._looks(dt, O); this._raise(dt, O); this._girdle(O); const h = this.at.neck, k = this.at.head; for (let i = 0; i < 3; i++) { this.nh[i] = O[h + i]; this.nh[3 + i] = O[k + i]; }
   }
   /** Between two movements nothing is faded: how the body differs from the new one, and how fast that changes, is kept and dies away. */
@@ -164,9 +169,9 @@ export class Player {
       const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] *= 1 - .75 * u;
     }
   }
-  /** The movements know no collar bones: from 30 degrees on these take a sixth of an arm's lift, and the arm keeps its direction in the room. */
+  /** Most movements know no collar bones: from 30 degrees on these take a sixth of an arm's lift, and the arm keeps its direction in the room. */
   _girdle(O) {
-    const { Q } = this; for (let k = 0; k < 2; k++) { const { shoulder: s, arm: a } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; quat(O, a, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = clamp((acos(clamp(-Q[5], -1, 1)) - .5236) / 6, 0, .349); if (up <= 0) continue; const fw = max(0, Q[6]); O[s] += 0; O[s + 1] += -f * up * .5 * fw; O[s + 2] += f * up; quat(O, s, Q, 8); inv(Q, 8, Q, 8); mul(Q, 8, Q, 0, Q, 12); axis(Q, 12, O, a); }
+    const { Q } = this, own = this.mode === 'move' && this.clip?.meta.collar; /* this one has its own */ for (let k = 0; k < 2; k++) { const { shoulder: s, arm: a } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; quat(O, a, Q, 0); rot(Q, 0, d[0], d[1], d[2], Q, 4); const up = clamp((acos(clamp(-Q[5], -1, 1)) - .5236) / 6, 0, .349) * (own ? this.up[k * 2] : 1); if (up <= 0) continue; const fw = max(0, Q[6]); O[s] += 0; O[s + 1] += -f * up * .5 * fw; O[s + 2] += f * up; quat(O, s, Q, 8); inv(Q, 8, Q, 8); mul(Q, 8, Q, 0, Q, 12); axis(Q, 12, O, a); }
   }
   /** Neck and head: the trunk's own swinging is taken back, and of what the movement turns the head away from straight ahead a share k is left. Gives the way she then faces. */
   face(k) {
