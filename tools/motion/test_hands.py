@@ -28,6 +28,14 @@ def check(d,P,J,bad,say,LIMIT):
             travel=max(travel,go.max()*100)
         say+=['planted palm travels %.2f cm%s'%(travel,ok(travel,LIMIT['travel_cm'])),'force outside the hand in %d of %d pictures (worst %.1f cm)%s'%(out,n,far,ok(out,0)),'on the hands %.0f to %.0f %% of the weight, at the start %.0f'%(*(lambda x:(x[x>.02].min()*100,x.max()*100,x[0]*100))(sum(np.array(d['palms'][s]['force'])[:,1] for s in('left','right'))/bw),)]
     Q=np.array([d['angles'][k] for k in DOF2]).T.copy(); Q[:,3:]=np.radians(Q[:,3:]); load=d.get('load') or 0; B=Person(load=load)
+    if load:                                            # the heads of the dumbbell must not go into hips, legs or trunk
+        from hands import GRIP; from curl import HEAD; r=HEAD[int(load)]; arm=np.isin(SKI,[i for n,i in IX.items() if any(a in n for a in('hand','elbow','arm','shoulder'))]); body=np.where((arm*SKW).sum(1)<.1)[0]; most=(0.,0)
+        for f in range(0,F,2):
+            S=skin(P[body],SKI[body],SKW[body],TT[f])@np.array([[0,0,-1.],[0,1,0],[1,0,0]]); K=B.fk(Q[f])
+            for o in 'rl':
+                R,p=K['hand_'+o]
+                for e in(-.08,.08): u=(S-p)@R-GRIP-[0,0,e]; c=u[abs(u[:,2])<.02]; w=r-np.hypot(c[:,0],c[:,1]); most=max(most,(float(w.max(initial=0)),f))
+        say.append('dumbbell %.1f cm in the body at %.2f s%s'%(most[0]*100,d['time'][most[1]],ok(most[0]*100,.5)))
     for o in('r','l') if not d['loops'] else('r',):
         a=np.array(d['torque']['elbow_'+o]); b=elbow(d,B,Q,o); far=np.array([min([1.]+[abs(f/(F-1)-x)*d['seconds'] for y in d.get('hands',{}).get('left',[]) for x in y if 0<x<1]) for f in range(F)])>.06; m=np.where(far)[0][4:-4]; e=np.abs(a-b)[m].max()/max(np.abs(b[m]).max(),1e-9);          # not within .06 s of a hand that lands or leaves: there the file smooths the push of the floor
         S=strength(B)[D2['elbow_'+o]]; say.append('elbow %s: most %.1f Nm, by hand %.1f, apart at most %.0f %% of that%s; %.2f of its strength'%(o,np.abs(a[m]).max(),np.abs(b[m]).max(),e*100,ok(e if np.abs(a-b)[m].max()>.2 else 0,.10),max((a[m]/S[1]).max(),(-a[m]/S[0]).max())))
