@@ -56,11 +56,11 @@ export class Feet {
       f.up = A.up * (1 - k) + HIGH * Math.sin(Math.PI * u) ** 2; f.lift = A.lift * (1 - k) + HEEL * smooth(0, .3, u) * smooth(.85, .35, u); f.down = false; const [x, z] = [0, 2].map(c => this._goal(1 - s.i).ball[c] - this._goal(s.i).ball[c]), l = Math.hypot(x, z) || 1; if (u < .7) to = [x / l * OVER, z / l * OVER];
       if (u >= 1) { f.up = f.lift = 0; f.down = g.down = true; this.step = null; this.since = 0; }
     }
-    this._lean(to, dt);
+    this._down(dt); this._lean(to, dt);
   }
   _lean(to, dt) { for (const k of [0, 1]) this.lean[k] = spring(this.sway[k], to[k], 9, 1, dt); }
   /** A step that somebody else has broken off: the foot comes down where it is, or it would hang in the air for good. */
-  _down(dt) { const k = Math.exp(-dt * 14); for (const s of SIDES) { const f = this[s]; if (f.down && !f.up) continue; f.up *= k; f.lift *= k; if (f.up < 2e-4) { f.up = f.lift = 0; f.down = true; } } }
+  _down(dt) { const k = Math.exp(-dt * 14); for (const [i, s] of SIDES.entries()) { const f = this[s]; if (this.step?.i === i || f.down && !f.up) continue; f.up *= k; f.lift *= k; if (f.up < 2e-4) { f.up = f.lift = 0; f.down = true; } } }
   _soon(t) { const w = this.wish, p = this.pace; return this._spot({ x: w.x + p[0] * t, z: w.z + p[1] * t, yaw: w.yaw + clamp(p[2] * t, -.8, .8) }); }
   /** Which spot is meant by a body that is here now: somebody who only sways stands where people stand when they appear, and not two centimetres beside it for good. */
   _spot({ x, z, yaw }) { const a = wrap(yaw), k = Math.max(smooth(.03, .06, Math.hypot(x, z)), smooth(.2, .4, Math.abs(a))); return { x: x * k, z: z * k, yaw: yaw - a + a * k }; }
