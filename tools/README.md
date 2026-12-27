@@ -45,6 +45,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
 | `test_rig.mjs` (with `nogl.mjs`) | checks of the skeleton in a second and without a browser: what the angles of a joint mean, limits, mirror images, weights of body and clothes. `nogl.mjs` is the body in plain Node, without a graphics chip, for other tests as well |
+| `test_legs.mjs` | the same for standing on two feet: legs reach their feet from wherever the pelvis is, a standing foot does not move by a tenth of a millimetre in a minute of idle life or while somebody turns once round, steps, and what is held from outside |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
@@ -71,7 +72,7 @@ To check a description, `bake_rooms.py <id> --look <folder>` draws it over the p
 python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
 ```
 
-The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand.
+The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
 Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Three faces were touched up afterwards: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 

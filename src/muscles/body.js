@@ -11,13 +11,10 @@ vec2 enc(vec3 v){v/=abs(v.x)+abs(v.y)+abs(v.z);return v.z>=0.?v.xy:(1.-abs(v.yx)
 vec3 dec(vec2 e){vec3 v=vec3(e,1.-abs(e.x)-abs(e.y));if(v.z<0.)v.xy=(1.-abs(v.yx))*vec2(v.x>=0.?1.:-1.,v.y>=0.?1.:-1.);return normalize(v);}
 mat4 bone(uint i){return i<70u?uJ[i]:uStiff[i-70u];}
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 r=texelFetch(tRest,t,0),w=texelFetch(tWgt,t,0);uvec4 i=texelFetch(tIdx,t,0);mat4 M=bone(i.x)*w.x;for(int k=1;k<4;k++)if(w[k]>0.)M+=bone(i[k])*w[k];
-#ifdef STAND
- M+=stand(r.y,i,w); /* the feet stand while the hips move */
-#endif
  uint q=uint(r.w);mat3 R=mat3(M);o=vec4((M*vec4(r.xyz,1.)).xyz,1.);n=vec4(enc(R*dec(vec2(q&4095u,q>>12)/4095.*2.-1.)),enc(R*dec(texelFetch(tDir,t,0).xy*255./127.-1.)));}`;
 
 export class Body {
-  constructor(engine) { this.e = engine; this.gl = engine.gl; this.h = engine.human; this.pass = new Program(this.gl, 'muscles pose', FULL_VS, FS, BONES.includes('mat4 stand(') ? { STAND: 1 } : {}); this.seen = -1; this.flip = 0; this.fresh = true; this.stiff = new Float32Array(64); }
+  constructor(engine) { this.e = engine; this.gl = engine.gl; this.h = engine.human; this.pass = new Program(this.gl, 'muscles pose', FULL_VS, FS); this.seen = -1; this.flip = 0; this.fresh = true; this.stiff = new Float32Array(64); }
   // ---- loading and fitting ----
   /** Resolves when bones and muscles of the present person are on the graphics chip. */
   async ready() { while (this.seen !== this.h.shapeVersion || this.h.dirtyShape || !this.set) await (this.job ||= this._fit().finally(() => { this.job = null; })); }

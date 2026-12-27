@@ -1,5 +1,6 @@
 // Full-screen passes. Each is prefixed with the Frame block and COMMON by the renderer.
 import { DECODE } from './room.js';
+import { SIZE } from './sole.js';
 export const AO = `in vec2 vUV; out vec4 o; uniform sampler2D tDepth,tN; uniform vec4 uProj; /* 1/P00, 1/P11, near, far */
 float lin(float z){return uProj.z*uProj.w/(uProj.w-z*(uProj.w-uProj.z));}
 vec3 vpos(vec2 uv){float d=lin(textureLod(tDepth,uv,0.).r);return vec3((uv*2.-1.)*uProj.xy*d,-d);}
@@ -23,7 +24,7 @@ void main(){vec4 c=textureLod(tDiff,vUV,0.);if(c.a<=0.||uScatter.r<=0.){o=c;retu
   vec4 q=textureLod(tDiff,uv,0.);float qz=textureLod(tAlb,uv,0.).a;float dz=(qz-z);float R=sqrt(r*r+dz*dz*1.5);vec3 k=prof(R,d)/max(prof(r,vec3(dm)).r,1e-5);k*=step(1e-4,q.a);s+=q.rgb*k;w+=k;}
  vec3 res=mix(c.rgb,s/max(w,1e-4),step(1e-3,w));o=vec4(res,c.a);}`;
 export const COMPOSITE = `in vec2 vUV; layout(location=0) out vec4 o; layout(location=1) out vec4 oV; uniform sampler2D tDiff,tSpec,tAlb,tVel,tHair,tHairV,tDepth,tRoom,tRoomD,tFloor,tSole; uniform vec4 uBg,uFloor; /* turn and scale of the floor picture, height of the panorama's camera, how much of the picture is there */ uniform vec4 uRay[4]; /* right, up, ahead, eye */ uniform float uGnd; /* height of the floor */ uniform vec3 uLensF; /* aperture radius, 1 / focus distance, pixels per radian */ uniform float uWhite;/* brighter than this is white anyway, and would only make hard edges against it */
-uniform vec4 uSole[2]; /* window of each foot's picture in tSole */ uniform vec4 uBody[8]; /* legs, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${DECODE}
+uniform vec4 uSole[6]; /* each foot: from the floor to its picture in tSole; height of foot and of toes above the floor, see _feet() */ uniform vec2 uMid; /* the middle of the body on the floor */ uniform vec4 uBody[12]; /* thighs, shins, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${DECODE}
 #ifdef STAGE
 uniform vec4 uGrid;uniform vec3 uLine; /* a plain floor with lines one metre apart: how far the person has come, and since the last frame | their colour */
 #endif
@@ -35,21 +36,22 @@ float fallen(int i,vec3 F,float n){vec3 q=shadowUV(i,F);if(q.x<=0.||q.y<=0.||q.x
 /* share of a round light in direction L that a capsule hides from F */
 float hides(vec3 F,vec3 L,float soft,vec3 A,vec3 B,float r){vec3 u=B-A,w=F-A;float a=dot(u,u),b=dot(u,L),d=dot(u,w),e=dot(L,w),s=clamp((d-b*e)/max(a-b*b,1e-4),0.,1.),t=max(b*s-e,0.);s=clamp((b*t+d)/a,0.,1.);t=max(b*s-e,0.);float x=length(w+L*t-u*s),k=1./max(t*soft,.03);return smoothstep(-1.,1.,(x+r)*k)-smoothstep(-1.,1.,(x-r)*k);}
 /* share of the light that still reaches the floor under and around the person: the same smooth shadow live and in photos, because it does not depend on the lights a photo pass happens to draw */
-vec3 floorLight(vec3 F){vec2 mid=.5*(uBody[0].xz+uBody[2].xz);float open=1.,rho=length(F.xz-mid);if(rho>2.6)return vec3(1);
- for(int i=0;i<2;i++){vec2 q=(F.xz-uSole[i].xy)*uSole[i].zw,e=min(q,1.-q);float m=smoothstep(0.,.1,min(e.x,e.y));if(m>0.)open*=mix(1.,textureLod(tSole,vec2((q.x+float(i))*.5,q.y),0.).r,m);}
+vec3 floorLight(vec3 F){vec2 mid=uMid;float open=1.,rho=length(F.xz-mid);if(rho>2.6)return vec3(1);
+ for(int i=0;i<2;i++){vec4 s=uSole[i*3];vec3 c=vec3(s.x*F.x-s.y*F.z,s.y*F.x+s.x*F.z,1.);c.xy+=s.zw;vec2 q=c.xy/vec2(${SIZE.map(x => x.toFixed(5))}),e=min(q,1.-q);float m=smoothstep(0.,.1,min(e.x,e.y));
+  if(m>0.){float z=max(0.,max(dot(c,uSole[i*3+1].xyz),dot(c,uSole[i*3+2].xyz)));/* a foot in the air: paler and softer, the more the higher */open*=mix(1.,textureLod(tSole,vec2((q.x+float(i))*.5,q.y),log2(1.+z/.004)).r,m*exp(-z/.03));}}
  open*=1.-atan(.25,rho)/PI*2./(2.+rho*rho);open=pow(open,1.3);/* most rooms have their light from the side, which reaches less far under things than an even sky */vec3 on=uAmb*open;
- for(int i=0;i<3;i++){if(uKeyD[i].w<=0.)break;vec2 w=F.xz-mid,l=-uKeyD[i].xz;float v=1.,h=max(length(l),1e-3),q=dot(w,l)/h;/* only where the shadow can fall */if(q>-.6&&abs(w.x*l.y-w.y*l.x)/h<.6+uKeyD[i].w*(q+.6)/h)for(int k=0;k<4;k++)v*=1.-hides(F,uKeyD[i].xyz,uKeyD[i].w,uBody[k*2].xyz,uBody[k*2+1].xyz,uBody[k*2].w);on+=uKeyC[i].rgb*v*min(1.,open*1.5);/* where hardly any sky is seen, a lamp is not seen either */}
+ for(int i=0;i<3;i++){if(uKeyD[i].w<=0.)break;vec2 w=F.xz-mid,l=-uKeyD[i].xz;float v=1.,h=max(length(l),1e-3),q=dot(w,l)/h;/* only where the shadow can fall */if(q>-.6&&abs(w.x*l.y-w.y*l.x)/h<.6+uKeyD[i].w*(q+.6)/h)for(int k=0;k<6;k++)v*=1.-hides(F,uKeyD[i].xyz,uKeyD[i].w,uBody[k*2].xyz,uBody[k*2+1].xyz,uBody[k*2].w);on+=uKeyC[i].rgb*v*min(1.,open*1.5);/* where hardly any sky is seen, a lamp is not seen either */}
  float n=ign(gl_FragCoord.xy,uTime.z);for(int i=0;i<lightCount();i++)if(uLCol[i].w>.5&&uLDir[i].y>.01)on+=uLCol[i].rgb*(uLDir[i].y/PI)*(1.-fallen(i,F,n));
  return mix(vec3(1),min(on/uGndE,vec3(1)),smoothstep(2.6,1.3,rho));}
 void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.);vec2 r=vUV*2.-1.;vec3 c,d=normalize(uRay[2].xyz+uRay[0].xyz*r.x+uRay[1].xyz*r.y),e=uRay[3].xyz;float vd;vec2 vel;bool low=d.y<-1e-4&&e.y>uGnd;float h=low?(uGnd-e.y)/d.y:500.;vec3 F=e+d*h;vec2 g=low?F.xz:vec2(0),gx=dFdx(g),gy=dFdy(g);
  if(z>=1.){float v=length((vUV-vec2(.5,.55))*vec2(uRes.x/uRes.y,1.));vec4 b=textureLod(tRoom,vUV,0.);/* everything but the level floor, and how much of that there is */vec3 S=low?floorLight(F):vec3(1);c=min(b.rgb*uEnvRot.z,vec3(uWhite));vd=1e3;
   if(low&&b.a>0.){vec3 f=textureLod(tEnvSpec,envRot(normalize(F-vec3(0,uGnd+uFloor.z,0))),0.).rgb;/* until the picture of the floor is there */if(uFloor.w>0.){mat2 M=mat2(uFloor.x,uFloor.y,-uFloor.y,uFloor.x);float k=max(1.,uLensF.x*abs(uLensF.y-1./h)*uLensF.z*1.6);f=mix(f,dec(textureGrad(tFloor,M*g+.5,M*gx*k,M*gy*k).rgb),uFloor.w);}c+=min(f*uEnvRot.z,vec3(uWhite))*b.a*S;}
   c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v))*S,c,uBg.a);vec3 p=low&&(b.a>.5||uBg.a<.5)?F:e+d/max(textureLod(tRoomD,vUV,0.).r,2e-3);
-  
+  vec4 q=uVPnj*vec4(p,1);
 #ifdef STAGE
-  c=uBg.rgb*mix(vec3(1),S,.75);if(low){vec2 q=g+uGrid.xy,w=abs(gx)+abs(gy)+1e-5,m=saturate(1.25-abs(fract(q-.5)-.5)/w)*(1.-smoothstep(.12,.45,w));float r=length(g);c=mix(c,uLine*mix(vec3(1),S,.75),max(m.x,m.y)*smoothstep(5.,2.,r));p.xz+=uGrid.zw;}
+  c=uBg.rgb*mix(vec3(1),S,.75);if(low){vec2 l=g+uGrid.xy,w=abs(gx)+abs(gy)+1e-5,m=saturate(1.25-abs(fract(l-.5)-.5)/w)*(1.-smoothstep(.12,.45,w));c=mix(c,uLine*mix(vec3(1),S,.75),max(m.x,m.y)*smoothstep(5.,2.,length(g)));p.xz+=uGrid.zw;} /* where this spot of the floor was in the last picture */
 #endif
-  vec4 a=uPrevVP*vec4(p,1),q=uVPnj*vec4(p,1);vel=(q.xy/q.w-a.xy/a.w)*.5;}
+  vec4 a=uPrevVP*vec4(p,1);vel=(q.xy/q.w-a.xy/a.w)*.5;}
  else{c=textureLod(tDiff,vUV,0.).rgb*alb.rgb+textureLod(tSpec,vUV,0.).rgb;vd=alb.a;vel=textureLod(tVel,vUV,0.).xy;
   float y=max(e.y+d.y*vd/dot(d,normalize(uRay[2].xyz))-uGnd,0.);c*=1.-.42*exp(-y/.016)-.16*exp(-y/.09)-.3*exp(-y/.003);if(y<.06)c*=1.-.75*saturate(-octDec(textureLod(tVel,vUV,0.).zw).y*1.5)*exp(-y/.02);} /* little light gets in between sole and floor, least of all to what faces down */
  vec4 hr=textureLod(tHair,vUV,0.),hv=textureLod(tHairV,vUV,0.);c=c*(1.-hv.a)+hr.rgb;if(hv.a>.3){vd=hv.z/hv.a;vel=hv.xy/hv.a;}

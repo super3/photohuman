@@ -1,18 +1,23 @@
 // Orbit camera: drag, inertia, wheel, pinch, pan, double-click focus, views, and framing of the visible part of the canvas.
 // The rig thinks in "span" (metres that fit the visible area at the point looked at), so a view looks the same in any window and with any lens.
 import { clamp, lerp, ease, calm } from './dom.js';
+import { spring } from '../acting/idle.js';
 const D = Math.PI / 180, wrap = a => ((a + 540) % 360 + 360) % 360 - 180, copy = s => ({ f: s.f.slice(), yaw: s.yaw, pitch: s.pitch, span: s.span, fov: s.fov });
 export const PITCH = [-32, 62], SPAN = [.075, 2.3];
 export class CameraRig {
   constructor(engine, el) {
-    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.moved = 0; this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
+    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.moved = 0; this.dip = { x: 0, v: 0 }; /* how far the head has gone up or down, see eyeY() */ this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
     this.now = copy({ ...this.viewPose('face'), yaw: 0, pitch: 1.5, fov: 23 }); this.goal = copy(this.now); this._bind();
   }
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
-  eyeY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
+  /** Height of the eyes. It goes along when the head goes up or down by more than a few centimetres, so somebody who crouches stays in the picture, and an ordinary swaying does not move the camera. */
+  eyeY() { return this.tallY() + this.dip.x; }
+  /** The same for somebody who stands upright. */
+  tallY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
+  _dip(dt) { const H = this.e.human; if (!H?.head || !this.e.eyeWorld) return; const d = (this.e.eyeWorld(0)[1] + this.e.eyeWorld(1)[1]) / 2 - this.tallY(), s = this.dip, to = d - clamp(d, -.03, .03); if (!to && !s.x && !s.v) return; if (calm.matches || dt >= 1) { s.x = to; s.v = 0; return; } spring(s, to, 5, 1, dt); if (Math.abs(s.x - to) < 1e-5 && Math.abs(s.v) < 1e-5) { s.x = to; s.v = 0; } }
   /** Extra room above the head for hair that stands up, in metres. */
   tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
-  viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135; return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
+  viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = Math.max(E, this.tallY()) + .135; /* a crouch leaves the view of the whole body alone */ return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
   /** Moves to 'face', 'chest' or 'body'. Asking for the present view again turns the person to the front. */
   setView(v, { instant = false, front = false } = {}) {
     const again = this.view === v && !this.tween, p = this.viewPose(v), g = this.goal; const yaw = front || again || Math.abs(wrap(g.yaw)) > 75 ? 0 : g.yaw; const t = { ...p, yaw, pitch: v === 'body' ? clamp(g.pitch, -4, 8) : front || again ? 1.5 : clamp(g.pitch, -8, 14), fov: g.fov }; this.view = v; this.sharp = null; this.go(t, instant ? 0 : .95); this._emit();
@@ -26,7 +31,7 @@ export class CameraRig {
   }
   setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
   /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
-  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN), floor = Math.asin(clamp((.12 - g.f[1]) / ((this.dist || 5) / this.now.span * s), -1, 0)) / D; g.pitch = clamp(g.pitch, Math.max(PITCH[0], floor), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  _limit(g) { const E = this.eyeY(), top = Math.max(E, this.tallY()) + .13, s = g.span = clamp(g.span, ...SPAN), floor = Math.asin(clamp((.12 - g.f[1]) / ((this.dist || 5) / this.now.span * s), -1, 0)) / D; g.pitch = clamp(g.pitch, Math.max(PITCH[0], floor), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
   _clear(f, d) {
     const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {
@@ -50,7 +55,7 @@ export class CameraRig {
     const goal = to - this.dist; if (this.near == null) { if (eyes) return; this.near = (E.focusDist ?? to) - this.dist; } this.near = lerp(this.near, goal, calm.matches ? 1 : 1 - Math.exp(-dt * 8)); if (eyes && Math.abs(this.near - goal) < .003) this.near = null;
   }
   update(dt) {
-    const g = this.goal, n = this.now; if (this.view && !this.drag && !this.tween) { const p = this.viewPose(this.view); if (Math.abs(p.f[1] - g.f[1]) > 1e-4 || Math.abs(p.span - g.span) > 1e-4) { g.f = p.f; g.span = p.span; } }
+    this._dip(dt); const g = this.goal, n = this.now; if (this.view && !this.drag && !this.tween) { const p = this.viewPose(this.view); if (Math.abs(p.f[1] - g.f[1]) > 1e-4 || Math.abs(p.span - g.span) > 1e-4) { g.f = p.f; g.span = p.span; } }
     if (this.tween) { const w = this.tween; w.t += dt / w.secs; const k = ease(w.t), a = w.from, b = w.to; n.f = a.f.map((x, i) => lerp(x, b.f[i], k)); n.yaw = lerp(a.yaw, b.yaw, k); n.pitch = lerp(a.pitch, b.pitch, k); n.span = Math.exp(lerp(Math.log(a.span), Math.log(b.span), k)); n.fov = lerp(a.fov, b.fov, k); if (w.t >= 1) { this.tween = null; this._emit(); } }
     else {
       if (!this.drag && (this.vel[0] || this.vel[1])) { g.yaw += this.vel[0] * dt; g.pitch += this.vel[1] * dt; const k = Math.exp(-dt * 4.2); this.vel[0] *= k; this.vel[1] *= k; if (Math.hypot(...this.vel) < .4) this.vel = [0, 0]; }
@@ -69,11 +74,11 @@ export class CameraRig {
     this._free(); const g = this.goal, s0 = g.span, s1 = clamp(s0 * k, ...SPAN), V = this.rect, t = performance.now(); if (x != null && t - (this._zt || 0) > 350) this._hit = !!this.pick(x, y, 30); this._zt = t; // over empty background, zoom towards the middle instead
     if (k > 1) { const a = this.home(s1), w = clamp((1 - s0 / s1) * 1.1); g.f = g.f.map((v, i) => lerp(v, a[i], w)); } else if (x != null && this._hit) { const [X, Y] = this.axes(), m = (1 - s1 / s0) / (this.ppm * this.now.span / s0), ox = (x - V.x - V.w / 2) * m, oy = (V.y + V.h / 2 - y) * m; for (let i = 0; i < 3; i++) g.f[i] += X[i] * ox + Y[i] * oy; } g.span = s1; this._limit(g);
   }
-  /** Nearest visible vertex under a canvas point, in world space, or null. Uses the rest shape carried by the head's movement. */
+  /** Nearest visible vertex under a canvas point, in world space, or null: of the person as they stand now. */
   pick(x, y, radius = 14) {
-    const H = this.e.human, m = this.e.vp; if (!m || !H?.rest) return null; const W = this.size.w, h = this.size.h, J = H.head, r = H.rest, tol = radius ** 2; let best = 1e9, out = null;
-    for (let i = 0; i < H.nGeo; i++) { let a = r[i * 3], b = r[i * 3 + 1], c = r[i * 3 + 2]; if (i < H.nHead && b > H.joints[13]) { const t0 = J[0] * a + J[4] * b + J[8] * c + J[12], t1 = J[1] * a + J[5] * b + J[9] * c + J[13]; c = J[2] * a + J[6] * b + J[10] * c + J[14]; a = t0; b = t1; } const w = m[3] * a + m[7] * b + m[11] * c + m[15]; if (w < .05 || w > best) continue; const px = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / w * .5 + .5) * W - x, py = (.5 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / w * .5) * h - y; if (px * px + py * py < Math.max(tol, (this.ppm * .008) ** 2)) { best = w; out = [a, b, c]; } }
-    return out;
+    const H = this.e.human, m = this.e.vp; if (!m || !H?.rest) return null; const W = this.size.w, h = this.size.h, tol = radius ** 2, p = [0, 0, 0]; let best = 1e9, at = -1;
+    for (let i = 0; i < H.nGeo; i++) { H.about(i, p); const [a, b, c] = p, w = m[3] * a + m[7] * b + m[11] * c + m[15]; if (w < .05 || w > best) continue; const px = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / w * .5 + .5) * W - x, py = (.5 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / w * .5) * h - y; if (px * px + py * py < Math.max(tol, (this.ppm * .008) ** 2)) { best = w; at = i; } }
+    return at < 0 ? null : H.posed(at);
   }
   refocus(x, y) { const p = this.pick(x, y); if (!p) return false; this._free(); const E = this.eyeY(), face = Math.hypot(p[0], p[1] - E, p[2] - .08) < .16; this.sharp = face && p[2] > .03 ? null : p; this.go({ f: p, span: Math.min(this.goal.span, Math.max(.16, this.goal.span * .62)) }, .7); return true; }
 
