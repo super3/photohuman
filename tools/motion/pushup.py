@@ -13,7 +13,6 @@ def toes(B,x,z,o):
     f=1 if o=='r' else -1; r={}
     for n in('in','out','toe'): bd,c,rd=B.site[n+'_'+o]; r[n+'_'+o]=c*[1,0,1]+[x,-SINK2,z*f]
     return r
-BELLY=(.1353,.0674,0)                                    # front of the belly from the hips: stays 12 mm over the floor
 def places(B): return {**{k:v for o,f in(('r',1),('l',-1)) for k,v in {**{k:v for k,v in palm(HANDS['x'],HANDS['z']*f,HANDS['out'],o).items() if k[:3]!='tip'},**toes(B,FEET['x'],FEET['z'],o)}.items()}}
 def poses(B,R=None):
     """top and bottom, as a guide: bent as little as possible so that hands and toes are in their places"""
@@ -34,12 +33,12 @@ if __name__=='__main__':
     fine=np.linspace(0,T,57)[:-1]; s=deep(fine); y0=w0['shoulder_r'][1]; Q=[]; last=None
     for k in s: q=top+(low-top)*k; last=R(q,dict(P,shoulder_r=((np.nan,y0-DROP*k,np.nan),.002),shoulder_l=((np.nan,y0-DROP*k,np.nan),.002),elbow_r=((np.nan,np.nan,w0['elbow_r'][2]*(1-k)+w1['elbow_r'][2]*k),.01),elbow_l=((np.nan,np.nan,w0['elbow_l'][2]*(1-k)+w1['elbow_l'][2]*k),.01)),dict(arm_flex=60,arm_add=40,arm_rot=60,turn=60,collar_fwd=3,collar_up=3,hip_flex=3,lumbar_ext=3),last,.01); Q.append(last)
     from scipy.interpolate import CubicSpline; cs=CubicSpline(np.r_[fine,T],np.r_[Q,[Q[0]]],bc_type='periodic')
-    sd={n:12. for n in RANGE}; sd.update(tx=.2,ty=.2,tilt=6,lumbar_ext=2.,hip_flex=3.,hip_add=3,hip_rot=3,knee=3,neck_ext=4,collar_fwd=2.5,collar_up=2.5,mtp=20,subtalar=4,wrist_side=8)
+    sd={n:12. for n in RANGE}; sd.update(tx=.2,ty=.2,tilt=6,lumbar_ext=g_('sdl',1.3),hip_flex=g_('sdh',1.4),hip_add=3,hip_rot=3,knee=3,neck_ext=4,collar_fwd=2.5,collar_up=2.5,mtp=20,subtalar=4,wrist_side=8)
     wt=np.array([1/(sd[base(n)] if base(n) in('tx','ty','tz') else rad(sd[base(n)]))**2 for n in DOF2]); guide=lambda t:(cs(np.asarray(t)%T),np.tile(wt,(len(t),1))); stand=lambda t:{k:(np.tile(v,(len(t),1)),np.ones(len(t))) for k,v in P.items()}
     def extra(s_,q,v,a,tau,o,p):
         """the depth, and how far the elbows stand off"""
         K=o['K']; sh=K['upperarm_r']['pos']; u=K['forearm_r']['pos']-sh; u=u/ca.norm_2(u); hip=K['thigh_r']['pos']; d=hip-sh; d=d/ca.norm_2(d); hd=K['head']['R'][:,0]; look=(hd[1]-p[2])
-        return g_('depth',.1)*((sh[1]-p[0])/.01)**2+g_('flare',.02)*p[1]*((ca.dot(u,d)-np.cos(rad(FLARE)))/.05)**2+.05*(look/.1)**2,[(K['pelvis']['pos'][1]+ca.dot(K['pelvis']['R'][1,:].T,ca.DM(BELLY)))*10],[.12]
+        return g_('depth',.1)*((sh[1]-p[0])/.01)**2+g_('flare',.02)*p[1]*((ca.dot(u,d)-np.cos(rad(FLARE)))/.05)**2+.05*(look/.1)**2,[],[]
     xp=lambda t:np.c_[y0-DROP*deep(t),deep(t)**2,np.full(len(t),-.50)]
     m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),effort=g_('effort',1),acc=g_('acc',.02),stay=g_('stay',2)),extra=extra,xp=xp,nx=3,loop=True)
     if ini: m.start(ini[0])

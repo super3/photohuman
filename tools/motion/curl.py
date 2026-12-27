@@ -16,12 +16,12 @@ if __name__=='__main__':
     B=Person(load=kg); q0,feet,R=standing(B,kv.get('stand','stand.npz')); T=sum(TIMES[kg]); at=lambda k:[i for i,n in enumerate(DOF2) if base(n)==k]
     hang=q0.copy(); hang[at('elbow')]=rad(HANG); hang[at('arm_add')]=q0[D['arm_add_r']]-rad(7)
     def guide(t):
-        s=wave(kg,t); Q=np.tile(hang,(len(t),1)); el=rad(HANG)+s*rad(TOP-HANG); turn=ease(np.degrees(el),10,85)
+        s=wave(kg,t); Q=np.tile(hang,(len(t),1)); el=rad(HANG)+s*rad(TOP-HANG); turn=s
         for o in 'rl': Q[:,D['elbow_'+o]]=el; Q[:,D2['turn_'+o]]=turn*rad(86); Q[:,D2['wrist_'+o]]=-rad(4)*s
         sd=dict({n:10. for n in RANGE},tilt=g_('sd',6),lumbar_ext=g_('sd',6),neck_ext=6,hip_flex=g_('sd',6),hip_add=4,hip_rot=4,knee=6,ankle=10,arm_flex=g_('sda',7),arm_add=4,arm_rot=7,elbow=g_('sde',3),collar_up=4,collar_fwd=4,turn=6,wrist=4,wrist_side=4); w=np.array([0 if n in('tx','ty','tz') else 1/rad(sd[base(n)])**2 for n in DOF2]); return Q,np.tile(w,(len(t),1))
     stand=lambda t:{k:(np.tile(v,(len(t),1)),np.ones(len(t))) for k,v in feet.items()}
     def extra(s,q,v,a,tau,o,p): hd=o['K']['head']['R'][:,0]; return .05*(hd[1]/.08)**2,[],[]      # eyes ahead
-    m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),acc=g_('acc',.01),stay=2.,hard=g_('hard',0),mtp=0,wrist=.3,wrist_side=.3,turn=.3,neck_ext=.3),extra=extra,loop=True); u,k,d_,h=TIMES[kg]; j=list(m.pt.fd).index(D['elbow_r']); pr=m.pr
+    m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),acc=g_('acc',.03),stay=2.,hard=g_('hard',0),mtp=0,wrist=.3,wrist_side=.3,turn=.3,neck_ext=.3),extra=extra,loop=True); u,k,d_,h=TIMES[kg]; j=list(m.pt.fd).index(D['elbow_r']); pr=m.pr
     for i,t in enumerate(m.t):                          # the only orders for the forearm: up there for the top, hanging in between
         x=pr.iz(i,j); w=float(np.degrees(guide(np.array([t]))[0][0,D['elbow_r']])); m.lb[x],m.ub[x]=max(m.lb[x],rad(w-g_('band',30))),min(m.ub[x],rad(w+g_('band',30)))       # the pace of the forearm is ours (sde): left alone it throws the weight up in .2 s and rests
         if u-.02<=t<=u+k+.02: m.lb[x]=rad(TOP-4)
