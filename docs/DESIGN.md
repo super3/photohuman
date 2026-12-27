@@ -186,41 +186,43 @@ The averages and their sources are in `tools/motion/data/averages.json` and `doc
 
 #### What effort is shown
 - **The trunk is left out** (`TRUNK` in `groups.py`: erector, rectus abdominis, both obliques, quadratus lumborum). The solver has them as five rough muscles of our own a side; against recordings (Scherpereel 2023) they work on the wrong side in the side bend and far too little in the push-up. The live estimate does better.
-- **In front of the shin** (`free` in `groups.py`): every muscle of the model works at 3 % at least. For the strong calf that is as much pull as 30 to 40 % of the small muscles in front of the shin, which then have to hold against it. This share is taken off the effort shown for tibialis anterior and toe lifters. In walking it fits the measured effort better so (correlation .43, .50, .26 before; .62, .68, .57 now), in running a little worse; in the squat .70 becomes .2.
+- **In front of the shin** (`free` in `groups.py`): every muscle of the model works at 3 % at least. For the strong calf that is as much pull as 30 to 40 % of the small muscles in front of the shin, which then have to hold against it. This share is taken off the effort shown for tibialis anterior and toe lifters. In walking it fits the measured effort better so (correlation .43, .50, .24 before; .62, .68, .55 now), in running worse (.50, .61, .70 before; .36, .42, .46 now), where the measured muscle stays at work while the foot stands and ours lets go; in the squat .70 becomes .2.
 
 #### Checked
-On our own skin, 60 pictures a second (`test_moves.py`). The force of the floor acts inside the foot in every picture, all 23 groups are there, loops close and movements join exactly.
+On our own skin, 60 pictures a second (`test_moves.py`). The force of the floor acts inside the foot in every picture, loops close and movements join exactly.
 
 | Movement | Planted sole travels (cm) | Skin in the floor (mm) | Largest change of effort in 1/60 s | Measured, in brackets the target |
 |---|---|---|---|---|
 | Stand | 0.00 | 0.7 | 0.00 |  |
 | Walk .8 m/s | 0.23 | 4.5 | 0.08 | step 0.515 m (0.515), on the floor 66.2 % (66) |
-| Walk 1.13 | 0.29 | 4.9 | 0.08 | step 0.605 m (0.604), on the floor 64.1 % (64) |
-| Walk 1.5 | 0.46 | 5.2 | 0.09 | step 0.689 m (0.689), on the floor 61.8 % (62) |
-| Run 2.2 | 0.48 | 4.2 | 0.10 | step 0.751 m (0.751), on the floor 41.5 % (40.5) |
-| Run 2.64 | 0.52 | 4.7 | 0.10 | step 0.88 m (0.878), on the floor 40 % (39) |
-| Run 3.2 | 0.55 | 4.6 | 0.10 | step 1.04 m (1.03), on the floor 35.9 % (37) |
+| Walk 1.13 | 0.33 | 4.9 | 0.08 | step 0.605 m (0.604), on the floor 64.1 % (64) |
+| Walk 1.5 | 0.50 | 5.3 | 0.09 | step 0.689 m (0.689), on the floor 61.8 % (62) |
+| Run 2.2 | 0.46 | 4.5 | 0.10 | step 0.751 m (0.751), on the floor 41.5 % (40.5) |
+| Run 2.64 | 0.49 | 4.4 | 0.10 | step 0.88 m (0.878), on the floor 40 % (39) |
+| Run 3.2 | 0.51 | 4.6 | 0.10 | step 1.04 m (1.03), on the floor 35.9 % (37) |
 | Into the squat | 0.04 | 0.9 | 0.01 |  |
 | Squat | 0.15 | 1.8 | 0.03 | 3.8 s (3.8), knee 118 degrees (115), thigh 72.9 degrees from upright (78), hips 39.9 cm lower |
 | Out of the squat | 0.04 | 0.7 | 0.01 |  |
-| Jump | 0.54 | 5.0 | 0.10 | 3.21 s (3.21), knee 91.4 degrees (95), 0.347 s in the air (0.36), hips 24.3 cm lower |
-| Into the side bend | 0.19 | 2.0 | 0.05 |  |
+| Jump | 0.41 | 5.0 | 0.10 | 3.21 s (3.21), knee 91.4 degrees (95), 0.347 s in the air (0.36), hips 24.3 cm lower |
+| Into the side bend | 0.20 | 2.0 | 0.05 |  |
 | Side bend | 0.04 | 0.7 | 0.01 | 7.4 s (7.4), hips to neck 23 degrees (24) |
-| Out of it from the right | 0.38 | 2.0 | 0.05 |  |
-| Out of it from the left | 0.39 | 2.2 | 0.05 |  |
+| Out of it from the right | 0.33 | 1.9 | 0.05 |  |
+| Out of it from the left | 0.29 | 2.1 | 0.05 |  |
 
-Against the averages (`compare.py`), share of the cycle inside two standard deviations. The angles, the biceps femoris and, for walking, the torque at the ankle guided the solver weakly; the others did not. The angles of running are compared after the fixed turn that lets bare soles meet the floor (the averages are from people in shoes); without it 80 % are inside.
+Against the averages (`compare.py`), share of the cycle inside two standard deviations. The angles, the biceps femoris and, for walking, the torque at the ankle guided the solver weakly; the others did not. The angles of running are compared after the fixed turn that lets bare soles meet the floor (the averages are from people in shoes); without it 77 to 79 % are inside.
 
 | Gait | Angles of hip, knee, ankle | Force upwards | the same, only while the foot stands | First peak (body weights) | Torque at hip, knee, ankle | Tibialis anterior works most at | Biceps femoris |
 |---|---|---|---|---|---|---|---|
 | Walk .8 m/s | 97 % | 95 % | 92 % | 0.95 at 20 % (0.99 at 18 %) | 87, 92, 94 % | 77 % (74) | 2 % (2) |
-| Walk 1.13 | 98 % | 94 % | 91 % | 0.93 at 15 % (1.02 at 16 %) | 86, 83, 94 % | 75 % (72) | 3 % (0) |
-| Walk 1.5 | 98 % | 95 % | 93 % | 1.09 at 12 % (1.16 at 14 %) | 80, 82, 92 % | 75 % (2) | 95 % (90) |
-| Run 2.2 | 100 % | 79 % | 49 % | 1.88 at 13 % (2.28 at 16 %) | 83, 78, 83 % | 0 % (94) | 95 % (88) |
-| Run 2.64 | 100 % | 79 % | 50 % | 1.89 at 12 % (2.31 at 16 %) | 84, 69, 85 % | 0 % (94) | 93 % (88) |
-| Run 3.2 | 98 % | 83 % | 55 % | 2.10 at 13 % (2.42 at 16 %) | 84, 79, 84 % | 0 % (94) | 93 % (88) |
+| Walk 1.13 | 98 % | 94 % | 91 % | 0.93 at 15 % (1.02 at 16 %) | 85, 84, 94 % | 75 % (72) | 3 % (0) |
+| Walk 1.5 | 99 % | 97 % | 95 % | 1.08 at 12 % (1.16 at 14 %) | 80, 84, 92 % | 75 % (2) | 95 % (90) |
+| Run 2.2 | 100 % | 76 % | 44 % | 1.79 at 12 % (2.28 at 16 %) | 84, 72, 84 % | 0 % (94) | 93 % (88) |
+| Run 2.64 | 100 % | 78 % | 48 % | 1.87 at 12 % (2.31 at 16 %) | 84, 68, 84 % | 0 % (94) | 93 % (88) |
+| Run 3.2 | 98 % | 83 % | 55 % | 2.08 at 13 % (2.42 at 16 %) | 83, 77, 85 % | 0 % (94) | 93 % (88) |
 
-Not reached: soles creep .02 to .05 cm more than the .5 cm we allow in the two faster runs and at the take-off of the jump; at 1.5 m/s the skin lies .2 mm deeper than the 5 mm we allow; in the squat the thigh stops 5 degrees short. In running the floor pushes less hard at its peak than measured and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 8 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
+Hands (`through.py`): with the fingers at ease no hand and no forearm goes into the body, neither on our own person nor on a full woman; on a broad man at most 1.4 cm in the three runs and .2 cm elsewhere. With the fingers bent they still brush the thigh by 1 to 3 cm wherever the arms hang: standing, before and after the squat, the jump and the side bend, and at .8 m/s. The arms of a runner stay within one standard deviation of the measured path all the time (at 3.2 m/s 98 %).
+
+Not reached: at 1.5 and at 3.2 m/s soles creep by the .5 cm we allow or a hair more; at 1.5 m/s and in the jump the skin lies 5 mm deep or .3 more, where we allow 5; in the squat the thigh stops 5 degrees short. In running the floor pushes less hard at its peak than measured, and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 7 to 17 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
 
 #### The files
 `assets/motion/index.json` and one `.bin` per movement, gzip inside. One entry: `file`, `loop`, `seconds`, `frames`, `stride` and `speed` in leg lengths (`metres` = the leg of the body it was solved for), `groups` (18 of the 50 of the muscle panel, those whose effort is good enough to be shown; what is missing is left to the live estimate: arms, neck, trunk, and what `live` in `moves.json` names), `planted` (from when to when heel and ball of each foot stand, in parts of the movement; for walk and run the second can be smaller: across the seam), `family` (walk, run: neighbouring speeds can be mixed at equal phase, 0 = the right heel lands), `enter` and `leave` (the movements before and after a loop), `exits` (at which parts of the loop it can be left, 0 = where it begins; the first into each way out fits exactly, the others miss it by up to 4 degrees and 7 mm, which the player smooths; if `leave` is a list, one for each; without `leave` she stands there already), `then` (what a single movement leads to).
