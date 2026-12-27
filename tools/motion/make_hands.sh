@@ -9,4 +9,4 @@ for i in down up; do solve $i floor.py $i sol/$i.npz $S pushup=sol/pushup.npz it
 $PY -W ignore $T/pushup.py save sol/pushup.npz out/pushup.json; for i in 1 5 10; do $PY -W ignore $T/curl.py save $i sol/curl_$i.npz out/curl_$i.json; done; for i in down up; do $PY -W ignore $T/floor.py save $i sol/$i.npz out/$i.json; done
 $PY -W ignore $T/wave.py sol/wave.npz out/wave.json $S; for i in arms_up arms_out; do $PY -W ignore $T/layer.py $i out/$i.json $S; done
 A="down pushup up curl_1 curl_5 curl_10 wave"
-$PY -W ignore $T/test_moves.py out $A || true; $PY $T/pack.py $T/../../assets/motion out $A arms_up arms_out; node $T/test_clip.mjs $T/../../assets/motion out $A arms_up arms_out; for i in arms_up arms_out; do $PY -W ignore $T/test_hands.py $T/../../assets/motion $i walk; done
+$PY -W ignore $T/test_moves.py out $A || true; $PY -W ignore $T/through.py out $A || true; $PY $T/pack.py $T/../../assets/motion out $A arms_up arms_out; node $T/test_clip.mjs $T/../../assets/motion out $A arms_up arms_out; for i in arms_up arms_out; do $PY -W ignore $T/test_hands.py $T/../../assets/motion $i walk; $PY -W ignore $T/through.py out $i+walk packed=$T/../../assets/motion; done
