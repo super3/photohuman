@@ -164,10 +164,10 @@ Only tops move. The solver never sees the garment that is drawn but a coarse she
 ### Movements worked out in advance (`tools/motion/`, `assets/motion/`)
 Standing, walking, running, squat, jump and side bend were worked out once, by a solver of our own; the app only plays the small files. No recording of a person is played back and no single recording was a guide. The app never needs anything of this folder.
 
-- **What is solved** (`ocp.py`): the movement and the muscles together. A body of 20 stiff parts and 34 joint angles (`model.py`) stands on eight round, slightly soft points per foot, laid under the skin of our own foot (`points.py`). 90 muscles of legs and trunk pull with their usual strength, length and speed (`muscles.py`). Every moment has to obey the laws of mechanics exactly; what is left free is decided by the least effort. Arms and neck are moved by plain torques. Direct collocation, three points per interval, handed to IPOPT with exact first and second derivatives; a movement takes one to ten minutes on one processor thread.
+- **What is solved** (`ocp.py`): the movement and the muscles together. A body of 20 stiff parts and 34 joint angles (`model.py`) stands on eight round, slightly soft points per foot, laid under the skin of our own foot (`points.py`). 90 muscles of legs and trunk pull with their usual strength, length and speed (`muscles.py`). Every moment has to obey the laws of mechanics exactly; what is left free is decided by the least effort. Arms and neck are moved by plain torques. Direct collocation, three points per interval, handed to IPOPT with exact first and second derivatives; a movement takes one to ten minutes on one free processor thread.
 - **Body**: `body.py` makes `data/body_w.npz` from joints and skin of `assets/human.*` (Figure slider at woman, 1.71 m, 65 kg). After a change of the skeleton run it, `points.py` and `test_moves.py` again.
 - **Loops**: a walk or run is half a cycle and its mirror image; the squat ends in the state it began in. Single movements begin and end in the full state, speeds and muscles included, of what they join, so nothing has to be faded.
-- **Feet that stand** (squat, jump, side bend, standing): friction that slides gives no force without a creep. There the sideways force of heel and ball is an unknown of its own (`stick`), at most half of the load, and a price on every movement of the foot (2 mm, half a degree) keeps it in its place. Walking and running use the sliding law with a very small speed (3 cm/s).
+- **Feet that stand** (squat, jump, side bend, standing): friction that slides gives no force without a creep. There the sideways force of heel and ball is an unknown of its own (`stick`), at most half of the load, and a price on every movement of the foot (2 mm, half a degree) keeps it in its place. Walking and running use the sliding law with a very small speed (1 to 3 cm/s) and a price on skating.
 - **Scripts**: `walk.py` (walking, running), `spot.py` (stand, squat, jump), `side.py` (side bend), `drive.py` (what they share), `export.py` (full file with every angle, force and muscle), `test_moves.py` (does the force act inside the foot, does the sole stay, how deep is the skin in the floor, does effort jump, do loops close and movements join, are the targets met), `compare.py` (tables and pictures against the averages), `mesh.py` (strips on our own skin), `pack.py` and `test_clip.mjs` (files for the app), `make.sh` (all of it in order).
 
 #### What was given and what came out
@@ -175,7 +175,7 @@ Standing, walking, running, squat, jump and side bend were worked out once, by a
 |---|---|---|---|---|
 | All | body, gravity, floor, strength of the muscles; least effort 3 %; an effort changes by at most 3 to 6 of full strength a second | | prices of effort, change of effort, acceleration of joints | floor forces, torques, muscles, everything not named in this row |
 | Stand | feet 19 cm apart, turned out 17.5 degrees each | | the app's own standing pose, very weakly; no muscle above 7 % | lean, effort |
-| Walk .8, 1.13, 1.5 m/s | speed, step length, when the toes leave (Lencioni 2019, Schreiber 2019, by speed); heel lands first and stays down until 30 % of the cycle, sole flat from 10 %; the swinging foot passes at least 8 mm high | angles of hip, knee, ankle, pelvis, trunk, shoulder, elbow; height of the hips (Fukuchi 2018, 42 people; Schreiber 2019, 49; Lencioni 2019, 29); effort of the muscles at the back and the front of the thigh (Scherpereel 2023, 11) | arms hang 8 degrees straighter; feet about 9 cm apart; no force far above body weight, no sudden force; a price on skating over the floor | floor forces and their two peaks, torques, all other muscles |
+| Walk .8, 1.13, 1.5 m/s | speed, step length, when the toes leave (Lencioni 2019, Schreiber 2019, by speed); heel lands first and stays down until 30 % of the cycle, sole flat from 10 %; the swinging foot passes at least 8 mm high | angles of hip, knee, ankle, pelvis, trunk, shoulder, elbow; height of the hips (Fukuchi 2018, 42 people; Schreiber 2019, 49; Lencioni 2019, 29); effort of the muscles at the back and the front of the thigh (Scherpereel 2023, 11); torque at the ankle (Fukuchi 2018), so that the weight stays on the heel long enough | arms hang 8 degrees straighter; feet about 9 cm apart; no force far above body weight, no sudden force; a price on skating over the floor | floor forces and their two peaks, torques at knee and hip, all other muscles |
 | Run 2.2, 2.64, 3.2 m/s | speed, 180 steps a minute at 2.64 m/s; share on the floor | the same angles (Fukuchi 2017, 28 to 39 people; trunk, arms, pelvis: Carter 2024, 29); the same muscles (Scherpereel 2023, 7) | how the rhythm and the share on the floor change with speed; arms swing a fifth wider; hip, knee and ankle moved by a few degrees so that bare soles meet the floor; the coming foot stays 1 cm clear until just before it lands; the same price on skating | floor forces, flight, torques, all other muscles |
 | Squat | 3.8 s; knee at least 117 degrees at the bottom; end = beginning | | angles of thigh, knee, trunk and neck at five moments (compared with, not taken from, Scherpereel 2023 and Reimer 2022), arms level and still | forces, muscles, shins, where the hips go |
 | Into and out of the squat | .77 and 1.7 s; both ends | | path of the arms | everything else |
@@ -184,10 +184,42 @@ Standing, walking, running, squat, jump and side bend were worked out once, by a
 
 The averages and their sources are in `tools/motion/data/averages.json` and `docs/CREDITS.md`. The numbers of all moments chosen by us stand in `spot.py` (`squat_keys`, `JUMP`) and `side.py` (`keys`).
 
-@@RESULTS@@
+#### Checked
+On our own skin, 60 pictures a second (`test_moves.py`). The force of the floor acts inside the foot in every picture, all 23 groups are there, loops close and movements join exactly.
+
+| Movement | Planted sole travels (cm) | Skin in the floor (mm) | Largest change of effort in 1/60 s | Measured, in brackets the target |
+|---|---|---|---|---|
+| Stand | 0.00 | 0.7 | 0.00 |  |
+| Walk .8 m/s | 0.23 | 4.5 | 0.08 | step 0.515 m (0.515), on the floor 66.2 % (66) |
+| Walk 1.13 | 0.29 | 4.9 | 0.08 | step 0.605 m (0.604), on the floor 64.1 % (64) |
+| Walk 1.5 | 0.46 | 5.2 | 0.09 | step 0.689 m (0.689), on the floor 61.8 % (62) |
+| Run 2.2 | 0.48 | 4.2 | 0.10 | step 0.751 m (0.751), on the floor 41.5 % (40.5) |
+| Run 2.64 | 0.52 | 4.7 | 0.10 | step 0.88 m (0.878), on the floor 40 % (39) |
+| Run 3.2 | 0.55 | 4.6 | 0.10 | step 1.04 m (1.03), on the floor 35.9 % (37) |
+| Into the squat | 0.04 | 0.9 | 0.01 |  |
+| Squat | 0.15 | 1.8 | 0.03 | 3.8 s (3.8), knee 118 degrees (115), thigh 72.9 degrees from upright (78), hips 39.9 cm lower |
+| Out of the squat | 0.04 | 0.7 | 0.01 |  |
+| Jump | 0.54 | 5.0 | 0.10 | 3.21 s (3.21), knee 91.4 degrees (95), 0.347 s in the air (0.36), hips 24.3 cm lower |
+| Into the side bend | 0.19 | 2.0 | 0.05 |  |
+| Side bend | 0.04 | 0.7 | 0.01 | 7.4 s (7.4), hips to neck 23 degrees (24) |
+| Out of it from the right | 0.38 | 2.0 | 0.05 |  |
+| Out of it from the left | 0.39 | 2.2 | 0.05 |  |
+
+Against the averages (`compare.py`), share of the cycle inside two standard deviations. The angles, the biceps femoris and, for walking, the torque at the ankle guided the solver weakly; the others did not. The angles of running are compared after the fixed turn that lets bare soles meet the floor (the averages are from people in shoes); without it 80 % are inside.
+
+| Gait | Angles of hip, knee, ankle | Force upwards | the same, only while the foot stands | First peak (body weights) | Torque at hip, knee, ankle | Tibialis anterior works most at | Biceps femoris |
+|---|---|---|---|---|---|---|---|
+| Walk .8 m/s | 97 % | 95 % | 92 % | 0.95 at 20 % (0.99 at 18 %) | 87, 92, 94 % | 77 % (74) | 2 % (2) |
+| Walk 1.13 | 98 % | 94 % | 91 % | 0.93 at 15 % (1.02 at 16 %) | 86, 83, 94 % | 75 % (72) | 3 % (0) |
+| Walk 1.5 | 98 % | 95 % | 93 % | 1.09 at 12 % (1.16 at 14 %) | 80, 82, 92 % | 75 % (2) | 95 % (90) |
+| Run 2.2 | 100 % | 79 % | 49 % | 1.88 at 13 % (2.28 at 16 %) | 83, 78, 83 % | 0 % (94) | 95 % (88) |
+| Run 2.64 | 100 % | 79 % | 50 % | 1.89 at 12 % (2.31 at 16 %) | 84, 69, 85 % | 0 % (94) | 93 % (88) |
+| Run 3.2 | 98 % | 83 % | 55 % | 2.10 at 13 % (2.42 at 16 %) | 84, 79, 84 % | 0 % (94) | 93 % (88) |
+
+Not reached: soles creep .02 to .05 cm more than the .5 cm we allow in the two faster runs and at the take-off of the jump; at 1.5 m/s the skin lies .2 mm deeper than the 5 mm we allow; in the squat the thigh stops 5 degrees short. In running the floor pushes less hard at its peak than measured and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 8 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
 
 #### The files
-`assets/motion/index.json` and one `.bin` per movement, gzip inside. One entry: `file`, `loop`, `seconds`, `frames`, `stride` and `speed` in leg lengths (`metres` = the leg of the body it was solved for), `groups` (23 of the 50 of the muscle panel; arms and neck are missing), `planted` (from when to when heel and ball of each foot stand, in parts of the movement; for walk and run the second can be smaller: across the seam), `family` (walk, run: neighbouring speeds can be mixed at equal phase, 0 = the right heel lands), `enter` and `leave` (the movements before and after a loop), `exits` (at which parts of the loop it can be left, 0 = where it begins; if `leave` is a list, one for each; without `leave` she stands there already), `then` (what a single movement leads to).
+`assets/motion/index.json` and one `.bin` per movement, gzip inside. One entry: `file`, `loop`, `seconds`, `frames`, `stride` and `speed` in leg lengths (`metres` = the leg of the body it was solved for), `groups` (23 of the 50 of the muscle panel; arms and neck are missing), `planted` (from when to when heel and ball of each foot stand, in parts of the movement; for walk and run the second can be smaller: across the seam), `family` (walk, run: neighbouring speeds can be mixed at equal phase, 0 = the right heel lands), `enter` and `leave` (the movements before and after a loop), `exits` (at which parts of the loop it can be left, 0 = where it begins; the first into each way out fits exactly, the others miss it by up to 4 degrees and 7 mm, which the player smooths; if `leave` is a list, one for each; without `leave` she stands there already), `then` (what a single movement leads to).
 Inside, one channel after the other, each as differences from picture to picture in zigzag, 16 bits, low bytes first: root (3), turns of 22 joints (3 each, axis times angle in radians, as `human.pose`), floor (10: for each foot the force sideways, up, forwards in body weights and where it acts, sideways and forwards from the root), then in 8 bits the effort of every group, left and right. The first three and the floor are in units of 1/10000. 30 pictures a second, walking 45, running and jumping 60; between them a cubic curve.
 
 ### Movements with hands on the floor, with weights, and arms alone (`tools/motion/hands.py` and its users)
