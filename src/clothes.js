@@ -20,6 +20,7 @@ const FAB = {
 const GAIN = { jersey: 1.1, rib: 1.2, wool: 1.12, denim: 1.08, twill: 1.03, leather: 1.03, poplin: 1.02, fleece: 1.04 };
 /** Cloth the main pieces of a top can be cut from, whatever its pattern. */
 const FABRICS = { heavy: 'Sweatshirt jersey', jersey: 'Light jersey', wool: 'Wool knit', fleece: 'Fleece', poplin: 'Cotton poplin', twill: 'Brushed twill', denim: 'Denim' };
+const SOCK = .28;  // how much narrower a sock is drawn in inside a trouser leg
 const SPARE = 2;   // garments no longer worn that stay ready for a change back; the folds of each take 11 MB of graphics memory
 /** Garments: file, menu, per-slot fabrics. A slot colour that is missing uses the garment's own colour; `mix` moves it towards `to` (a light grey if not given). */
 export const GARMENTS = {
@@ -119,8 +120,8 @@ export async function create(engine) {
   function fit(h, g) {
     const { rest } = h, n = g.n, o = g.off * 3, B = g.bindIdx, W = g.bindWgt, b0 = g.now ||= g.base.slice(), A = g.ctl ||= [controls(g, .06), controls(g, .03)], D = g._d ||= new Float32Array(n * 3), E = g._e ||= new Float32Array(n * 3), M = g._m ||= new Float32Array(n * 3), P = g._p ||= new Float32Array(n);
     const fig = g.turn ? Math.min(1, Math.max(-1, h.sliders.body.figure || 0)) : 0; if (g.turn && g.fig !== fig) { g.fig = fig; for (let i = 0; i < n * 3; i++) b0[i] = g.base[i] + fig * g.turn[i]; }
-    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
-    if (g.def.kind === 'shoes') return shoes(h, g, D, E);
+    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; if (g.def.kind === 'shoes') sock(h, g); return; }
+    if (g.def.kind === 'shoes') { shoes(h, g, D, E); sock(h, g); return; }
     const on = smooth(0, .012, moved);   // on the body it was draped on a garment is drawn as it is; what follows sets in with the first centimetre of difference, or the first touch of a slider would make the cloth jump
     const top = g.def.kind === 'top', chest = top && fig > 0; if (chest) average(A[1], D, M);
     average(A[0], D, E); average(A[0], E, D); average(A[1], D, E); average(A[1], E, D);
@@ -195,6 +196,12 @@ export async function create(engine) {
       const F = (g.feet ||= {})[s] ||= (() => { const L = []; for (let i = nHead; i < nBody; i++) if (T[i * 3 + 1] < .09 && T[i * 3] * s > 0) L.push(i); return { L, inv: inverse(L, T) }; })(), Y = new Float64Array(12), M = new Float64Array(12);
       for (const i of F.L) for (let k = 0; k < 3; k++) { const d = rest[i * 3 + k] - T[i * 3 + k]; for (let c = 0; c < 4; c++) Y[c * 3 + k] += d * (c < 3 ? T[i * 3 + c] : 1); } for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) M[r * 3 + k] += F.inv[r][c] * Y[c * 3 + k];
       for (let i = 0; i < n; i++) if (b[i * 3] * s > 0) { const q = i * 3, x = b[q], y = b[q + 1], z = b[q + 2], w = smooth(.055, .10, y); for (let k = 0; k < 3; k++) rest[o + q + k] = b[q + k] + (M[k] * x + M[3 + k] * y + M[6 + k] * z + M[9 + k]) * (1 - w) + E[q + k] * w; }
+    }
+  }
+  /** In a trouser leg the sock is drawn in above the shoe: with the foot bent up it would come through the cloth. */
+  function sock({ rest }, g) {
+    if (!worn.some(g => g.def.kind === 'bottom')) return; const b = g.base, o = g.off * 3; for (const s of [1, -1]) {
+      let x = 0, z = 0, m = 0; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0 && b[i * 3 + 1] > .11) { x += rest[o + i * 3]; z += rest[o + i * 3 + 2]; m++; } x /= m || 1; z /= m || 1; for (let i = 0; i < g.n; i++) if (b[i * 3] * s > 0) { const q = o + i * 3, w = SOCK * smooth(.09, .14, b[i * 3 + 1]); rest[q] += w * (x - rest[q]); rest[q + 2] += w * (z - rest[q + 2]); }
     }
   }
   /** Inverse of the sums of products of (x, y, z, 1) over the listed points. */

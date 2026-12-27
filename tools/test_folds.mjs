@@ -10,7 +10,7 @@ const LIMIT = { bottom: 250e3, top: 40e3 }, have = Object.keys(index).filter(id 
 const h = await human(), w = await wardrobe(h), J = h.jointIndex; await h.bends(); const B = h.bend;
 /** Where everything is in this pose, as the shader works it out: joints and corrections. */
 function posed(pose) {
-  h.pose.fill(0); for (const s of ['left', 'right']) { const [hip, knee, out = 0] = pose[s] || [0, 0]; h.move(s + '_leg', hip * D, out * D, 0); h.move(s + '_knee', knee * D); } h._express(); h._rig(); const o = new Float32Array(h.nGeo * 3), c = h.cur, add = new Float32Array(h.nGeo * 3);
+  h.pose.fill(0); for (const s of ['left', 'right']) { const [hip, knee, out = 0, foot = 0] = pose[s] || [0, 0]; h.move(s + '_leg', hip * D, out * D, 0); h.move(s + '_knee', knee * D); h.move(s + '_foot', foot * D); } h._express(); h._rig(); const o = new Float32Array(h.nGeo * 3), c = h.cur, add = new Float32Array(h.nGeo * 3);
   for (const it of B.frame(1)) { ok(it.uN <= MOST, `${it.g?.id || 'body'}: ${it.uN} layers at once`); for (let k = 0; k < it.uN; k++) { const { d, scale } = it.layers[it.uBend[k * 2 + 1]], f = it.uBend[k * 2] / 127, a = it.off * 3; if (scale) for (let i = 0; i < d.length; i++) add[a + i] += f * d[i]; } }
   for (let i = 0; i < h.nGeo; i++) { const x = c[i * 4] + add[i * 3], y = c[i * 4 + 1] + add[i * 3 + 1], z = c[i * 4 + 2] + add[i * 3 + 2]; let s = 0; for (let k = i * 4; k < i * 4 + 4; k++) { const v = h.skinW[k]; if (!v) continue; const m = h.J[h.skinI[k]]; s += v; for (let r = 0; r < 3; r++) o[i * 3 + r] += v * (m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]); } for (let r = 0; r < 3; r++) o[i * 3 + r] /= s; } return o;
 }
@@ -46,19 +46,20 @@ const skin = mask => { const q = h.a.idx_skinBody, o = []; for (let i = 0; i < q
 const apart = (x, points, f, high = 1) => { const o = []; for (const i of points) { const q = f(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]); if (q && !q.rim) o.push(q.d * 1e3 * high); } return o.sort((a, b) => a - b); };
 
 const BUILD = { neutral: {}, man: { figure: 1 }, woman: { figure: -1 }, heavy: { weight: 1, figure: .8, waist: .5 }, full: { weight: .6, figure: -1, hips: .8 }, slim: { weight: -.7 } };
-const POSE = { standing: [[0, 0], [0, 0]], sitting: [[90, 90], [90, 90]], halfway: [[50, 60], [50, 60]], stride: [[32, 12], [-18, 38]], crouch: [[92, 108, 8], [92, 108, 8]], 'heel to the seat': [[-5, 125], [0, 0]], 'one knee up': [[85, 80], [0, 0]] };
+const POSE = { standing: [[0, 0], [0, 0]], sitting: [[90, 90], [90, 90]], halfway: [[50, 60], [50, 60]], stride: [[32, 12], [-18, 38]], crouch: [[92, 108, 8, 16], [92, 108, 8, 16]], 'heel to the seat': [[-5, 125, 0, -20], [0, 0]], 'one knee up': [[85, 80], [0, 0]] };
 const mm = x => (x === undefined ? '-' : x.toFixed(1)).padStart(6), rows = [];
 for (const b in BUILD) for (const bottom of ['jeans', 'chinos'].filter(k => index[k])) for (const top of ['none', ...Object.keys(index).filter(k => index[k].kind === 'top')]) {
   if (only.length && !only.every(k => [b, bottom, top].includes(k))) continue; if (!all && !only.length && top !== 'none' && !(b === 'man' && bottom === 'jeans' || b === 'woman' && bottom === 'chinos')) continue; for (const k in h.sliders.body) h.setBody(k, BUILD[b][k] || 0); await w.wear({ top, bottom, shoes: 'sneakers', moving: false }); posed({ left: [90, 90], right: [90, 90] }); await B.ready();
-  const [g, t] = ['bottom', 'top'].map(k => h.extras.find(g => g.def.kind === k)), see = skin(w.c.mask), whole = skin();
+  const [g, t, f] = ['bottom', 'top', 'shoes'].map(k => h.extras.find(g => g.def.kind === k)), see = skin(w.c.mask), whole = skin();
   for (const p in POSE) {
-    const x = posed({ left: POSE[p][0], right: POSE[p][1] }), T = drawn(g, outside(g)), points = new Set(T), s = apart(x, points, surface(x, see)), d = apart(x, points, surface(x, whole)), r = { build: b, bottom, top, pose: p, seen: s[0], whole: d[0], inside: 100 * d.filter(x => x < 1).length / d.length };
-    if (t) { const low = new Set([...drawn(t, outside(t))].filter(i => t.base[(i - t.off) * 3 + 1] < 1.04)), f = apart(x, low, surface(x, T)), q = apart(x, low, surface(x, see)); r.under = f[0]; r.through = f.filter(x => x < 0).length; r.near = f.length; r.skin = q[0]; } rows.push(r);
+    const x = posed({ left: POSE[p][0], right: POSE[p][1] }), T = drawn(g, outside(g)), points = new Set(T), s = apart(x, [...points].filter(i => g.base[(i - g.off) * 3 + 1] < .96), surface(x, see)), d = apart(x, points, surface(x, whole)), r = { build: b, bottom, top, pose: p, seen: s[0], whole: d[0], inside: 100 * d.filter(x => x < 1).length / d.length }, high = new Set(drawn(f).filter(i => f.base[(i - f.off) * 3 + 1] > .075)); r.shoe = apart(x, high, surface(x, T)).filter(x => x > 0 && x < 12).length;
+    if (t) { const low = new Set([...drawn(t, outside(t))].filter(i => t.base[(i - t.off) * 3 + 1] < 1.04)), q = apart(x, low, surface(x, T)); r.under = q[0]; r.through = q.filter(x => x < 0).length; r.near = q.length; } rows.push(r);
   }
 }
-export { h, w, B, posed, surface, ok, bad, index, rows, mm };
+export { h, w, B, posed, surface, outside, apart, rows };
 if (!process.env.RAW) {
-  console.log('build    trousers top         pose               cloth off skin that is drawn / all skin (mm)   points under 1 mm   top off trousers that are drawn (mm), points inside   top off skin that is drawn');
-  for (const r of rows) console.log(r.build.padEnd(9) + r.bottom.padEnd(9) + r.top.padEnd(12) + r.pose.padEnd(18), mm(r.seen), mm(r.whole), (r.inside.toFixed(1) + ' %').padStart(8), r.top === 'none' ? '' : `${mm(r.under)} ${String(r.through).padStart(5)} of ${r.near} ${mm(r.skin)}`);
+  for (const r of rows) { const at = `${r.pose}, ${r.build}, ${r.bottom}, ${r.top}`; ok(!(r.seen < 1) || /heavy|full/.test(r.build) && /sitting|crouch/.test(r.pose) /* a bare belly lies on the lap */, `${at}: trousers ${mm(r.seen)} mm off skin that is drawn`); ok(r.shoe < 4, `${at}: ${r.shoe} points of the shoes come through`); if (r.top !== 'none') ok(r.through < (r.pose === 'crouch' ? 60 : 12) || r.under > -4, `${at}: ${r.through} points of the top are inside the trousers, ${mm(r.under)} mm`); }
+  console.log('Millimetres. Trousers below the belt off skin that is drawn (-: none within 2 cm; a bare belly may lie on the lap) | off all skin | points under 1 mm; points of the shoes that come through; tops off trousers | points inside them\n' + 'build    trousers top         pose                seen    all    below  shoes    top   inside');
+  for (const r of rows) console.log(r.build.padEnd(9) + r.bottom.padEnd(9) + r.top.padEnd(12) + r.pose.padEnd(17), mm(r.seen), mm(r.whole), (r.inside.toFixed(1) + ' %').padStart(8), String(r.shoe).padStart(5), r.top === 'none' ? '' : `${mm(r.under)} ${String(r.through).padStart(5)} of ${r.near}`);
   console.log(`${n} checks, ${bad.length} wrong`); if (bad.length) console.log(bad.slice(0, 40).join('\n')); process.exit(bad.length ? 1 : 0);
 }
