@@ -127,7 +127,7 @@ def tank(B):
         X,F,T=biggest(X,F,T,[0,1.15,.15*sg]); a=np.arctan2(X[:,0]*sg,(X[:,2]-.03)*sg); U=flat(X,F,np.c_[a*.14,X[:,1]]); m=np.where(np.abs(X[:,0])<.006)[0]; U=upright(U,X,m)
         who=lambda t,p:('neck' if t>>1&1 else ('arm' if t>>2&1 else 'hem' if t>>3&1 else 'shoulder' if p[1]>1.33 else 'side')+('' if t>>3&1 else 'R' if p[0]<0 else 'L')); pt.add(piece(('front','back')[back],X,F,U,T,who))
     for s in 'LR': pt.sew+=[(('front',k+s),('back',k+s),True) for k in ('side','shoulder')]
-    lay=[(0,.55,0),(.0005,0,0)]; e={'neck':lay,'armL':lay,'armR':lay,'hem':[(0,1,.0006),(.0005,1,.0012),(.006,1,.0013),(.022,1,.0013)]}
+    lay=[(0,1,.0006),(.0005,1,.0011),(.010,1,.0012)]; e={'neck':lay,'armL':lay,'armR':lay,'hem':[(0,1,.0006),(.0005,1,.0012),(.006,1,.0013),(.022,1,.0013)]}
     def least(P): d=np.minimum(np.abs(np.where(P[:,2]>zs(P),beside(TANK['neck'][0])(P),beside(TANK['neck'][1])(P))),np.abs(np.where(P[:,2]>zs(P),beside(TANK['arm'][0])(P),beside(TANK['arm'][1])(P)))); return .0012+.0008*smooth(.004,.03,d)*smooth(1.28,1.20,P[:,1])+.0022*smooth(1.16,1.05,P[:,1])+.0022*smooth(.135,.155,np.abs(P[:,0]))*smooth(1.232,1.258,P[:,1])      # looser right under the arm, where raised arms push the skin out
     return pt,S,dict(id='tank',h=.0092,fine={'neck':.0058,'armL':.0058,'armR':.0058,'hem':.0085,'shoulderL':.007,'shoulderR':.007},least=least,edges=e,clear=.032,neck=.06,meta=dict(kind='top',hem=TANK['hem']))
 
