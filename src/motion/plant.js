@@ -5,7 +5,7 @@ import { Clear } from './clear.js';
 import { quat, mul, inv, about, rot, axis, wrap, soft } from './turn.js';
 const { sin, cos, atan2, asin, sqrt, min, max, abs, hypot, PI } = Math, SIDES = ['left', 'right'], clamp = (x, a, b) => min(b, max(a, x));
 const WAY = ['x', 'y', 'z', 'yaw'];
-const LOW = .03, CLEAR = .012, STRETCH = .9978;       // how far the pelvis may come down for a leg that is too short; what the sole keeps from the floor in the air; how straight a leg may get
+const LOW = .03, CLEAR = .012, STRETCH = .997;       // how far the pelvis may come down for a leg that is too short; what the sole keeps from the floor in the air; how straight a leg may get
 export class Plant {
   constructor(human) {
     this.h = human; const I = human.jointIndex; this.ids = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(p => I[s + '_' + p])); this.seen = -1; this.on = false;
@@ -64,9 +64,9 @@ export class Plant {
   level(c, p) { this._knows(p); if (c.fits === this.seen) return; c.fits = this.seen; c.rise = 0; const P = this._P ||= new Float32Array(p.nP), R = this._R ||= new Float32Array(3), o = this._o; let s = 0, n = 0; this.down = 0; for (let i = 0; i < 24; i++) { p._pick(c, i / 24, P, R, null); for (let k = 0; k < 2; k++) { const w = max(0, c.buf[c.a - 9 + k * 5]); if (w < .2) continue; this._own(k, P, R, 0, o); o.lift = max(0, o.lift); this._set(k, o); s += w * (o.y - this._over(k)); n += w; } } c.rise = n ? clamp(-.7 * s / n / this.leg, -.02, .02) : 0; }
   /** One picture. p: the player, after its update. Leaves `goals` for human.feet.hold(), seen from where the person is drawn (the world has gone back by p.place), and `down`, how far the pelvis has to come down. */
   update(p, dt) {
-    this.bind(); const { T, v } = this, X = p.place[0], Z = p.place[1]; this._knows(p); for (const n of p.nodes) this.level(n.c, p); if (p.clip) this.level(p.clip, p); this.down = 0; this.most = p.mode === 'move' && p.clip?.meta.hands ? 1.12 : .62; let need = 0; const live = p.mode === 'gait' ? min(1, p._now.a * 1.5) : p.mode === 'move' ? p.weight : 0; // standing people have straight legs; on the way they keep a little bend
+    this.bind(); const { T, v } = this, X = p.place[0], Z = p.place[1]; this._knows(p); for (const n of p.nodes) this.level(n.c, p); if (p.clip) this.level(p.clip, p); this.down = 0; this.most += clamp((p.mode === 'move' && p.clip?.meta.hands ? 1.12 : .62) - this.most, -3 * dt, 3 * dt); let need = 0; const live = p.mode === 'gait' ? min(1, p._now.a * 1.5) : p.mode === 'move' ? p.weight : 0; // standing people have straight legs; on the way they keep a little bend
     for (let k = 0; k < 2; k++) {
-      const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k], D = max(L.long * STRETCH, L.rest + (L.long * STRETCH - L.rest) * live); // how long the leg may be
+      const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k], most = L.long * (STRETCH - (p.mode === 'gait' ? .006 * clamp((-n.pitch - .6) / .4, 0, 1) : 0)), D = max(most, L.rest + (most - L.rest) * live); // how long the leg may be; far behind, on the tip of the toes, it keeps some bend, or the ankle would snap
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
       else { if (f.down || f.n !== c.n) { if (f.down) { const was = n.lift - n.pitch; this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true, was + 10 * dt - n.lift + n.pitch); /* who jumps is gone before the foot could turn any farther */ } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) this._aims(k, p, f, c.u); this._flies(k, f, own, c.u, c); }
       if (c.down && c.toe && c.set === 0 && this.most > 1) this._backs(k, f, own, min(own.far, D));
@@ -88,8 +88,8 @@ export class Plant {
   }
   /** Push-ups: the feet stand on their toes, and how far the heels are pushed back decides how straight the knees are. As straight as the movement has them. */
   _backs(k, f, own, goal) {
-    const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], w0 = n.lift - n.pitch, set = w => { n.lift = w; n.pitch = 0; this._roll(k, f, 1); rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); };
-    let w = w0, d = set(w); for (let i = 0; i < 6; i++) { const s = (set(w + .02) - d) / .02; if (abs(s) < .02) break; w = clamp(w + clamp((goal - d) / s, -.2, .2), max(.6, w0 - .5), w0 + .3); d = set(w); if (abs(d - goal) < 1e-4) break; } set(w);
+    const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], w0 = n.lift - n.pitch, share = soft((w0 - .5) / .4), set = w => { n.lift = w; n.pitch = 0; this._roll(k, f, 1); rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); };
+    if (!share) return; let w = w0, d = set(w); for (let i = 0; i < 6; i++) { const s = (set(w + .02) - d) / .02; if (abs(s) < .02) break; w = clamp(w + clamp((goal - d) / s, -.2, .2), max(.6, w0 - .5), w0 + .3); d = set(w); if (abs(d - goal) < 1e-4) break; } set(w0 + (w - w0) * share); // only who really stands on the toes
   }
   /** The larger of two, without a corner where they meet; never under a. */
   _most(a, b, e = .004) { const d = b - a; return d < -e ? a : d > e ? b : a + (d + e) ** 2 / (4 * e); }
