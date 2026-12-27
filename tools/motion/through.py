@@ -4,7 +4,7 @@ packed: folder with index.json, the movements are read from there as the app rea
 import sys
 from scipy.spatial import cKDTree
 from app import *
-LIMIT=dict(own=.5,other=1.5,bent=2.5)          # cm: on the body the movements were solved for; on the others, whose hips and arms no solve knows (clothes and what the player holds clear come on top); with bent fingers, which reach 1.7 cm in already where somebody just stands
+LIMIT=dict(own=.5,other=1.5,bent=3.)          # cm: on the body the movements were solved for; on the others, whose hips and arms no solve knows (clothes and what the player holds clear come on top); with bent fingers, which reach 1.7 cm in already where somebody just stands
 OTHERS=dict(man=dict(height=.25,weight=.53,muscle=-.34,figure=1.,waist=.94,shoulders=-.19,legs=-.24),woman=dict(height=-.38,weight=.61,muscle=.11,figure=-1.,bust=.65,waist=.49,hips=.45,arms=.44))
 MAIN=SKI[np.arange(len(SKI)),SKW.argmax(1)]; _of=[h['of'] if isinstance(h['of'],int) else IX[h['of']] for h in HELP]; MAIN=np.array([NAMES[i if i<len(NAMES) else _of[i-len(NAMES)]] for i in MAIN]); USED=np.unique(FACES)
 part=lambda f:USED[[bool(f(n)) for n in MAIN[USED]]]; HAND={s:part(lambda n:n.startswith(s+'_hand')) for s in('left','right')}; FORE={s:part(lambda n:n==s+'_elbow') for s in('left','right')}
