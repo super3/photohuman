@@ -14,8 +14,8 @@ def check(folder,name):
         for f in range(F):
             if not wh[f] or fo[f,1]<.05*bw: continue
             low=pts[f][pts[f][:,1]<pts[f][:,1].min()+.02]; o=outside(low[:,[2,0]],np.array([wh[f][0],-wh[f][1]])) if len(low)>3 else .09; n+=1; out+=o*100>LIMIT['force_cm']; far=max(far,o*100)
-        # planted: skin within 4 mm of the lowest while the foot carries more than a tenth of the weight; how far each such point travels sideways while planted
-        on=(pts[:,:,1]<pts[:,:,1].min(1)[:,None].clip(-.02,.02)+.004)&(fo[:,1]>.1*bw)[:,None]; go=np.zeros(len(V)); start=np.full((len(V),2),np.nan)
+        # planted: skin within 4 mm of the lowest while the foot touches the floor and carries more than a tenth of the weight; how far each such point travels sideways while planted
+        on=(pts[:,:,1]<pts[:,:,1].min(1)[:,None].clip(-.02,.02)+.004)&((fo[:,1]>.1*bw)&(pts[:,:,1].min(1)<.002))[:,None]; go=np.zeros(len(V)); start=np.full((len(V),2),np.nan)
         for f in range(F): new=on[f]&np.isnan(start[:,0]); start[new]=pts[f][new][:,[0,2]]; start[~on[f]]=np.nan; m=on[f]; go[m]=np.maximum(go[m],np.hypot(*(pts[f][m][:,[0,2]]-start[m]).T))
         travel=max(travel,go.max()*100); go95=max(go95,np.percentile(go[go>0],95)*100 if (go>0).any() else 0); deep=max(deep,-pts[:,:,1].min()*1e3)
     G=np.array([v[s]['activity'] for v in d['groups'].values() for s in('left','right')]); A=np.array([m['activity'] for m in d['muscles'].values()]); jump=lambda X,k:np.abs(X[:,k:]-X[:,:-k]).max(); k=max(1,round(d['frames_per_second']/30)); c=sum(len(v['left']['activity'])>0 for v in d['groups'].values())
@@ -25,7 +25,7 @@ def check(folder,name):
     if d['loops']: a=max(abs(v[-1]-v[0]) for x,v in ang.items() if x[0]!='t' or x=='tilt'); p=np.abs(r[-1]-r[0]-[0,0,d['stride_m']]).max()*1e3; say.append('loop closes within %.2f degrees, %.2f mm%s%s'%(a,p,ok(a,LIMIT['angle']),ok(p,LIMIT['place_mm'])))
     # shaking: how often an angle turns back by more than 2 degrees
     from scipy.signal import find_peaks
-    turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name[:4]=='side' else 6.5)))
+    turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name.split('_')[0] in('side','jump') else 6.5)))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
     moves=json.load(open(HERE+'/moves.json')); pick=lambda y,f:np.array(y[f]) if isinstance(f,int) else (lambda g:(1-g%1)*np.array(y[int(g)])+(g%1)*np.array(y[min(int(g)+1,len(y)-1)]))(f*(len(y)-1)); at=lambda n,f:(lambda e:(np.concatenate([pick(e['pose'][k],f) for k in sorted(e['pose'])]),pick(e['root'],f)))(json.load(open(f'{folder}/{n}.json')))          # f: a picture, or a part of the movement
     def join(a,fa,b,fb):

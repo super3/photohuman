@@ -45,9 +45,9 @@ SD=dict(tilt=4,lumbar_ext=4,neck_ext=6,hip_flex=9,hip_add=6,hip_rot=6,knee=7,ank
 def rest0(B,f): return B.rest if not f else (lambda d:(lambda q:(q.__setitem__(d['fd'],d['x0'][:len(d['fd'])]),[q.__setitem__(LEG['l'][k],q[LEG['r'][k]]) for k in range(7)],[q.__setitem__(30+k,q[26+k]) for k in range(4)],q)[-1])(np.zeros(ND)))(np.load(f,allow_pickle=True))
 if __name__=='__main__':
     f,kv,g=args(); kind,N,out=f[0],int(f[1]),f[2]; old=f[3] if len(f)>3 else None; B=Body(); M=Muscles(); x,z,h=stance(B); st=g('stand',''); mesh=None; T=dict(stand=1.,squat=3.8,squat_in=.7667,squat_out=1.7,jump=3.21)[kind]
-    rest=turned(B,B.rest) if kind=='stand' else rest0(B,st); W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.1,pas=.05,track=g('track',.02),head=.05,headrate=.01,jerk=g('jerk',.002 if kind=='jump' else 0.)); Contact.heel=g('heel',1.)
+    rest=turned(B,B.rest) if kind=='stand' else rest0(B,st); W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.1,pas=.05,track=g('track',.02),head=.05,headrate=.01,jerk=g('jerk',.006 if kind=='jump' else 0.)); Contact.heel=g('heel',1.)
     if kind=='jump': mesh=np.r_[[.115]*3,[.1]*6,[.05]*7,[.0367]*1,[.06]*6,[.0225]*8,[.06]*5,[.1]*5,[.1286]*3]; N=len(mesh)
-    pt=Point(B,M,'sym',None,W,extra=extra,stick=True,npx=len(PX),skid=g('skid',.05*(kind=='jump'))); jump=kind=='jump'; dr=Drive(pt,N,T,mesh,low=g('low',.03),rate=g('rate',6. if jump else 3.),vmax=25. if jump else 10.,amax=900. if jump else 200.,help=g('help',60.),lim=dict(tx=(-.4,.4),ankle=rad(np.array([-62,40])) if jump else None)); fd=list(pt.fd); fi=lambda n:fd.index(D[n]); t=dr.tau*T; fine=np.linspace(0,T,500)
+    pt=Point(B,M,'sym',None,W,extra=extra,stick=True,npx=len(PX),skid=g('skid',.15*(kind=='jump'))); jump=kind=='jump'; dr=Drive(pt,N,T,mesh,low=g('low',.03),rate=g('rate',6. if jump else 3.),vmax=25. if jump else 10.,amax=900. if jump else 200.,help=g('help',60.),lim=dict(tx=(-.4,.4),ankle=rad(np.array([-62,40])) if jump else None)); fd=list(pt.fd); fi=lambda n:fd.index(D[n]); t=dr.tau*T; fine=np.linspace(0,T,500)
     LOOP=np.load(g('squat','squat.npz'),allow_pickle=True) if kind in('squat_in','squat_out') else None; CUT=int(LOOP['cut']) if LOOP is not None else int(g('cut',2))          # border of the loop at which the way in ends: the knees have just begun to bend
     KEYS=dict(stand={},squat=squat_keys((.3,1.9),(1.9,3.5),3.8),jump=JUMP,squat_out={},squat_in={})[kind]
     if kind=='squat_in': tc=float(LOOP['s_T'])*(LOOP['tau'][3*CUT-1]); KEYS=squat_keys((.3+T-tc,1.9+T-tc),(9,10),9)
@@ -62,7 +62,7 @@ if __name__=='__main__':
             Q[:,D['arm_flex_'+s]]=arm-Q[:,D['tilt']]-Q[:,D['lumbar_ext']]; Q[:,D['elbow_'+s]]=el; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]+f*(rad(-2)-rest[D['arm_add_r']])+(rad(-8)*np.clip(np.sin((t-1)*2),0,1) if jump else 0); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]*(1-f)
         Q=place(B,Q,on); w=np.array([0 if j<3 else 1/rad(SD[side(DOF[j])])**2 for j in fd]); w=np.tile(w,(len(t),1)); w[:,fi('arm_flex_r')]=0; w[:,[fi('tilt'),fi('lumbar_ext')]]*=.3
         if jump:          # the dip and the landing as deep as wanted, or least effort makes both shallow
-            for n in('knee_r','hip_flex_r','ankle_r'): w[:,fi(n)]*=1+g('deep',6.)*(np.exp(-((t-.93)/.15)**2)+np.exp(-((t-2.13)/.2)**2))
+            for n in('knee_r','hip_flex_r','ankle_r'): w[:,fi(n)]*=1+g('deep',40.)*(np.exp(-((t-.93)/.15)**2)+np.exp(-((t-2.13)/.2)**2))
         P=np.zeros((len(t),len(PX))); c=lambda n:P[:,PX.index(n)]; hold=np.where(on,1.,0.); flat=np.where(on,1.,0.)
         if jump: hold=np.where((t<OFF)|(t>LAND-.01),1.,0.); flat=np.where((t<OFF-.23)|(t>LAND+.08),1.,0.)
         c('hold')[:]=hold; c('x')[:]=x; c('z')[:]=z; c('head')[:]=h; c('flat')[:]=flat*(.05 if kind=='stand' else 1); c('arm')[:]=arm; c('armw')[:]=.02 if not jump else .006; c('lean')[:]=-(Q[:,D['tilt']]+Q[:,D['lumbar_ext']]); c('leanw')[:]=g('lean',.02) if kind in('squat','squat_in') else .008
@@ -81,6 +81,6 @@ if __name__=='__main__':
         if jump:
             for k,y in enumerate(t):
                 if OFF<y<LAND: pr.special+=[(k,i,-np.inf,-.05) for i in(0,1,2)]
-                if y<OFF-.02: pr.special+=[(k,2,0.,.45),(k,1,-np.inf,.45)]
-                if LAND+.03<y: pr.special+=[(k,1,0.,.45),(k,2,-np.inf,.45)]
+                if y<OFF-.02: pr.special+=[(k,2,0.,.38),(k,1,-np.inf,.45)]          # cm in the floor
+                if LAND+.03<y: pr.special+=[(k,1,0.,.45),(k,2,-np.inf,.38),(k,0,-np.inf,.36)]
     dr.solve(Q,Wt,P,iter=g('iter',300),polish=bool(old) and 'obj' not in kv,mu=g('mu',1e-3),obj=g('obj',0.) or None,out=out,kind=kind,cut=CUT,stride=0.,weights=str(W),keys=str(kv))

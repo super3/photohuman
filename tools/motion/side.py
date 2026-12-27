@@ -25,7 +25,7 @@ STEP=dict(side_in=(.52,.95,.03,'out'),side_out_right=(1.05,1.55,.05,'in'),side_o
 def guess(B,q,feet,last=None):
     """hips stay, both legs bend until the feet are where they should be: feet[side] = (x, y, z of the toe joint, sine of the heading). Knees never quite straight, there the leg could snap to either side. last: the moment before"""
     from scipy.optimize import least_squares
-    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy(); q0[0]-=.008; k=[ids.index(D['knee_'+s]) for s in 'rl']; lo=np.full(len(ids),-9.); q0[k]=rad(7); lo[k]=rad(3)
+    q=q.copy(); ids=[D['ty']]+[D[n+'_'+s] for s in 'rl' for n in('hip_flex','hip_add','hip_rot','knee','ankle','subtalar')]; q0=q[ids].copy(); q0[0]-=.008; k=[ids.index(D['knee_'+s]) for s in 'rl']; lo=np.full(len(ids),-9.); q0[k]=rad(5); lo[k]=rad(3)
     def f(p):
         q[ids]=p; F=B.fk(q); r=[(p-q0)*.6]
         for s in 'rl': X,O=F['toes_'+s][1],F['foot_'+s][0]; r.append(np.r_[(X-np.array(feet[s][:3]))*200,(O[2,0]-feet[s][3])*40,O[1,2]*40,O[1,0]*40])
@@ -43,7 +43,8 @@ if __name__=='__main__':
         a,b,hi,way=STEP[kind]; u=np.clip((t-a)/(b-a),0,1); s=u**3*(10-15*u+6*u*u); s=s if way=='out' else 1-s; return -z+far*s,hi*np.sin(np.pi*u)**2
     def gd(t):
         bend,hips,al,ar=keys(kind,t); Q=np.tile(rest,(len(t),1)); zl,yl=foot(t); zr=z-(SHIFT if loop else 0); hip0=0 if loop else (hips*0 if kind=='side_in' else 0*hips)
-        Q[:,D['lumbar_bend']]=rad(bend); Q[:,D['neck_bend']]=rad(bend)*.24; base=(0*t if loop else (np.interp(t,[0,.6,1.2],[0,0,SHIFT]) if kind=='side_in' else np.full(len(t),SHIFT))); Q[:,2]=base+hips/100
+        Q[:,D['list']]=rad(bend)*.22; Q[:,D['lumbar_bend']]=rad(bend)*.86;          # the pelvis tilts with the shift of the hips, so that both legs stay straight
+        Q[:,D['neck_bend']]=rad(bend)*.24; base=(0*t if loop else (np.interp(t,[0,.6,1.2],[0,0,SHIFT]) if kind=='side_in' else np.full(len(t),SHIFT))); Q[:,2]=base+hips/100
         for s,u in(('l',al),('r',ar)):
             sg=1 if s=='r' else -1; hang=rad(np.clip(sg*bend,0,99))*1.02; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]-(1-u)*hang-u*rad(UP['lift']-10); Q[:,D['elbow_'+s]]=rest[D['elbow_r']]+u*rad(UP['elbow']-15)+rad(45)*4*u*(1-u)*(1 if s=='l' or not loop else .6); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]-u*rad(UP['out'])
         w=np.tile([0 if j<3 else 1/rad(dict(list=3,rot=3,lumbar_bend=4,lumbar_rot=3,lumbar_ext=3,tilt=3,neck_bend=4,neck_rot=3,neck_ext=4,hip_flex=8,knee=5,arm_flex=5,arm_add=5,arm_rot=8,elbow=6).get(side(DOF[j]),8))**2 for j in range(ND)],(len(t),1))
