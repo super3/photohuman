@@ -28,6 +28,7 @@ def planted(d,P,J):
 def code(x):
     """one channel: difference to the frame before, zigzag, low bytes then high bytes"""
     d=np.diff(np.r_[0,x]).astype(np.int64); d=(d+32768)%65536-32768; z=np.where(d<0,-2*d-1,2*d).astype(np.uint16); return (z&255).astype(np.uint8).tobytes()+(z>>8).astype(np.uint8).tobytes()
+STEP=np.tile([2e-3,2e-3,2e-3,5e-4,5e-4],2)
 def pack(folder,name,out):
     d=json.load(open(f'{folder}/{name}.json')); P,J=shape(d['person']['sliders']); leg=float(np.linalg.norm(J[IX['left_leg']]-J[IX['left_knee']])+np.linalg.norm(J[IX['left_knee']]-J[IX['left_foot']])); loop=bool(d['loops']); n=max(8,round(d['seconds']*DENSE.get(name.split('_')[0],FPS))); n+=0 if loop else 1; F=d['frames']; st=d['stride_m']/leg
     A=np.concatenate([np.array(d['pose'].get(j,np.zeros((F,3)))) for j in JOINTS],1); R=np.array(d['root'])/leg; bw=d['person']['mass_kg']*9.81; lay=[['root',3,1e4],['pose',len(JOINTS)*3,1e4],['floor',10,1e4]]; step=np.zeros(3); step[2]=st
@@ -36,10 +37,11 @@ def pack(folder,name,out):
       for s in('left','right'):
         f=np.array(D[s]['force'])/bw; w=np.array([x if x else [np.nan,np.nan] for x in D[s]['where']],float)/leg; r=np.array(d['root'])/leg; w=np.c_[w[:,0]-r[:,2],-w[:,1]-r[:,0]]; ok=~np.isnan(w[:,0]); w=np.stack([np.interp(np.arange(F),np.where(ok)[0],w[ok,k]) for k in(0,1)],1) if ok.any() else np.zeros((F,2)); fl.append(np.c_[-f[:,2],f[:,1],f[:,0],w[:,1],w[:,0]])
       return np.concatenate(fl,1)                       # force sideways, up, forwards in body weights; place sideways, forwards from the hips' root in leg lengths
-    X=np.concatenate([resample(R,n,loop,step),resample(A,n,loop,0*A[0]),resample(push(d['floor']) if 'floor' in d else np.zeros((F,10)),n,loop,0)],1); Q=np.round(X*1e4).astype(int); assert abs(Q).max()<32768; b=b''.join(code(Q[:,k]) for k in range(Q.shape[1]))
+    coarse=lambda Y,s=STEP:np.round(Y/s)*s if 'palms' in d and not loop else Y          # down and up are long and full: turns to .02 degrees, floor forces to a fifth of a percent of the body weight
+    X=np.concatenate([resample(R,n,loop,step),coarse(resample(A,n,loop,0*A[0]),4e-4),coarse(resample(push(d['floor']) if 'floor' in d else np.zeros((F,10)),n,loop,0))],1); Q=np.round(X*1e4).astype(int); assert abs(Q).max()<32768; b=b''.join(code(Q[:,k]) for k in range(Q.shape[1]))
     has=[k for k in KEYS if k in d.get('groups',{})]; E=np.concatenate([np.zeros((F,0))]+[np.stack([np.array(d['groups'][k][s]['activity']) for s in('left','right')],1) for k in has],1); E=np.clip(np.round(resample(E,n,loop,0)*255),0,255).astype(int); 
     for k in range(E.shape[1]): v=np.diff(np.r_[0,E[:,k]]); v=(v+128)%256-128; b+=np.where(v<0,-2*v-1,2*v).astype(np.uint8).tobytes()
-    if 'palms' in d: Y=np.round(resample(push(d['palms']),n,loop,0)*1e4).astype(int); b+=b''.join(code(Y[:,k]) for k in range(10))        # the palms last: a reader that does not know them stops before
+    if 'palms' in d: Y=np.round(coarse(resample(push(d['palms']),n,loop,0))*1e4).astype(int); b+=b''.join(code(Y[:,k]) for k in range(10))        # the palms last: a reader that does not know them stops before
     with open(f'{out}/{name}.bin','wb') as f:
         with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=9,mtime=0) as z: z.write(b)
     return dict(_leg=leg,file=name+'.bin',bytes=os.path.getsize(f'{out}/{name}.bin'),loop=loop,seconds=d['seconds'],frames=n,stride=round(st,4),speed=round(st/d['seconds'],4) if loop and st else 0,groups=has,planted=planted(d,P,J) if 'floor' in d else {})
