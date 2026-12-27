@@ -51,7 +51,7 @@ export class Player {
   usual(run = false) { const N = this.nodes, u = N.findIndex(n => n.c.meta.usual && n.run === run); if (u >= 0) return this._mix(u); const a = run && this.runs >= 0 ? this.runs : 0, b = run || this.runs < 0 ? N.length - 1 : max(0, this.runs - 1); return this._mix(run ? min(b, a + (b - a > 1 ? 1 : 0)) : min(b, a + (b - a > 1 ? 1 : 0))); }
   /** Sets off. side: the foot that goes first. */
   setOff(side = 0) {
-    const g = this.g, n = this.nodes; this.mode = 'gait'; if (this.runs >= 0) g.s = min(g.s, max(0, this.runs - 1)); const c = this._leave(side); g.first = g.k = side; g.phi = g.from = side * .5 + c; g.to = side * .5 + .5; g.prep = 0; g.last = false; g.A = { a: 0, d: .12, s: g.s, r: 1, yaw: this.yaw, b: 0 }; g.B = null; this.arm[0] = this.arm[1] = 0;
+    const g = this.g, n = this.nodes; this.mode = 'gait'; if (this.runs >= 0) g.s = min(g.s, max(0, this.runs - 1)); const c = this._leave(side); g.first = g.k = side; g.phi = g.from = g.off = side * .5 + c; g.to = side * .5 + .5; g.prep = 0; g.last = false; g.A = { a: 0, d: .12, s: g.s, r: 1, yaw: this.yaw, b: 0 }; g.B = null; this.arm[0] = this.arm[1] = 0;
     this.feet.forEach((f, i) => { f.next = i === side ? g.to : g.to + .5; /* the turn in which it lands next */ f.n++; f.rest = true; });
   }
   /** Where in the half turn that belongs to a side its foot leaves the floor. */
@@ -95,7 +95,7 @@ export class Player {
     const n = clamp(Math.round((f.next - g.to) * 2), 0, 1), o = this.ahead(n), Q = this.queue, end = g.last ? 0 : Q.length && Q[Q.length - 1].a <= 0 ? Q.length : 99, still = o.a > 0 && o.d <= 0;
     L.x += o.x; L.z += o.z; L.yaw = o.yaw; this._mix(o.s); this._sample(f.to, o.a, o.a, L.pose, L.root, null); if (n >= end - 1 || still) { const e = n >= end - 1 ? this.ahead(end) : o, turn = n >= end - 1 ? 0 : clamp(wrap((Q[n]?.yaw ?? e.yaw) - e.yaw), -.5, .5) * .5; L.H.x = this.place[0] + e.x; L.H.z = this.place[1] + e.z; L.H.yaw = e.yaw + turn; L.home = L.H; } else if (Q[n]) L.lead = .5 * wrap(Q[n].yaw - o.yaw); this._mix(g.s); return L;
   }
-  _shift(g) { const way = g.first ? 1 : -1; let x = 0, u = g.prep / PREP; if (g.prep >= 0) x = way * (-.012 * Math.sin(Math.PI * clamp(u / .55, 0, 1)) ** 2 + .03 * soft((u - .35) / .65)); else if (g.phi < g.first * .5 + .5) x = way * .03 * (1 - soft((g.phi - g.from) / (g.to - g.from))); return x / this.leg; }
+  _shift(g) { const way = g.first ? 1 : -1; let x = 0, u = g.prep / PREP; if (g.prep >= 0) x = way * (-.012 * Math.sin(Math.PI * clamp(u / .55, 0, 1)) ** 2 + .03 * soft((u - .35) / .65)); else if (g.phi < g.first * .5 + .5) x = way * .03 * (1 - soft((g.phi - g.off) / (g.first * .5 + .5 - g.off))); return x / this.leg; }
   /** The pose at a phase, a = how much of it, arm = how much for the arms. */
   _sample(phi, a, arm, P = this.pose, R = this.root, E = this.effort) {
     P.fill(0); R.fill(0); if (E) E.fill(0); phi -= floor(phi);
