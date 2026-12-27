@@ -131,7 +131,7 @@ export async function create(engine) {
   function trim(set) {
     const top = set.find(g => g.def.kind === 'top'), low = set.find(g => g.def.kind === 'bottom');
     const cut = (g, keep) => { const q = g.idx, o = new Uint32Array(q.length); let n = 0; for (let i = 0; i < q.length; i += 3) if (keep(g.rGeo[q[i]]) || keep(g.rGeo[q[i + 1]]) || keep(g.rGeo[q[i + 2]])) { o[n++] = q[i]; o[n++] = q[i + 1]; o[n++] = q[i + 2]; } gl.bindVertexArray(g.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, o); gl.bindVertexArray(null); g.count = n; g.shown = o; };
-    for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : !loose ? top.meta.hem + .09 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
+    for (const g of set) if (g.def.kind === 'bottom') { const lim = !top ? 9 : top.def.snug ? top.meta.hem + .025 : !loose ? top.meta.hem + .09 : top.meta.hem > .9 ? 1.1 : Math.min(top.meta.hem + .16, 1.01); /* a top that moves shows more of them; belt and button would push through the long ones */ cut(g, v => g.base[v * 3 + 1] < lim); }
       else if (g.def.kind === 'shoes') {
         const hem = low && hemLine(low), b = g.base; cut(g, v => { if (!hem) return true; const x = b[v * 3], s = x < 0 ? 0 : 1, h = hem[s], q = (Math.atan2(b[v * 3 + 2] - h.z, x - h.x) / 6.28319 + 1) * 24, i = Math.floor(q), t = q - i; return b[v * 3 + 1] < h.y[i % 24] * (1 - t) + h.y[(i + 1) % 24] * t + .16; });   /* the hem rises by 8 cm when the leg bends, and tilts */
       }

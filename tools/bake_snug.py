@@ -150,7 +150,7 @@ def trunks(B):
     pt.sew+=[(('fL','middle'),('fR','middle'),True),(('bL','middle'),('bR','middle'),True)]
     e={'waist':[(0,.5,0),(.0005,0,0)],'hem':[(0,1,.0006),(.0005,1,.0012),(.006,1,.0013),(.016,1,.0013),(.030,1,.0013)]}
     def least(P): return .0014+.0006*smooth(.95,.90,P[:,1])+.0030*smooth(.80,.655,P[:,1])*smooth(-.01,.03,np.abs(P[:,0])-.02)
-    return pt,S,dict(id='trunks',h=.0105,fine={'hem':.0085,'waist':.0105,'joinL':.0105,'joinR':.0105,'join':.0105},least=least,edges=e,clear=.026,meta=dict(kind='bottom'))
+    return pt,S,dict(id='trunks',h=.0105,fine={'hem':.0085,'waist':.0105,'joinL':.0105,'joinR':.0105,'join':.0105},least=least,edges=e,clear=.018,meta=dict(kind='bottom'))
 def straight(U,i,j):
     """Turns a trouser piece so that its hem lies level below its waist."""
     c=U[j]-U[j].mean(0); d=np.linalg.svd(c,full_matrices=False)[2][0]; n=np.array([-d[1],d[0]]); n*=np.sign((U[i].mean(0)-U[j].mean(0))@n); return np.c_[U@[n[1],-n[0]],U@n]-[0,U[j].mean(0)@n]
