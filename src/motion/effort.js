@@ -4,7 +4,7 @@
 // An estimate, not a medical measurement. Tables and where they come from: src/motion/strength.js.
 import { INDEX, GROUPS, TORQUE, FORCE, ANGLE, SPEED, PARTS, LEG, ARM, TRUNK, NECK, BLADE, AGAINST, TONE } from './strength.js';
 const { sqrt, abs, min, max, exp, acos, atan2, sin, cos, ceil, PI } = Math, DEG = 180 / PI, G = 9.81, SIDES = ['left_', 'right_'];
-const MODEL = 1.7;         // the body that the movements were solved with has the muscles of the leg model, and those are 1.5 to 2.6 times as strong as measured women are at hip, knee and ankle (LEG against TORQUE): its efforts are too small a share of her full power. 1 leaves them as they came
+const MODEL = 1.7;         // the body that the movements were solved with has the muscles of the leg model, and those at their greatest pull are 1.7 to 4 times as strong as measured women at hip, knee and ankle (LEG against TORQUE; 1.7 is the careful end): its efforts are too small a share of her full power. 1 leaves them as they came
 const LAG = .038;           // seconds by which everything is looked at late, so that the shaking of the pose from picture to picture can be told from its movement
 const RISE = .05, FALL = .1, EVEN = .05, STEEP = 5.4;   // seconds a muscle needs to tense and to let go; how long efforts that came with the movement are evened out, so they are as late as the rest; the most any effort changes in a second (under .1 in a picture at 60 a second)
 const AIM = [.85, 0, .85, .45];    // how much of the way feet and palms on the floor push along their limbs instead of straight up: feet and palms sideways, feet and palms along the body. Feet assumed; palms so that the elbows give what Donkers 1993 measured in push-ups (23 Nm at 75 kg)
