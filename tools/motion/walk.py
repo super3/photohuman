@@ -1,7 +1,7 @@
 """Walking and running: half a cycle is solved, the other half is its mirror image, and it ends where it began, one step further on. Phase 0 = the right heel lands.
 usage: walk.py intervals out.npz [older.npz] speed=1.13 [run=1] [key=value ...]
-Weak guides, all averages of many people (averages.py): joint angles; height of the hips; how strongly the muscles at the back and the front of the thigh work (keys ham, quad), which the least effort alone would leave out before and after the heel lands. Given: speed, step length, when the toes leave.
-Not given: floor forces, torques, all other muscles."""
+Weak guides, all averages of many people (averages.py): joint angles; height of the hips; how strongly the muscles at the back and the front of the thigh work (keys ham, quad), which the least effort alone would leave out before and after the heel lands; in walking the torque at the ankle (key roll), so that the weight does not leave the heel too early. Given: speed, step length, when the toes leave.
+Not given: floor forces, all other torques and muscles."""
 from drive import *
 import averages as av
 HIP0=-2.6                    # degrees: with it both feet of our body reach the floor at heel strike when the hips are as low as in the averages
@@ -64,7 +64,7 @@ def extra(W,B,M):
     return f
 if __name__=='__main__':
     f,kv,g=args(); N=int(f[0]); run='run' in kv; v=g('speed',2.64 if run else 1.13); B=Body(); M=Muscles(); T=g('T',RUN['T'](v) if run else av.step(v)/v); off=g('off',RUN['off'](v) if run else av.toe_off(v))
-    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),quad=g('quad',.02 if run else .05),skid=g('skid',.2 if run else .05),roll=g('roll',0.))
+    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),quad=g('quad',.02 if run else .05),skid=g('skid',.2 if run else .05),roll=g('roll',0. if run else .01))
     Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=6)
     d=Drive(pt,N,T,low=g('low',.03),rate=g('rate',6.)); x=d.tau/2; fit=settle(B,v,off) if run else None; gd=(lambda x:guide_run(B,x,v,fit)) if run else (lambda x:guide_walk(B,x,v)); Q,Wt=gd(x); W0=Wt.copy(); W0[:,[0,2]]=0
     # muscles at the back and the front of the thigh: average share of their largest activity (11 walkers, 7 runners; Scherpereel et al. 2023)
