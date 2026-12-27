@@ -21,6 +21,8 @@ def keys(kind,t):
     if kind=='side': return path(t,B1),path(t,H1),arm(t,(-9,-8),(1.55,3.3)),arm(t,(1.75,3.55),(9,10))
     if kind=='side_in': return path(t,[(0,0),(1.0,0),(2.35,33)]),path(t,[(0,0),(.42,6.5),(.85,5),(1.1,-3),(2.35,-9)]),arm(t,(.95,2.3),(9,10)),0*t
     s=1 if kind=='side_out_right' else -1; b=path(t,[(0,33),(.95,0),(2.2,0)])*s; h=path(t,[(0,-9*s),(.55,3 if s>0 else 12),(1.0,9.5+6.5),(1.55,9.5+4),(2.2,9.5)]); a=arm(t,(-9,-8),(.05,1.25)); return b,h,(a if s>0 else 0*t),(0*t if s>0 else a)
+# the hanging hand keeps clear of the thigh while the hips go over and the feet stand apart: how far that arm is held out then (degrees more than hanging)
+CLEAR=dict(side_in=[(-.1,0),(0,0),(.38,11),(1.3,14),(1.75,9),(2.35,0),(2.4,0)],side_out_right=[(-.1,0),(0,0),(.7,12),(1.4,14),(2.2,0),(2.3,0)],side_out_left=[(-.1,0),(0,0),(.4,13),(1.4,14),(2.2,0),(2.3,0)])
 STEP=dict(side_in=(.52,.95,.03,'out'),side_out_right=(1.05,1.55,.05,'in'),side_out_left=(1.05,1.55,.05,'in'))          # left foot: lifts, lands, how high (m)
 def guess(B,q,feet,last=None):
     """hips stay, both legs bend until the feet are where they should be: feet[side] = (x, y, z of the toe joint, sine of the heading). Knees never quite straight, there the leg could snap to either side. last: the moment before"""
@@ -45,8 +47,9 @@ if __name__=='__main__':
         bend,hips,al,ar=keys(kind,t); Q=np.tile(rest,(len(t),1)); zl,yl=foot(t); zr=z-(SHIFT if loop else 0); hip0=0 if loop else (hips*0 if kind=='side_in' else 0*hips)
         Q[:,D['list']]=rad(bend)*.22; Q[:,D['lumbar_bend']]=rad(bend)*.86;          # the pelvis tilts with the shift of the hips, so that both legs stay straight
         Q[:,D['neck_bend']]=rad(bend)*.24; base=(0*t if loop else (np.interp(t,[0,.6,1.2],[0,0,SHIFT]) if kind=='side_in' else np.full(len(t),SHIFT))); Q[:,2]=base+hips/100
+        out=0*t if loop else rad(path(t,CLEAR[kind]))
         for s,u in(('l',al),('r',ar)):
-            sg=1 if s=='r' else -1; hang=rad(np.clip(sg*bend,0,99))*1.02; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]-(1-u)*hang-u*rad(UP['lift']-10); Q[:,D['elbow_'+s]]=rest[D['elbow_r']]+u*rad(UP['elbow']-15)+rad(45)*4*u*(1-u)*(1 if s=='l' or not loop else .6); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]-u*rad(UP['out'])
+            sg=1 if s=='r' else -1; hang=rad(np.clip(sg*bend,0,99))*1.02+out; Q[:,D['arm_add_'+s]]=rest[D['arm_add_r']]-(1-u)*hang-u*rad(UP['lift']-10); Q[:,D['elbow_'+s]]=rest[D['elbow_r']]+u*rad(UP['elbow']-15)+rad(45)*4*u*(1-u)*(1 if s=='l' or not loop else .6); Q[:,D['arm_rot_'+s]]=rest[D['arm_rot_r']]-u*rad(UP['out'])
         w=np.tile([0 if j<3 else 1/rad(dict(list=3,rot=3,lumbar_bend=4,lumbar_rot=3,lumbar_ext=3,tilt=3,neck_bend=4,neck_rot=3,neck_ext=4,hip_flex=8,knee=5,arm_flex=5,arm_add=5,arm_rot=8,elbow=6).get(side(DOF[j]),8))**2 for j in range(ND)],(len(t),1))
         if not loop:          # the trunk stays upright while the foot steps
             y=(t<STEP[kind][1]) if kind=='side_in' else (t>STEP[kind][0]-.25); w[:,D['lumbar_bend']]*=1+8*y; w[:,D['neck_bend']]*=1+3*y

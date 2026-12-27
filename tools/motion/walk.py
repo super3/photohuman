@@ -2,9 +2,11 @@
 usage: walk.py intervals out.npz [older.npz] speed=1.13 [run=1] [key=value ...]
 Weak guides, all averages of many people (averages.py): joint angles; height of the hips; how strongly the muscles at the back and the front of the thigh work (keys ham, quad), which the least effort alone would leave out before and after the heel lands; in walking the torque at the ankle (key roll), so that the weight does not leave the heel too early. Given: speed, step length, when the toes leave.
 Not given: floor forces, all other torques and muscles."""
+import json
 from drive import *
 import averages as av
 HIP0=-2.6                    # degrees: with it both feet of our body reach the floor at heel strike when the hips are as low as in the averages
+WIDE=4.          # degrees: so much further out than when standing the arms of a walker hang, or the fingers brush through the thighs of broader people
 RUN=dict(T=lambda v:60/(180+9.8*(v-2.64)),off=lambda v:.39-.028*(v-2.64))          # half a cycle in seconds (180 steps a minute at 2.64 m/s, as in our target; how it grows: Fukuchi et al. 2017), share of the cycle a foot is on the floor
 HAM=('bflh','semimem','semiten'); QUAD=('vaslat','vasmed','vasint')
 def lay(B,x,rows):
@@ -27,16 +29,19 @@ def guide_walk(B,x,v,deep=None):
     turn=s(L('pelvis_turn'))+s(d('pelvis_rotation')); sh=s(L('shoulders_turn'))+s(d('shoulder_line_rotation')); drop=s(L('pelvis_drop'))-s(d('pelvis_obliquity')); arm=(L('arm_own')+av.other(L('arm_other')))/2+d('shoulder_flexion'); el=(L('elbow_own')+av.other(L('elbow_other')))/2+d('elbow_flexion')
     Q,W=lay(B,x,dict(hip_flex=(r('hip_flex')+L('hip_flexion')-st['hip_flexion']+HIP0+d('hip_flexion'),6),hip_add=(L('hip_adduction')+d('hip_adduction'),4),hip_rot=(r('hip_rot'),5),knee=(r('knee')+L('knee_flexion')-st['knee_flexion']+d('knee_flexion'),5.5),ankle=(r('ankle')+L('ankle_dorsiflexion')-st['ankle_dorsiflexion']+d('ankle_dorsiflexion'),4),
         tilt=(-2.,2),list=(drop,1.4),rot=(turn,2.8),lumbar_rot=(sh-s(L('hips_turn'))-s(d('pelvis_rotation')),3),lumbar_bend=(-drop,1.8),lumbar_ext=(-1.,2),
-        arm_flex=(s(arm)+r('arm_flex'),4),elbow=(el-8,5),arm_add=(r('arm_add'),3),arm_rot=(r('arm_rot'),4)))
+        arm_flex=(s(arm)+r('arm_flex'),4),elbow=(el-8,5),arm_add=(r('arm_add')-WIDE,2.5),arm_rot=(r('arm_rot'),4)))
     toes(B,Q); h=L('pelvis_height_mm')+d('pelvis_height'); f=av.per(h); Q[:,1]=f(x)/1000+(low(B,v) if deep is None else deep); W[:,1]=1/.008**2; return Q,W
 def guide_run(B,x,v,fit=None):
     deg=np.degrees; r=lambda k:deg(B.rest[D[k+'_r']]); s=lambda y:y-np.mean(y[:-1]); R=lambda n:av.run(v,n); st=av.A['walk_131']['stand']; L=av.walk0
     zero=dict(hip_flex=np.mean(r('hip_flex')+L('hip_flexion')-st['hip_flexion']-av.walk(1.31,'hip_flexion')),knee=np.mean(r('knee')+L('knee_flexion')-st['knee_flexion']-av.walk(1.31,'knee_flexion')),ankle=np.mean(r('ankle')+L('ankle_dorsiflexion')-st['ankle_dorsiflexion']-av.walk(1.31,'ankle_dorsiflexion')),hip_add=np.mean(L('hip_adduction')-av.walk(1.31,'hip_adduction')))          # the zero of each laboratory is another one: laid over each other in walking
-    f=dict(y=0.,hip_flex=0.,knee=0.,ankle=0.) if fit is None else fit; turn=s(R('pelvis_rotation')); tilt=-(R('pelvis_tilt')-np.mean(av.walk(1.31,'pelvis_tilt'))); up=s(R('pelvis_obliquity')); lean=-(R('trunk_lean')-1.)
+    f=dict(y=0.,hip_flex=0.,knee=0.,ankle=0.) if fit is None else fit; turn=s(R('pelvis_rotation')); tilt=-(R('pelvis_tilt')-np.mean(av.walk(1.31,'pelvis_tilt'))); up=s(R('pelvis_obliquity')); arm=run_arms(v); lean=-(R('trunk_lean')-1.)
     Q,W=lay(B,x,dict(hip_flex=(R('hip_flexion')+zero['hip_flex']+f['hip_flex'],6),hip_add=(R('hip_adduction')+zero['hip_add'],4),hip_rot=(r('hip_rot'),5),knee=(R('knee_flexion')+zero['knee']+f['knee'],7),ankle=(R('ankle_dorsiflexion')+zero['ankle']+f['ankle'],6),
         tilt=(tilt,2.5),list=(-up,2),rot=(turn,3),lumbar_rot=(s(R('shoulder_line_rotation'))-turn,4),lumbar_bend=(s(R('trunk_side_lean'))+up,3),lumbar_ext=(lean-tilt,2.5),
-        arm_flex=(1.2*s(R('shoulder_flexion'))+np.mean(R('shoulder_flexion'))+12-lean,6),elbow=(np.minimum(R('elbow_flexion')-6,105),7),arm_add=(-13.,4),arm_rot=(12.,6)))
+        arm_flex=(arm['arm_flex'],4),elbow=(arm['elbow'],5),arm_add=(arm['arm_add'],3),arm_rot=(arm['arm_rot'],5)))
     toes(B,Q); h=av.per(R('pelvis_height'))(x)/1000; Q[:,1]=h+f['y']; W[:,1]=1/.012**2; return Q,W
+def run_arms(v):
+    """the four angles of a runner's arm over the cycle, degrees, at av.G (arms.py): wrist, elbow and upper arm as on average, the hands clear of hips and waist"""
+    from arms import basis; R=json.load(open(data('run_arms.json')))['runs']; s=[r['speed'] for r in R]; W=np.array([r['waves'] for r in R]); c=np.array([np.interp(v,s,y) for y in W.reshape(len(s),-1).T]).reshape(W[0].shape); return {n:y for n,y in zip(ARM,np.degrees(basis(av.G)@c).T)}
 def soles(B,Q):
     """lowest point of heel, ball and toes over the floor, m: right, left"""
     o=[]

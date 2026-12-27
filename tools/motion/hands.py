@@ -197,7 +197,7 @@ def series(d):
     t=np.r_[0,d['s_t']]; first=lambda k,x0:np.r_[x0[None],d[k]]; loop=bool(d['loop']); q=first('s_q',d['s_q0']); v=first('s_v',d['s_v0']); w=lambda k:np.r_[d[k][-1:] if loop else d[k][:1],d[k]]; return t,q,v,w('s_tau'),w('s_F')
 def save(B,file,out,name,about,fps=60,hands=None,fingers=None,exits=None,smooth=.022,more={},notes='',deep=False):
     """solution (npz) -> json. hands: {side: [[from, to]]} in parts of the movement; fingers: 'flat' or 'grip' or None. deep: the body folds further than the muscles of the legs were measured for: there their lengths and levers stay as at the edge, what they cannot give is let go, and effort is smoothed more"""
-    from scipy.interpolate import CubicHermiteSpline; from scipy.ndimage import gaussian_filter1d; import static; from export import rigpose, FULL; from groups import OF; from muscles import Muscles
+    from scipy.interpolate import CubicHermiteSpline; from scipy.ndimage import gaussian_filter1d; import static; from export import rigpose, FULL; from groups import panel; from muscles import Muscles
     d=np.load(file,allow_pickle=True); T=float(d['s_T']); loop=bool(d['loop']); t,q,v,tau,F=series(d); n=int(round(T*fps)); g=np.arange(n+1)*T/n; s=CubicHermiteSpline(t,q,v); Q,V=s(g),s(g,1); ip=lambda y:np.stack([np.interp(g,t,c) for c in y.reshape(len(y),-1).T],1).reshape((n+1,)+y.shape[1:]); sm=lambda y,s=smooth:(lambda z:np.r_[z,z[:1]])(gaussian_filter1d(y[:-1],s*fps,axis=0,mode='wrap')) if loop else gaussian_filter1d(y,s*fps,axis=0,mode='nearest'); Tq,F=sm(ip(tau)),sm(ip(F)); names=list(d['sites'])
     M=Muscles(); Tl=Tq[:,:34].copy()
     for o in 'rl': j=D['mtp_'+o]; Tl[:,j]=[float(static.passive('mtp_'+o,a,b)) for a,b in zip(Q[:,j],V[:,j])]       # bent toes are held by the sole and the floor, not by muscles
@@ -208,7 +208,7 @@ def save(B,file,out,name,about,fps=60,hands=None,fingers=None,exits=None,smooth=
         soft=dict(h={'':3.,'hip_rot':1.,'subtalar':2.})
     A,Fr,Rest=static.solve(M,Qm[:,:34],V[:,:34],Tl,**soft); w=.065 if deep else .03; A,Fr=np.clip(sm(A,w),0,1),sm(Fr,w); r=lambda y,k:np.round(np.asarray(y,float),k).tolist(); pose={}; root=[]
     for q_ in Q: J,rt=rigpose(B,q_); [pose.setdefault(k,[]).append(x) for k,x in J.items()]; root.append(rt)
-    ix={m:i for i,m in enumerate(M.names)}; grp={k:{side:dict(force=r(sum(Fr[:,ix[m+'_'+s]]*M.fmax[ix[m+'_'+s]] for m in ms)/sum(M.fmax[ix[m+'_'+s]] for m in ms),3),activity=r(sum(A[:,ix[m+'_'+s]]*M.vol[ix[m+'_'+s]] for m in ms)/sum(M.vol[ix[m+'_'+s]] for m in ms),3)) for side,s in(('left','l'),('right','r'))} for k,ms in OF.items()}
+    grp=panel(M,Qm[:,:34],A,Fr,.01,fps,loop)
     at=np.array([[P[b][0]@c+P[b][1] for b,c,_ in B.site.values()] for P in map(B.fk,Q)])
     def under(o,kinds):
         k=[names.index(x+'_'+o) for x in kinds if x+'_'+o in names]; f=F[:,k].sum(1); w=[None if f_[1]<8 else [round(float((F[i,k,1]*at[i,k,0]).sum()/f_[1]),4),round(float((F[i,k,1]*at[i,k,2]).sum()/f_[1]),4)] for i,f_ in enumerate(f)]; return dict(force=r(f,1),where=w)
