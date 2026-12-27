@@ -21,7 +21,7 @@ export class Steps {
   update() {
     const p = this.p; if (p.mode === 'stand') {
       if (this.wish?.to && p.ended) { const w = this.wish; if (hypot(w.to[0] - p.place[0], w.to[1] - p.place[1]) < .03 && !(w.yaw != null && abs(wrap(w.yaw - p.yaw)) > .03)) { this.wish = null; p.aim = null; this._done(); } }
-      if (this.wish) { const w = this.wish; let side = 0; if (w.to) { const a = this._bearing(w); side = a < -.05 ? 1 : 0; } p.id = w.go || 'walk'; p.setOff(side); if (w.go) this._done(); } else if (this.next) { p.start(this.next); this.set(); this.next = null; this._done(); } else if (this.done && !p.weight) this._done();
+      if (this.wish) { const w = this.wish; let side = 0, a = 0; if (w.to) { a = this._bearing(w); side = a < -.05 ? 1 : 0; } const lead = abs(a) < SHARP ? p.lead?.(p.yaw) || 0 : 0; if (abs(lead) > .1) side = lead > 0 ? 1 : 0; /* whoever stopped in the middle of a step begins with the foot behind */ p.id = w.go || 'walk'; p.setOff(side); if (w.go) this._done(); } else if (this.next) { p.start(this.next); this.set(); this.next = null; this._done(); } else if (this.done && !p.weight) this._done();
     } else if (p.mode === 'move' && (this.wish || this.next && this.next !== p.id)) p.leave(); else if (p.mode === 'move' && this.next === p.id) { this.next = null; this._done(); }
     const w = this.wish; p.aim = w?.to && p.mode === 'gait' ? hypot(w.to[0] - p.place[0], w.to[1] - p.place[1]) > .25 ? atan2(w.to[0] - p.place[0], w.to[1] - p.place[1]) : w.yaw ?? null : null;
   }
