@@ -66,7 +66,7 @@ claude-share:not(:defined){display:none}
 #bar button[aria-pressed=true]{background:var(--on)}
 #bar button.square{padding:0;width:max(34px,var(--row))}
 .narrow #bar .motions,.mid #bar .whole,.moving #bar .whole,.moving.mid #bar .motions{display:none}
-#bar .pace b{display:none;font-weight:550}.narrow #bar .pace span{display:none}.narrow #bar .pace b{display:inline}#bar .pace .icon{stroke-width:2.4}
+#bar .pace b{display:none;font-weight:550}.narrow #bar .pace span{display:none}.narrow #bar .pace b{display:inline}#bar .pace .icon{stroke-width:2.4}.tight.moving #bar>div:first-child{display:none}.tight.moving #bar>div:nth-child(2){margin:0;padding:0;border:0} /* little room: while somebody moves, Pause counts for more than Alive */
 /* hardly any picture beside the panel: name and Render photo, View and Life must not cover each other */
 .slim #fps,.slim #source,.narrow #source span{display:none}.tight #fps,.narrow:has(claude-share:defined) #fps{display:none}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
