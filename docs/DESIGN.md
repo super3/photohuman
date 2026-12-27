@@ -1,6 +1,6 @@
 # Design and module contracts
 
-A photoreal human renderer that runs in a browser tab: WebGL2, plain ES modules, no build step, no runtime framework.
+A renderer for people that runs in a browser tab: WebGL2, plain ES modules, no build step, no runtime framework.
 Live preview first, plus a "Render photo" mode for stills.
 
 ## Ground rules

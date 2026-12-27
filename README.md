@@ -1,6 +1,6 @@
 # Photohuman
 
-Photoreal people in your browser, and any photo of a face can become one of them. WebGL2 and plain JavaScript modules: no framework, no build step, no server.
+3D people who live in your browser, and any photo of a face can become one of them. WebGL2 and plain JavaScript modules: no framework, no build step, no server.
 
 [![Try it in your browser: a smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
 
