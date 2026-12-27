@@ -31,7 +31,7 @@ def save(file,out,name,fps=60,loop=False):
             for k in range(4): S[30+k,12+k]=1
         nm=len(x0)//2-nq; dup=(lambda y:np.r_[y,y]) if mode=='sym' else (lambda y:y); f=lambda y:np.r_[y[:1],y]; tt=np.r_[0,t]; qq,vv,FF,aa=np.r_[(S@x0[:nq])[None],q],np.r_[(S@x0[nq:2*nq]*5.)[None],v],np.r_[dup(x0[2*nq:2*nq+nm])[None],F],np.r_[dup(x0[2*nq+nm:])[None],act]; tq,gg=f(tau),f(grf)
     cut=0.
-    if loop and 0<get('cut',0)<len(d['mesh'] if 'mesh' in d.files else ()): m=d['mesh']; cut=float(np.cumsum(m)[int(d['cut'])-1]/m.sum()*T)          # the loop is shown from here on
+    if loop and str(d['kind'] if 'kind' in d.files else '')=='squat' and 0<get('cut',0)<len(d['mesh'] if 'mesh' in d.files else ()): m=d['mesh']; cut=float(np.cumsum(m)[int(d['cut'])-1]/m.sum()*T)          # the loop is shown from here on
     h=g+cut; h=np.where(h>T+1e-9,h-T,h) if cut else h; H=CubicHermiteSpline(tt,qq,vv); Q=H(h); ip=lambda y:np.array([np.interp(h,tt,c) for c in y.T]).T; A,Fr,G,tau=ip(aa),ip(FF),ip(gg),ip(tq); r=lambda y,k:np.round(np.asarray(y,float),k).tolist(); z=get('shift',0.)
     if z: Q[:,2]+=z; [G.__setitem__((slice(None),s+3),G[:,s+3]-z*G[:,s+1]) or G.__setitem__((slice(None),s+4),G[:,s+4]+z*G[:,s]) for s in(0,6)]          # she stands beside the place where she began
     pose={};root=[]
