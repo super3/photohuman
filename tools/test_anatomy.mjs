@@ -1,8 +1,8 @@
-// Do bones stay straight and muscles under the skin? The body and the fitting of the app in plain node, in key moments of the solved movements and with the arms in every direction (tools/anatomy/poses.json).
+// Do bones stay straight and muscles under the skin? The body and the fitting of the app in plain node, in key moments of the solved movements and with the arms in every direction (tools/anatomy/poses.json): those the muscles were fitted to, and others, on bodies they were fitted on and on people they were not.
 // node tools/test_anatomy.mjs [--dir assets/anatomy] [--only squat] [--rest]     exit code 1 if something is worse than the limits below
-import path from 'path'; import { probe, root, read, POSES } from './anatomy/probe.mjs';
+import path from 'path'; import { probe, root, read, POSES, NEW, BODIES as FITTED } from './anatomy/probe.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; }, ONLY = arg('only', ''), { an, meta, part, SHOWN, cubes, closest, outside, be, pose, h } = await probe(path.resolve(arg('dir', path.join(root, 'assets/anatomy')))), half = an.half;
-const LIMIT = { bend: 3, ribs: 5, length: .85, kneecap: 1, share: .1, deep: 5 };   // mm a bone may leave its own shape (ribs and breastbone in the deep squat) | shortest upper arm | mm of skin over the kneecap | % of points outside | mm outside
+const LIMIT = { bend: 3, ribs: 5, turned: 6, length: .85, kneecap: 1, share: .1, deep: 5, ends: [.25, 6.5] };   // mm a bone may leave its own shape (ribs and breastbone in the deep squat; ribs in a trunk turned by 40 degrees: a known weakness, they follow several joints of the back) | shortest upper arm | mm of skin over the kneecap | % of points outside | mm outside | both for moving bodies at the ends of the sliders: known weaknesses, the inside of the thighs of a very thin man in a deep squat and the armpit of a very thin woman
 let bad = 0; const fail = t => { bad++; return ' <-- ' + t; }, BONY = p => p.kind === 'bone', t0 = Date.now();
 /** furthest a point of a bone is, mm, from where the best turn and shift of the whole bone would put it (Horn) */
 function bent(A, B, p, side) {
@@ -11,19 +11,25 @@ function bent(A, B, p, side) {
   const [w, x, y, z] = q, R = [[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]]; let far = 0; for (let i = o; i < o + m; i++) { const d = [0, 1, 2].map(k => A[i * 3 + k] - a[k]); far = Math.max(far, Math.hypot(...R.map((r, k) => r[0] * d[0] + r[1] * d[1] + r[2] * d[2] - B[i * 3 + k] + b[k]))); } return far * 1e3;
 }
 // ---- standing: everybody, and bodies at the ends of the sliders
-const BODIES = [...read('assets/people/index.json').map(p => p.id), { figure: -1, weight: 1 }, { figure: 1, weight: 1 }, { figure: -1, weight: -1 }, { figure: 1, weight: -1 }, { figure: 1, muscle: 1 }, { height: 1 }, { height: -1 }];
-if (!ONLY) for (const b of BODIES) { await be(b); const o = outside(h.rest.slice(0, h.nBody * 3), an.rest, i => SHOWN[i]); console.log(`standing | ${typeof b === 'string' ? b : Object.entries(b).map(([k, v]) => k + ' ' + v).join(', ')} | outside ${o.count} of ${o.of}, worst ${o.worst.toFixed(1)} mm`, o.who, o.worst > LIMIT.deep ? fail('comes through') : ''); }
+const EVERYBODY = [...read('assets/people/index.json').map(p => p.id), { figure: -1, weight: 1 }, { figure: 1, weight: 1 }, { figure: -1, weight: -1 }, { figure: 1, weight: -1 }, { figure: 1, muscle: 1 }, { height: 1 }, { height: -1 }];
+if (!ONLY) for (const b of EVERYBODY) { await be(b); const o = outside(h.rest.slice(0, h.nBody * 3), an.rest, i => SHOWN[i]); console.log(`standing | ${typeof b === 'string' ? b : Object.entries(b).map(([k, v]) => k + ' ' + v).join(', ')} | outside ${o.count} of ${o.of}, worst ${o.worst.toFixed(1)} mm`, o.who, o.worst > LIMIT.deep ? fail('comes through') : ''); }
 // ---- moving
 if (!process.argv.includes('--rest')) {
   await be({ figure: -1 }); const knee = meta.parts.findIndex(p => p.name === 'patella'), arm = meta.parts.findIndex(p => p.name === 'humerus');
-  for (const q of POSES) {
+  for (const q of [...POSES, ...NEW]) {
     if (!q.name.includes(ONLY)) continue; const line = [], { name } = q;
     { const { V, X, S } = pose(q, .2), o = outside(V, X, i => SHOWN[i]), pc = 100 * o.count / o.of; line.push(`outside ${o.count} of ${o.of} (${pc.toFixed(2)} %) worst ${o.worst.toFixed(1)} mm ${o.who}` + (pc > LIMIT.share || o.worst > LIMIT.deep ? fail('comes through') : ''));
       const C = cubes(V); let cap = 99; for (const s of [0, 1]) for (let i = meta.parts[knee].v[0], e = i + meta.parts[knee].v[1]; i < e; i++) { const j = (i + s * half) * 3, [d, f] = closest(V, C, X[j], X[j + 1], X[j + 2]); cap = Math.min(cap, f ? -d * 1e3 : d * 1e3); } line.push(`kneecap ${cap.toFixed(1)} mm deep` + (cap < LIMIT.kneecap ? fail('kneecap') : ''));
-      const B = []; meta.parts.forEach((p, i) => { if (i === arm || !BONY(p)) return; for (const s of [0, 1]) B.push([bent(an.rest, X, p, s), p.name]); }); B.sort((a, b) => b[0] - a[0]); const w = B.filter(x => x[0] > (/\brib\b|sternum|manubrium|xiphoid/i.test(x[1]) && /squat/.test(name) ? LIMIT.ribs : LIMIT.bend)); line.push('most bent ' + B.slice(0, 2).map(x => `${x[1]} ${x[0].toFixed(1)}`).join(', ') + (w.length ? fail('bent: ' + w.map(x => x[1] + ' ' + x[0].toFixed(1)).join(', ')) : ''));
+      const B = []; meta.parts.forEach((p, i) => { if (i === arm || !BONY(p)) return; for (const s of [0, 1]) B.push([bent(an.rest, X, p, s), p.name]); }); B.sort((a, b) => b[0] - a[0]); const w = B.filter(x => x[0] > (/\brib\b|sternum|manubrium|xiphoid/i.test(x[1]) && /squat/.test(name) ? LIMIT.ribs : /\brib\b/.test(x[1]) && /turned/.test(name) ? LIMIT.turned : LIMIT.bend)); line.push('most bent ' + B.slice(0, 2).map(x => `${x[1]} ${x[0].toFixed(1)}`).join(', ') + (w.length ? fail('bent: ' + w.map(x => x[1] + ' ' + x[0].toFixed(1)).join(', ')) : ''));
       const L = [0, 1].map(i => Math.hypot(S[i * 16 + 4], S[i * 16 + 5], S[i * 16 + 6])); line.push('upper arm x ' + L.map(x => x.toFixed(2)).join(' ') + (Math.min(...L) < LIMIT.length ? fail('upper arm too short') : '')); }
     { const { V, X } = pose(q, .8), o = outside(V, X, i => SHOWN[i] && BONY(meta.parts[part[i % half]])); line.push(`bones view: outside ${o.count} worst ${o.worst.toFixed(1)} mm ${o.who}`); }
-    console.log(name.padEnd(12), '|', line.join(' | '));
+    console.log((name + (q.new ? ' (new)' : '')).padEnd(22), '|', line.join(' | '));
+  }
+  // the same movements on others: how much comes through (bones and kneecap are measured on the first body only)
+  for (const b of [...FITTED.slice(1), 'rosa', 'tomas', 'samuel', 'mei', 'ingrid']) {
+    await be(b); const who = typeof b === 'string' ? b + ' (new)' : Object.entries(b).map(([k, v]) => k + ' ' + v).join(', '), T = { n: 0, worst: [0, ''], share: [0, ''], over: [] }, most = typeof b === 'string' ? [LIMIT.share, LIMIT.deep] : LIMIT.ends;
+    for (const q of [...POSES, ...NEW]) { if (!q.name.includes(ONLY)) continue; const { V, X } = pose(q, .2), o = outside(V, X, i => SHOWN[i]), pc = 100 * o.count / o.of, name = q.name + (q.new ? ' (new)' : ''); T.n++; if (o.worst > T.worst[0]) T.worst = [o.worst, name + ': ' + o.who]; if (pc > T.share[0]) T.share = [pc, name]; if (pc > most[0] || o.worst > most[1]) T.over.push(`${name} ${pc.toFixed(2)} % ${o.worst.toFixed(1)} mm`); }
+    console.log(`moving | ${who} | ${T.n} poses | worst ${T.worst[0].toFixed(1)} mm ${T.worst[1]} | most outside ${T.share[0].toFixed(3)} % ${T.share[1]}` + (T.over.length ? fail('comes through: ' + T.over.join('; ')) : ''));
   }
 }
 console.log(bad ? bad + ' too much' : 'all within the limits', ((Date.now() - t0) / 1000).toFixed(0) + ' s'); process.exit(bad ? 1 : 0);

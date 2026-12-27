@@ -1,7 +1,8 @@
 // What tools/test_anatomy.mjs and tools/anatomy/tuck.mjs share: the body and the anatomy of the app in plain node, moved into any pose, and how deep every point of it lies under the skin.
 import { readFileSync } from 'fs'; import { gunzipSync } from 'zlib'; import path from 'path'; import { fileURLToPath } from 'url';
 import { human, person } from '../nogl.mjs'; import { decode, atOnce, Fit, plain, state, stiff } from '../../src/muscles/anatomy.js';
-export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = f => JSON.parse(readFileSync(path.join(root, f))), POSES = read('tools/anatomy/poses.json');
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = f => JSON.parse(readFileSync(path.join(root, f))), ALL = read('tools/anatomy/poses.json'),
+  /** what follow.mjs and tuck.mjs fit the muscles to; poses marked new are for the test alone */ POSES = ALL.filter(q => !q.new), NEW = ALL.filter(q => q.new), /** and the bodies tuck.mjs fits them on: the usual one, a thin man, a heavy and a thin woman */ BODIES = [{ figure: -1 }, { figure: 1, weight: -1 }, { figure: -1, weight: 1 }, { figure: -1, weight: -1 }];
 /** dir: folder with anatomy.json and anatomy.bin.gz */
 export async function probe(dir) {
   const h = await human(), meta = JSON.parse(readFileSync(path.join(dir, 'anatomy.json'))), z = gunzipSync(readFileSync(path.join(dir, 'anatomy.bin.gz'))), an = atOnce(decode(meta, z.buffer.slice(z.byteOffset, z.byteOffset + z.length))); let fit; /** again after the resting anatomy itself has changed */ const bind = () => { fit = new Fit(plain(h), an); atOnce(fit.bind()); }; bind();
