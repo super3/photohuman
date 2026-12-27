@@ -190,6 +190,40 @@ The averages and their sources are in `tools/motion/data/averages.json` and `doc
 `assets/motion/index.json` and one `.bin` per movement, gzip inside. One entry: `file`, `loop`, `seconds`, `frames`, `stride` and `speed` in leg lengths (`metres` = the leg of the body it was solved for), `groups` (23 of the 50 of the muscle panel; arms and neck are missing), `planted` (from when to when heel and ball of each foot stand, in parts of the movement; for walk and run the second can be smaller: across the seam), `family` (walk, run: neighbouring speeds can be mixed at equal phase, 0 = the right heel lands), `enter` and `leave` (the movements before and after a loop), `exits` (at which parts of the loop it can be left, 0 = where it begins; if `leave` is a list, one for each; without `leave` she stands there already), `then` (what a single movement leads to).
 Inside, one channel after the other, each as differences from picture to picture in zigzag, 16 bits, low bytes first: root (3), turns of 22 joints (3 each, axis times angle in radians, as `human.pose`), floor (10: for each foot the force sideways, up, forwards in body weights and where it acts, sideways and forwards from the root), then in 8 bits the effort of every group, left and right. The first three and the floor are in units of 1/10000. 30 pictures a second, walking 45, running and jumping 60; between them a cubic curve.
 
+### Movements with hands on the floor, with weights, and arms alone (`tools/motion/hands.py` and its users)
+Push-up, the way down to the floor and up again, curls with 1, 5 and 10 kg, waving, raised arms. Same person, same floor, same rule as above: no recording is played back, no single recording is a guide.
+
+- **More arm** (`hands.py`): the person of `model.py` with ten more angles, 44 in all: collar bone up and forwards, turn of the forearm, wrist back and sideways. The collar bone goes with the arm: from 30 degrees of lift on it takes a sixth of the rest, 20 degrees at most. A file that has its own collar bones says so (`collar` in the index), so that the player does not add them again.
+- **Hands that carry**: heel of the hand, ball of the index finger, ball of the little finger, and the tips while the fingers still touch. Which point stands where and when is given, the force on it is an unknown (friction .6 at most), and a price on every movement (2 mm) keeps it in its place.
+- **Torques, not muscles** while solving. The price of an effort is the torque against the strength of that joint, women, from the table of the effort estimate. Muscles of legs and trunk are shared out afterwards (`static.py`); shoulder, arm and neck are left to the live estimate. On the way down and up hips, back and ankles fold further than the muscle model was measured for (hips to 131 degrees): there lengths and levers stay as at 110 degrees, and what the muscles cannot give is let go. Effort in the deep squat is therefore only a rough estimate.
+- **Drawn movements** (`wave.py`, `layer.py`): a path for the hand, then elbow, shoulder and wrist straight from the places (`aim`). For waving the hips go where the balance wants them, the floor carries what the movement asks for (`stood`), and the torques are compared with the strength.
+- **Order**: `make_hands.sh` does all of it, after `make.sh`.
+- **Tests**: `test_moves.py` calls `test_hands.py` for these files: does the palm stay, does the floor push inside the hand, is any skin in the floor (fingers flat; they have to be flat a tenth of a second before the palm lands), and is the torque of the elbow the same when it is worked out a second way, by adding up weights and accelerations of what hangs on it (`carried`). `test_hands.py assets/motion arms_up walk` lays a layer over a movement.
+
+| Movement | Given exactly | Chosen by us as a loose guide | Drawn | Came out by itself |
+|---|---|---|---|---|
+| Push-up | 2.80 s: down 34 pictures, lowest 3, up 25, top 22; places of hands (1.6 shoulder widths apart, 14 degrees outwards) and toes; end = beginning | shoulders 29 cm lower; one line from shoulder to ankle; elbows 45 degrees off the trunk below; where she looks | | share of the weight on the hands, all torques, pace of every joint, path of the elbows |
+| Down, up | 3.6 and 4.3 s; which foot and which hand goes when and where; both ends in full (standing; first picture of the push-up) | nine poses on the way; feet pass low over the floor (8 cm), hands come down slowly from in front, both only as a loose wish; knees nearly straight while the trunk folds; load is taken up and given back over a tenth of a second | | forces, torques, path of hips, head and arms |
+| Curl 1, 5, 10 kg | 3.13, 3.83, 5.23 s; feet stay; end = beginning; elbow at the top at least 122 degrees; the heads of the dumbbell stay outside of hips and chest | pace of the forearm (to 3 degrees); palms turn up; arms hang 9 to 12 degrees further out than when standing; a quiet trunk (to 4.5 degrees) and upper arm (5), loosely, the same for all three | | how much trunk, hips and upper arms help |
+| Waving | | | arm, seven swings, head, lean | hips and legs (balance), forces, torques |
+| Raised arms, through the front and through the sides | | | everything | torques, checked against strength |
+| Arms of the side bend | | | everything (`layer.py side`) | |
+
+What came out (woman, 1.71 m, 65 kg; strength of women):
+
+| | Result |
+|---|---|
+| Push-up | shoulders 29 cm lower; body 17 degrees up at the top; elbows 36 degrees off the trunk at the bottom (asked for: 45); hands carry 66 % of the weight at the top on the way down, 58 to 88 % in between; elbow 12.5 Nm = .46 of its strength (by hand 12.7); palms travel 1.1 mm, balls of the feet 2.1 mm |
+| Down | palms travel 1.3 mm, soles 1.6 mm, skin at most 4.7 mm in the floor; hands carry up to 92 %; back .88, thigh .66, wrist .71 of strength; hips fold 131, back 54 degrees |
+| Up | @@UP@@ |
+| Curl 1 kg | trunk moves 1 degree, upper arm 2, shoulders .8 cm against the hips; elbow 4.4 Nm = .11 |
+| Curl 5 kg | 7.5 degrees, 18 degrees, 4.6 cm; 14.5 Nm = .38 |
+| Curl 10 kg | 17 degrees (8 forwards), 41 degrees (26 backwards), 11 cm; 23 Nm = .60, where a quiet arm would need .85: the swing was found, not given; it is larger than in our target (18 degrees backwards, 6 to 7 cm) |
+| Waving | sole does not move; shoulder .27 of its strength, elbow .19 |
+| Raised arms | shoulder .27 and .20, elbow .19 and .11; feet move less than .01 mm at eight moments of the walk |
+
+**In the files**, beside what is said above: `hands` (from when to when the palms stand), `palms` (1: ten more channels at the very end, the floor under the palms in the form of `floor`; a reader that stops before them loses nothing), `load` (kg in each hand), `fingers` (`flat`, `grip` or `open`: what the hands should do, the turns of the fingers are not in the file), `marks` (curls: when the weight is at the top and when it hangs; waving: when it swings), `kind` `layer` with `joints` (those it takes over), `add` (those it is added to) and `hold` (up until the first number, down from the second; between them it may stay as long as one likes).
+
 ### Voice
 `engine.acting.say(text, {voice})` speaks any English text on the device; `play('speech')` plays the recorded speech of the chosen voice, which needs no model.
 - **Model**: Phonon 31M by Gradium, run by Blixt's runtime (`vendor/phonon/`, the parts we use bundled by `tools/phonon.ts`; it opens no other address and starts no worker of its own). `assets/voice/index.json` lists the parts of the model (none above 24 MB, or some hosts refuse them) and the voices with the gain that brings them to the same loudness. The first line downloads about 50 MB, word list included; it starts when somebody types in the speech box (`fetchVoice`), and `status.progress` tells how far it is. Parts that have arrived are kept when another one fails. Five minutes after the last work the voice is let go, which gives back about 190 MB; the next line starts it again from the browser's cache.
