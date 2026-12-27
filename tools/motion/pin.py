@@ -1,7 +1,8 @@
 """Holds the standing feet of a solved movement in place, afterwards: pelvis and trunk stay, thigh, knee and ankle are bent a little so that each foot stays exactly where it stood in the first picture, flat on the floor. For movements where both feet stand all the time (squat). The effort stays as solved.
 usage: pin.py in.json out.json"""
-import sys; sys.dont_write_bytecode=True; sys.path.insert(0,'/tmp/claude-0/s/648319228156/scratchpad/work2/muscles/check'); from lib import *
-src,dst=sys.argv[1:3]; d=json.load(open(src)); P,J=shape(d['person']['sliders']); I=g('skinIdx').astype(int); W=g('skinWgt')/255.; F=d['frames']; big=dict(leg=0,knee=0,foot=0); far=0
+import sys
+from app import *
+src,dst=sys.argv[1:3]; d=json.load(open(src)); P,J=shape(d['person']['sliders']); I,W=SKI,SKW; F=d['frames']; big=dict(leg=0,knee=0,foot=0); far=0
 rot=lambda v: Ro.from_rotvec(v).as_matrix(); vec=lambda m: Ro.from_matrix(m).as_rotvec()
 def turn(a,b):
     """smallest turn from direction a to b"""

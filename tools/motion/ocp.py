@@ -1,18 +1,4 @@
-"""HOW IT ALL FITS TOGETHER
-  setup:  uv venv venv; pip install casadi numpy scipy matplotlib   (sample.py alone also needs opensim==4.6)
-  1 body.py      our rig and skin -> joints, masses, inertias (data/body_w.npz)
-  2 sample.py    OpenSim leg muscles -> lengths and lever arms in 4096 poses (data/legs_raw.npz)
-  3 muscles.py   fit them, add ten trunk muscles (data/muscles.npz)
-  4 squat.py / walk.py (also run=1) / free.py lunge    solve -> sol/*.npz. From nothing with obj=1 (default), then polish with the result as start (obj=1000 is the default then):
-      squat.py 20 sol/a.npz vol=0 ; squat.py 20 sol/squat.npz sol/a.npz
-      walk.py 14 sol/a.npz vol=0 ; walk.py 14 sol/b.npz sol/a.npz land=.3 cap=1 ; walk.py 24 sol/walk.npz sol/b.npz vt=.05 land=.3 cap=1
-      walk.py 14 sol/a.npz run=1 speed=2.5 T=.371 Tmin=.36 Tmax=.385 half=.025 width=.003 ; the same with sol/a.npz as start -> sol/run.npz
-      (squat and walk were run twice from nothing and gave the same result, the run once; free.py did not find a lunge from nothing)
-  5 static.py    muscles afterwards, for any movement with known torques
-    balance.py   the way for lunges, steps, push-ups: balance.py lunge 75 sol/lunge.npz
-  6 compare_*.py numbers and plots against published averages; look.py stick figures; export.py the file for the app; mesh.sh the file on our own skin
-
-Movement and muscles in one problem: direct collocation (Radau, 3 points per interval), handed to IPOPT with exact first and second derivatives.
+"""Movement and muscles in one problem: direct collocation (Radau, 3 points per interval), handed to IPOPT with exact first and second derivatives.
 Every point in time has the same small functions (SX); this file puts them together into the big sparse matrices."""
 import time, numpy as np, scipy.sparse as sp, casadi as ca
 from model import *
@@ -28,7 +14,7 @@ def passive(n,q,v):
 STRONG=dict(hip_flex=150,hip_add=110,hip_rot=50,knee=170,ankle=140,subtalar=35,mtp=20,lumbar_ext=180,lumbar_bend=120,lumbar_rot=80)      # Nm, what the joints can roughly do; weighs the effort of the torque stage (own estimate)
 class Point:
     """What must hold and what it costs at one moment."""
-    def __init__(s,B,M,mode,track,W,contact=Contact,extra=None,torque=False,stick=False):
+    def __init__(s,B,M,mode,track,W,contact=Contact,extra=None,torque=False,stick=False,npx=0):
         s.mode=mode; s.B,s.M=B,M; s.torque=torque         # torque=True: joints move by plain torques, no muscles (first stage of the two-stage way)
         if mode=='sym':
             s.fd=np.array([0,1,3,6,9]+LEG['r']+list(range(26,30))); SQm=np.zeros((ND,len(s.fd))); SQm[s.fd,range(len(s.fd))]=1
@@ -47,7 +33,7 @@ class Point:
         for i,j in enumerate(s.fd):
             if j<6: eq.append(tau[j]/100)
             elif j in MUS: t=passive(DOF[j],q[j],v[j]); pas.append(t); eq.append((tau[j]-Mo[j]-t-e[s.em.index(j)])/50)
-        eq=ca.vertcat(*eq,res); p=ca.SX.sym('p',2*nq+1); w=W
+        eq=ca.vertcat(*eq,res); p=ca.SX.sym('p',2*nq+1+npx); w=W; s.act,s.px=act,p[2*nq+1:]
         if torque: l=w['act']*ca.sum1((e/ca.DM([STRONG[DOF[j][:-2] if DOF[j][-2:] in('_r','_l') else DOF[j]] for j in s.em]))**2)/ne+w['acc']*ca.sumsqr(z[s.sl['a']])/nq
         else:
             vw=np.maximum(M.vol/M.vol.mean(),.3)**w.get('vol',0); vw=vw[s.mi]/vw[s.mi].mean()       # effort by volume: big muscles cost more, so the heads of a group share the work evenly
@@ -55,6 +41,8 @@ class Point:
         arm=[tau[j]/(15. if j in NECK else 25.) for j in s.fd if j in TORQUE]; l=l+w['arm']*ca.sumsqr(ca.vertcat(*arm))/len(arm)+w['pas']*ca.sumsqr(ca.vertcat(*pas)/20)/len(pas)
         l=l+(1e-3*ca.sumsqr(st) if ns else 0)+w['track']*p[2*nq]*ca.sum1(p[nq:2*nq]*(qr-p[:nq])**2)/nq
         hd=o['K']['head']; up=hd['R'][:,1]; l=l+w['head']*((up[0]-.0)**2+up[2]**2+hd['R'][2,0]**2)*10+w['headrate']*ca.sumsqr(hd['w'])          # the head stays upright, looks ahead and turns slowly
+        if w.get('jerk'):          # no hard landings: how fast the upward force on each foot changes, against 20 body weights a second
+            for k in 'rl': y=o['grf'][k][1]; dy=ca.jtimes(y,z[s.sl['q']],vr/SQ)+ca.jtimes(y,z[s.sl['v']],ar/SV); l=l+w['jerk']*(dy/(B.mass*9.81*20))**2
         ineq=[]; s.ilo=[]
         if mode!='sym':
             for bd,d in(('foot',.092),('toes',.085),('shank',.105)):
@@ -75,14 +63,15 @@ def radau3():
         D[:,r]=np.polyder(P)(c)
     return c[1:],D[1:]                                 # points, derivative at the three points from the four values
 class Problem:
-    def __init__(s,pt,N,threads=4):
-        s.pt,s.N=pt,N; s.c,s.D=radau3(); s.P=3*N; nq,nm=pt.nq,pt.nm; s.nx0=2*nq+2*nm; s.o0=1; s.oU=1+s.nx0; s.oZ=s.oU+N*nm; s.n=s.oZ+s.P*pt.nz; s.lin=[]; s.thr=threads
+    def __init__(s,pt,N,threads=1,mesh=None):
+        """mesh: how long each of the N intervals is against the others (landings want short ones)"""
+        w=np.ones(N) if mesh is None else np.asarray(mesh,float); s.w=w/w.sum()*N; s.e=np.r_[0,np.cumsum(s.w)]/N; s.pt,s.N=pt,N; s.c,s.D=radau3(); s.P=3*N; nq,nm=pt.nq,pt.nm; s.nx0=2*nq+2*nm; s.o0=1; s.oU=1+s.nx0; s.oZ=s.oU+N*nm; s.n=s.oZ+s.P*pt.nz; s.lin=[]; s.thr=threads
         sl=pt.sl; s.st=np.r_[np.arange(*sl['q'].indices(pt.nz)),np.arange(*sl['v'].indices(pt.nz)),np.arange(*sl['F'].indices(pt.nz)),np.arange(*sl['act'].indices(pt.nz))]
         s.rate=np.r_[np.arange(*sl['v'].indices(pt.nz)),np.arange(*sl['a'].indices(pt.nz)),np.arange(*sl['dF'].indices(pt.nz))]; s.rs=np.r_[np.full(nq,SV/SQ),np.full(nq,SA/SV),np.full(nm,SDF/SF)]
     def iz(s,k,i): return s.oZ+k*s.pt.nz+np.asarray(i)      # number of variable i at point k
     def state(s,k):                                        # variables of the state at interval border k (0..N): q v F act
         return s.o0+np.arange(s.nx0) if k==0 else s.iz(3*k-1,s.st)
-    def tau(s): return ((np.arange(s.N)[:,None]+s.c)/s.N).ravel()
+    def tau(s): return (s.e[:-1,None]+s.c*s.w[:,None]/s.N).ravel()
     def linear(s,rows,cols,vals,lo,hi): s.lin.append((np.asarray(rows),np.asarray(cols),np.asarray(vals,float),np.atleast_1d(np.asarray(lo,float)),np.atleast_1d(np.asarray(hi,float))))
     def build(s,scale_u=5.):
         pt,N,P,nz=s.pt,s.N,s.P,s.pt.nz; nq,nm=pt.nq,pt.nm; s.su=scale_u; nc=pt.nc
@@ -93,7 +82,7 @@ class Problem:
             for j in range(3):
                 r=row+np.arange(s.nx0)
                 for k in range(4): R.append(r); C.append(nodes[k]); V.append(np.full(s.nx0,s.D[j,k]))
-                Rh.append(r[:nd]); Ch.append(s.iz(3*i+j,s.rate)); sh.append(s.rs); Rh.append(r[nd:]); Ch.append(s.oU+i*nm+np.arange(nm)); sh.append(np.full(nm,s.su)); row+=s.nx0
+                Rh.append(r[:nd]); Ch.append(s.iz(3*i+j,s.rate)); sh.append(s.rs*s.w[i]); Rh.append(r[nd:]); Ch.append(s.oU+i*nm+np.arange(nm)); sh.append(np.full(nm,s.su*s.w[i])); row+=s.nx0
         ncol=row-m0; s.ncol=ncol
         # switching on and off takes its time: u + a/TD >= 0, u + a/TA <= 1/TA, at the end of each interval
         if nm:
@@ -108,10 +97,10 @@ class Problem:
         allR=np.concatenate([Rp,R,Rh,Rh]); allC=np.concatenate([Cp,C,Ch,hc]); order=np.lexsort((allR,allC)); assert len(np.unique(allR.astype(np.int64)*s.n+allC))==len(allR); s.Jac=ca.Sparsity.triplet(s.m,s.n,allR[order].tolist(),allC[order].tolist()); assert s.Jac.nnz()==len(allR)
         x=ca.MX.sym('x',s.n); p=ca.MX.sym('p',pt.np*P); T=x[0]; h=T/N; Z=ca.reshape(x[s.oZ:],nz,P); PP=ca.reshape(p,pt.np,P); par='thread' if s.thr>1 else 'serial'; m=lambda f:f.map(P,par,s.thr) if s.thr>1 else f.map(P)
         A=ca.DM(sp.csc_matrix((V,(R-m0,C)),shape=(s.m-m0,s.n))); Ph=ca.DM(sp.csc_matrix((sh,(Rh-m0,Ch)),shape=(s.m-m0,s.n))); vh=ca.mtimes(Ph,x); g2=ca.mtimes(A,x)-h*vh
-        l,c=m(pt.f)(Z,PP); f=ca.sum2(l)/P; g=ca.vertcat(ca.vec(c),g2)
+        ww=ca.DM(np.repeat(s.w,3)).T; l,c=m(pt.f)(Z,PP); f=ca.sum2(l*ww)/P; g=ca.vertcat(ca.vec(c),g2)
         l_,c_,gl,J=m(pt.g)(Z,PP); Jn=ca.vec(ca.reshape(J.nz[:],-1,1)); vals=ca.vertcat(Jn,ca.DM(V),-h*ca.DM(sh),-(x[Ch.tolist()]*ca.DM(sh))/N); Jx=ca.MX(s.Jac,vals[order.tolist()])
-        gf=ca.vertcat(ca.MX.zeros(s.oZ),ca.vec(gl)/P)
-        lf=ca.MX.sym('lf'); lg=ca.MX.sym('lg',s.m); LC=ca.reshape(lg[:P*nc],nc,P); Hb=m(pt.h)(Z,PP,ca.repmat(lf/P,1,P),LC); hr,hcol=np.array(pt.Hsp.row()),np.array(pt.Hsp.get_col())
+        gf=ca.vertcat(ca.MX.zeros(s.oZ),ca.vec(gl*ca.repmat(ww,nz,1))/P)
+        lf=ca.MX.sym('lf'); lg=ca.MX.sym('lg',s.m); LC=ca.reshape(lg[:P*nc],nc,P); Hb=m(pt.h)(Z,PP,lf/P*ww,LC); hr,hcol=np.array(pt.Hsp.row()),np.array(pt.Hsp.get_col())
         HR=np.concatenate([(s.oZ+k*nz+hr).ravel(),np.zeros(len(Ch),int)]); HC=np.concatenate([(s.oZ+k*nz+hcol).ravel(),Ch]); u,inv=np.unique(Ch,return_inverse=True)
         # the time couples with every rate; u (activation rates) appears in three rows each: add up
         S=ca.DM(sp.csc_matrix((-sh/N,(inv,np.arange(len(Ch)))),shape=(len(u),len(Ch)))); hv=ca.mtimes(S,lg[Rh.tolist()]); HR=np.concatenate([(s.oZ+k*nz+hr).ravel(),np.zeros(len(u),int)]); HC=np.concatenate([(s.oZ+k*nz+hcol).ravel(),u]); oh=np.lexsort((HR,HC))
@@ -119,7 +108,7 @@ class Problem:
         s.Fg=ca.Function('nlp_grad_f',[x,p],[f,gf],['x','p'],['f','grad_f_x']); s.Fj=ca.Function('nlp_jac_g',[x,p],[g,Jx],['x','p'],['g','jac_g_x']); s.Fh=ca.Function('nlp_hess_l',[x,p,lf,lg],[Hx],['x','p','lam_f','lam_g'],['triu_hess_gamma_x_x']); s.nlp=dict(x=x,p=p,f=f,g=g); s.Fv=ca.Function('v',[x,p],[f,g])
         print('problem: %d unknowns, %d conditions, %d + %d nonzeros'%(s.n,s.m,s.Jac.nnz(),s.Hes.nnz()),flush=True)
     def solve(s,x0,p,lb,ub,opts={},lam=None):
-        o={'ipopt.obj_scaling_factor':1000.,'grad_f':s.Fg,'jac_g':s.Fj,'hess_lag':s.Fh,'ipopt.linear_solver':'mumps','ipopt.mumps_pivtol':1e-6,'ipopt.mumps_mem_percent':100,'ipopt.max_iter':300,'ipopt.tol':1e-4,'ipopt.constr_viol_tol':1e-5,'ipopt.acceptable_tol':1e-3,'ipopt.acceptable_constr_viol_tol':1e-4,'ipopt.acceptable_iter':8,'ipopt.dual_inf_tol':1.,'ipopt.compl_inf_tol':1e-3,'ipopt.print_frequency_iter':5,'ipopt.nlp_scaling_method':'none','ipopt.mu_strategy':'adaptive','print_time':True,'ipopt.fixed_variable_treatment':'make_parameter'}
+        o={'ipopt.sb':'yes','ipopt.obj_scaling_factor':1000.,'grad_f':s.Fg,'jac_g':s.Fj,'hess_lag':s.Fh,'ipopt.linear_solver':'mumps','ipopt.mumps_pivtol':1e-6,'ipopt.mumps_mem_percent':100,'ipopt.max_iter':300,'ipopt.tol':1e-4,'ipopt.constr_viol_tol':1e-5,'ipopt.acceptable_tol':1e-3,'ipopt.acceptable_constr_viol_tol':1e-4,'ipopt.acceptable_iter':8,'ipopt.dual_inf_tol':1.,'ipopt.compl_inf_tol':1e-3,'ipopt.print_frequency_iter':5,'ipopt.nlp_scaling_method':'none','ipopt.mu_strategy':'adaptive','print_time':True,'ipopt.fixed_variable_treatment':'make_parameter'}
         o.update(opts); S=ca.nlpsol('S','ipopt',s.nlp,o); kw=dict(x0=x0,p=p,lbx=lb,ubx=ub,lbg=s.lbg,ubg=s.ubg)
         if lam: kw.update(lam_x0=lam[0],lam_g0=lam[1])
         t=time.time(); r=S(**kw); st=S.stats(); s.info=dict(status=st['return_status'],iter=st['iter_count'],sec=time.time()-t,f=float(r['f'])); print(s.info,flush=True); return np.array(r['x']).ravel(),(np.array(r['lam_x']).ravel(),np.array(r['lam_g']).ravel())

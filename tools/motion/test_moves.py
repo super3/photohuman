@@ -1,13 +1,13 @@
 """Repeat test for solved movements: does the floor force act inside the foot that carries it, does the planted foot stay, are all muscles counted, does effort jump.
 usage: test_moves.py folder name ...   (any python with numpy, scipy)"""
-import sys; sys.path.insert(0,'/tmp/claude-0/s/648319228156/scratchpad/work2/muscles/check'); sys.dont_write_bytecode=True
-from lib import *
+import sys
+from app import *
 def outside(poly,p):
     """how far p lies outside a convex outline (0 = inside)"""
     from scipy.spatial import ConvexHull
     h=ConvexHull(poly); return max(0.,float((h.equations[:,:2]@p+h.equations[:,2]).max()))
 def check(folder,name):
-    d=json.load(open(f'{folder}/{name}.json')); P,J=shape(d['person']['sliders']); I=g('skinIdx').astype(int); W=g('skinWgt')/255.; dt=d['time'][1]; bw=d['person']['mass_kg']*9.81; TT=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(d['frames'])]; bad=0; n=0; far=0.; lines=[]
+    d=json.load(open(f'{folder}/{name}.json')); P,J=shape(d['person']['sliders']); I,W=SKI,SKW; dt=d['time'][1]; bw=d['person']['mass_kg']*9.81; TT=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(d['frames'])]; bad=0; n=0; far=0.; lines=[]
     for s in('left','right'):
         j=[IX[s+'_foot'],IX[s+'_toe_base']]; own=np.isin(I,j)*W; V=np.where((own.sum(1)>.6)&(P[:,1]<.03))[0]; fo=np.array(d['floor'][s]['force']); wh=d['floor'][s]['where']; k=0; pts=np.array([skin(P[V],I[V],W[V],T) for T in TT])
         for f in range(d['frames']):

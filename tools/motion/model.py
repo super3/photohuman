@@ -1,6 +1,7 @@
 """The person as equations (CasADi): 34 joint angles and shifts, 20 weighing bodies, 90 muscles, 16 points under the feet.
 Axes: x forwards, y up, z to the person's right. Signs of the angles as in OpenSim."""
-import json, numpy as np, casadi as ca
+import os, json, numpy as np, casadi as ca
+from app import AXES, IX, toS, DATA, HERE
 SIDE=['hip_flex','hip_add','hip_rot','knee','ankle','subtalar','mtp']; ARM=['arm_flex','arm_add','arm_rot','elbow']
 DOF=['tx','ty','tz','tilt','list','rot','lumbar_ext','lumbar_bend','lumbar_rot','neck_ext','neck_bend','neck_rot']+[a+'_r' for a in SIDE]+[a+'_l' for a in SIDE]+[a+'_r' for a in ARM]+[a+'_l' for a in ARM]
 D={n:i for i,n in enumerate(DOF)}; ND=len(DOF)
@@ -20,15 +21,16 @@ def rotm(axis,q):
         if abs(abs(axis[k])-1)<1e-12:
             s=s*axis[k]; R=ca.SX.zeros(3,3) if isinstance(q,ca.SX) else np.zeros((3,3)); a,b=(k+1)%3,(k+2)%3; R[k,k]=1; R[a,a]=c; R[b,b]=c; R[a,b]=-s; R[b,a]=s; return R
     K=skew(axis); return ca.DM(np.eye(3))+s*ca.DM(K)+(1-c)*ca.DM(K@K) if isinstance(q,ca.SX) else np.eye(3)+float(s)*K+(1-float(c))*K@K
+def data(f): return f if os.path.exists(f) else DATA+os.path.basename(f)          # a file of ours: here or in data/
 class Body:
-    def __init__(s,file):
-        b=np.load(file); N=[str(x) for x in b['names']]; J={n:b['joints'][i] for i,n in enumerate(N)}; s.J=J; seg=[str(x) for x in b['seg']]; s.mass=float(b['m'].sum()); s.height=float(b['height'])
-        M={n:(b['m'][i],b['c'][i],b['I'][i]) for i,n in enumerate(seg)}; r=np.load('/tmp/claude-0/s/648319228156/scratchpad/work2/legs/rig.npz'); F={str(n):r['frames'][i] for i,n in enumerate(r['names'])}
-        toS=lambda v: np.array([v[2],v[1],-v[0]]); un=lambda v: v/np.linalg.norm(v)
+    def __init__(s,file='body_w.npz'):
+        b=np.load(data(file)); N=[str(x) for x in b['names']]; J={n:b['joints'][i] for i,n in enumerate(N)}; s.J=J; seg=[str(x) for x in b['seg']]; s.mass=float(b['m'].sum()); s.height=float(b['height'])
+        M={n:(b['m'][i],b['c'][i],b['I'][i]) for i,n in enumerate(seg)}; F=lambda n: toS(AXES[IX[n]][0])       # F: the hinge of a knee or an elbow
+        un=lambda v: v/np.linalg.norm(v)
         def frame(up,hinge): y=un(up); z=un(hinge-y*(hinge@y)); return np.c_[np.cross(y,z),y,z]
         R={n:np.eye(3) for n in('pelvis','spine_1','spine_2','chest','head')}          # how each body stands at rest, seen from where the solver calls it zero
         for sd,x in(('right','r'),('left','l')):
-            k=toS(F[sd+'_knee'][:,1]); k=k if k[2]>0 else -k; e=toS(F[sd+'_elbow'][:,1]); e=e if e[2]>0 else -e
+            k=F(sd+'_knee'); k=k if k[2]>0 else -k; e=F(sd+'_elbow'); e=e if e[2]>0 else -e
             R['thigh_'+x]=frame(J[sd+'_leg']-J[sd+'_knee'],k); R['shank_'+x]=frame(J[sd+'_knee']-J[sd+'_foot'],k); h=(J[sd+'_toe_base']-J[sd+'_foot'])*[1,0,1]; h=un(h); R['foot_'+x]=R['toes_'+x]=np.c_[h,[0,1,0],np.cross(h,[0,1,0])]
             R['upperarm_'+x]=frame(J[sd+'_arm']-J[sd+'_elbow'],e); R['forearm_'+x]=frame(J[sd+'_elbow']-J[sd+'_hand'],e)
         s.R=R; at={'pelvis':'hips','spine_1':'spine_1','spine_2':'spine_2','chest':'spine_3','head':'neck'}
@@ -53,10 +55,10 @@ class Body:
             s.rot['thigh_'+sd]=[(z,L[0],1),(x_*f,L[1],1),(y*f,L[2],1)]; s.rot['shank_'+sd]=[(-z,L[3],1)]; s.rot['foot_'+sd]=[(s.ankle*m,L[4],1),(s.sub*m,L[5],1)]; s.rot['toes_'+sd]=[(z,L[6],1)]
             s.rot['upperarm_'+sd]=[(z,A[0],1),(x_*f,A[1],1),(y*f,A[2],1)]; s.rot['forearm_'+sd]=[(z,A[3],1)]
         s.order=list(s.par)
-        # points under the right foot, in the frame of the foot (from the ankle): x, z, how high the skin is at rest, radius, stiffness N/m^1.5, body
+        # round points under the right foot, in the frame of the foot (from the ankle): x, z, centre above the sole less the radius, radius, stiffness N/m^1.5, body. Fitted (points.py) to the skin of the foot at every pitch from 28 up to 60 down, toes flat, within half a millimetre
         h=J['right_foot'][1]; t=s.off['toes_r']
-        s.points=[('heel_in',(-.018,-.012),.030,8e5,'foot'),('heel_out',(-.018,.018),.030,8e5,'foot'),('side',(.055,.032),.020,5e5,'foot'),('ball_1',(.118,-.022),.018,8e5,'foot'),('ball_3',(.118,.010),.018,6e5,'foot'),('ball_5',(.100,.036),.016,6e5,'foot'),('toe_1',(.168,-.018),.012,5e5,'toes'),('toe_4',(.158,.022),.010,5e5,'toes')]
-        s.touch={sd:[(nm,p+'_'+sd,np.array([x,-h+SINK+r,z*f])-(s.off['toes_'+sd] if p=='toes' else 0),r,K) for nm,(x,z),r,K,p in s.points] for sd,f in(('r',1),('l',-1))}
+        s.points=[('heel_in',(-.021,-.008),.0023,.037,6e5,'foot'),('heel_out',(-.019,.016),.0034,.042,6e5,'foot'),('side',(.059,.030),.0048,.020,5e5,'foot'),('ball_1',(.134,-.014),-.0005,.015,8e5,'foot'),('ball_3',(.118,.010),.0005,.018,6e5,'foot'),('ball_5',(.118,.033),.0010,.017,6e5,'foot'),('toe_1',(.169,-.014),-.0021,.0275,5e5,'toes'),('tip',(.184,-.015),.0008,.011,5e5,'toes')]
+        s.touch={sd:[(nm,p+'_'+sd,np.array([x,-h+SINK+y+r,z*f])-(s.off['toes_'+sd] if p=='toes' else 0),r,K) for nm,(x,z),y,r,K,p in s.points] for sd,f in(('r',1),('l',-1))}
         s.fix={}; s.rest=s.restpose(); P=s.fk(s.rest)
         for n in s.order:                              # a knee is a hinge, the app's rest pose has a degree or two of knock-knee: what the hinges cannot do becomes a fixed turn
             if n[:5] in('shank','foot_'): p=s.par[n]; X=P[n][0]; Rp=s.R[p]; q=Rp

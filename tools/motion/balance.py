@@ -30,7 +30,7 @@ def press(F,J,q,v,a,down,mu=.6,help=(1e-2,)):
     for n,i in enumerate(k): f[:,i]=E@x[4*n:4*n+4]
     tau=t0+Jq@f.T.ravel(); return f,tau
 if __name__=='__main__':
-    kind,n,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]; kv=dict(a.split('=') for a in sys.argv[4:]); slow=float(kv.get('slow',1.25)); T=1.0+2.17*slow; B=Body('data/body_w.npz'); M=Muscles('data/muscles.npz'); t0=time.time()
+    kind,n,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]; kv=dict(a.split('=') for a in sys.argv[4:]); slow=float(kv.get('slow',1.25)); T=1.0+2.17*slow; B=Body(DATA+'body_w.npz'); M=Muscles(DATA+'muscles.npz'); t0=time.time()
     g,Q,on,hold=stand(B,np.zeros(1),T,slow,n); names=[x[0] for x in B.touch['r']]; ON=np.stack([on[s].get(k,np.zeros(n)) for s in 'rl' for k in names],1); print('footfalls and first pose %.1f s'%(time.time()-t0))
     Q0=Q.copy(); Pt=lambda Q:np.array([[ik.points(B,q)[s][k][[0,2]] for s in 'rl' for k in names] for q in Q]); H=lambda Q:np.array([ik.com(B,q) for q in Q])
     P0=Pt(Q); c0=H(Q); down=ON>.5; down[:,8:]|=np.array([k[:4]in('ball','toe_') for k in names]);          # the whole front of the rear foot carries
@@ -44,5 +44,5 @@ if __name__=='__main__':
     v,a=cs(g,1),cs(g,2); act,Fm,R=static.solve(M,Q,v,tau); print('muscles %.1f s; torque no muscle could give: most %.1f Nm'%(time.time()-t0,abs(R).max()))
     grf=np.zeros((n,12)); P=Pt(Q)
     for s,o in((0,0),(1,6)): ff=f[:,:,8*s:8*s+8]; grf[:,o:o+3]=ff.sum(2); grf[:,o+3:o+6]=sum(np.cross(np.c_[P[:,8*s+i,0],np.zeros(n),P[:,8*s+i,1]],ff[:,:,i]) for i in range(8))
-    z=np.zeros((n,M.n)); np.savez(out,s_q=Q,s_v=v,s_a=a,s_tau=tau,s_act=act,s_F=Fm,s_grf=grf,s_pts=f[:,1],s_x=z,s_lT=z,s_L=z,s_t=g,s_T=T,mode='full',fd=np.arange(ND),x0=np.r_[Q[0],v[0]/5,Fm[0],act[0]],names=M.names,info='balance.py: planned footfalls, balanced, muscles afterwards',body='data/body_w.npz',mus='data/muscles.npz')
+    z=np.zeros((n,M.n)); np.savez(out,s_q=Q,s_v=v,s_a=a,s_tau=tau,s_act=act,s_F=Fm,s_grf=grf,s_pts=f[:,1],s_x=z,s_lT=z,s_L=z,s_t=g,s_T=T,mode='full',fd=np.arange(ND),x0=np.r_[Q[0],v[0]/5,Fm[0],act[0]],names=M.names,info='balance.py: planned footfalls, balanced, muscles afterwards',body=DATA+'body_w.npz',mus=DATA+'muscles.npz')
     pk=lambda y:y.max(); print('front foot carries at most %.2f body weights, rear %.2f; knee torque front %.2f, hip %.2f, ankle %.2f Nm/kg'%(pk(grf[:,1])/W,pk(grf[g>T*.4,7])/W,*[-tau[:,D[k]].min()/B.mass for k in('knee_r','hip_flex_r','ankle_r')]))

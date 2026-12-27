@@ -1,9 +1,9 @@
 """Packs solved movements (solver/out/*.json) into the files the app reads: index.json and one .bin.gz per movement. Format: see FORMAT below, reader: clip.js.
 usage: pack.py outfolder folder name ..."""
-import sys,json,gzip,csv,os; sys.dont_write_bytecode=True; sys.path.insert(0,'/tmp/claude-0/s/648319228156/scratchpad/work2/muscles/check'); HERE=os.path.dirname(os.path.abspath(__file__))
-from lib import *
+import sys,json,gzip,os,numpy as np
+from app import *
+from groups import KEYS
 FPS=30; JOINTS=['hips','spine_1','spine_2','spine_3','neck','head']+[s+j for s in('left_','right_') for j in('shoulder','arm','elbow','hand','leg','knee','foot','toe_base')]
-KEYS=[r['key'] for r in csv.DictReader(open(HERE+'/../anatomy/web/groups.csv'))]; SOLVED=None
 def resample(x,n,loop,step):
     """x[frames,channels] at any rate -> n frames; loop: last frame = first + step"""
     from scipy.interpolate import CubicSpline
@@ -12,7 +12,7 @@ def resample(x,n,loop,step):
     s=CubicSpline(np.arange(m)/(m-1),y); return s(np.arange(n)/(n-1))
 def planted(d,P,J):
     """for heel and ball of each foot: from when to when the skin there rests on the floor (4 mm) and the foot carries weight. In parts of the movement, 0 to 1; to < from = across the seam of a loop"""
-    I=g('skinIdx').astype(int); W=g('skinWgt')/255.; F=d['frames']-(1 if d['loops'] else 0); bw=d['person']['mass_kg']*9.81; T=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(F)]; o={}
+    I,W=SKI,SKW; F=d['frames']-(1 if d['loops'] else 0); bw=d['person']['mass_kg']*9.81; T=[mats(*(lambda p,r:(p,J,r))(*pose(d,f))) for f in range(F)]; o={}
     for s in('left','right'):
         own=np.isin(I,[IX[s+'_foot'],IX[s+'_toe_base']])*W; V=np.where((own.sum(1)>.6)&(P[:,1]<.03))[0]; z=P[V,2]; heel=V[z<np.percentile(z,25)]; ball=V[(z>np.percentile(z,55))&(z<np.percentile(z,80))]; load=np.array(d['floor'][s]['force'])[:F,1]>.04*bw
         for n,v in(('heel',heel),('ball',ball)):
