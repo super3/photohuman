@@ -17,7 +17,7 @@ def free(M,q,A,F,least):
 def panel(M,q,A,F,least=.03,fps=60,loop=False):
     """effort (weighted by volume) and pull / greatest pull of every group, left and right. A, F: frames x muscles; loop: the last frame equals the first"""
     import numpy as np; from scipy.ndimage import gaussian_filter1d; r=lambda y:np.round(y,3).tolist()
-    ix={m:i for i,m in enumerate(M.names)}; A=A.copy(); S=free(M,q,A,F,least); s=.035*fps; S=(lambda y:np.r_[y,y[:1]])(gaussian_filter1d(S[:-1],s,axis=0,mode='wrap')) if loop else gaussian_filter1d(S,s,axis=0,mode='nearest')          # no faster than a muscle switches r=lambda y:np.round(y,3).tolist()
+    ix={m:i for i,m in enumerate(M.names)}; A=A.copy(); S=free(M,q,A,F,least); s=.035*fps; S=(lambda y:np.r_[y,y[:1]])(gaussian_filter1d(S[:-1],s,axis=0,mode='wrap')) if loop else gaussian_filter1d(S,s,axis=0,mode='nearest')          # no faster than a muscle switches
     for s,o in enumerate('rl'):
         for n in SHIN['up']: k=ix[n+'_'+o]; A[:,k]=np.minimum(A[:,k],least)+np.maximum(A[:,k]-least,0)*S[:,s]
     return {k:{side:dict(force=r(sum(F[:,ix[m+'_'+s]]*M.fmax[ix[m+'_'+s]] for m in ms)/sum(M.fmax[ix[m+'_'+s]] for m in ms)),activity=r(sum(A[:,ix[m+'_'+s]]*M.vol[ix[m+'_'+s]] for m in ms)/sum(M.vol[ix[m+'_'+s]] for m in ms))) for side,s in(('left','l'),('right','r'))} for k,ms in OF.items()}
