@@ -51,6 +51,7 @@ if __name__=='__main__':
         c('holdr')[:]=1; c('xr')[:]=x; c('zr')[:]=zr; c('headr')[:]=h; c('flatr')[:]=1; c('holdl')[:]=on; c('xl')[:]=x; c('zl')[:]=zl; c('headl')[:]=-h; c('flatl')[:]=on; c('tz')[:]=Q[:,2]; c('tzw')[:]=g('tzw',.01); return Q,w,P,zl,yl,zr
     def start(t):
         Q,_,_,zl,yl,zr=gd(t); return np.array([guess(B,q,dict(r=(x,y0,zr,h),l=(x,y0+yl[i],zl[i],-h))) for i,q in enumerate(Q)])
+    if 'guide' in kv: preview(out,fine,start(fine)); raise SystemExit
     Q,Wt,P=gd(t)[:3]; Q[:]=start(t)
     if old: dr.guess(old=old)
     else: dr.guess(CubicSpline(fine,start(fine),bc_type='natural'))

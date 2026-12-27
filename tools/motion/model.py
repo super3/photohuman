@@ -57,7 +57,7 @@ class Body:
         s.order=list(s.par)
         # round points under the right foot, in the frame of the foot (from the ankle): x, z, centre above the sole less the radius, radius, stiffness N/m^1.5, body. Fitted (points.py) to the skin of the foot at every pitch from 28 up to 60 down, toes flat, within half a millimetre
         h=J['right_foot'][1]; t=s.off['toes_r']
-        s.points=[('heel_in',(-.021,-.008),.0023,.037,6e5,'foot'),('heel_out',(-.019,.016),.0034,.042,6e5,'foot'),('side',(.059,.030),.0048,.020,5e5,'foot'),('ball_1',(.134,-.014),-.0005,.015,8e5,'foot'),('ball_3',(.118,.010),.0005,.018,6e5,'foot'),('ball_5',(.118,.033),.0010,.017,6e5,'foot'),('toe_1',(.169,-.014),-.0021,.0275,5e5,'toes'),('tip',(.184,-.015),.0008,.011,5e5,'toes')]
+        s.points=[('heel_in',(-.021,-.008),.0023,.037,8e5,'foot'),('heel_out',(-.019,.016),.0034,.042,8e5,'foot'),('side',(.059,.030),.0048,.020,5e5,'foot'),('ball_1',(.134,-.014),-.0005,.015,1.6e6,'foot'),('ball_3',(.118,.010),.0005,.018,1.2e6,'foot'),('ball_5',(.118,.033),.0010,.017,1.2e6,'foot'),('toe_1',(.169,-.014),-.0021,.0275,6e5,'toes'),('tip',(.184,-.015),.0008,.011,5e5,'toes')]
         s.touch={sd:[(nm,p+'_'+sd,np.array([x,-h+SINK+y+r,z*f])-(s.off['toes_'+sd] if p=='toes' else 0),r,K) for nm,(x,z),y,r,K,p in s.points] for sd,f in(('r',1),('l',-1))}
         s.fix={}; s.rest=s.restpose(); P=s.fk(s.rest)
         for n in s.order:                              # a knee is a hinge, the app's rest pose has a degree or two of knock-knee: what the hinges cannot do becomes a fixed turn
@@ -85,7 +85,7 @@ class Body:
             m=np.array([f,f,1]); g=lambda v:(np.array(rotm(s.ankle*m,v[0]))@np.array(rotm(s.sub*m,v[1]))-A).ravel(); r=least_squares(g,[0,0]); q[LEG[sd][4:6]]=r.x
             a=Ro.from_matrix(s.R['upperarm_'+sd]).as_euler('ZXY'); i=[D[n+'_'+sd] for n in ARM]; q[i[:3]]=a*[1,f,f]; q[i[3]]=Ro.from_matrix(s.R['upperarm_'+sd].T@s.R['forearm_'+sd]).as_euler('ZXY')[0]
         return q
-SINK=-.0015                                             # how deep the points sit under the skin, so that the skin rests on the floor when somebody stands
+SINK=-.0005                                             # how deep the points sit under the skin, so that the skin rests on the floor when somebody stands
 class Contact: mu=.8; vt=.10; soft=.0015; damp=1.2; heel=1.          # heel: softness of the heel pad, share of the stiffness of the other points
 def dynamics(B,q,v,a,C=Contact,g=9.81,force=None,stick=None):
     """What the joints must do for this movement (inverse dynamics with the floor under the feet). Returns torque per dof and a dict. force: dict r, l of 3 x 8 forces at the points, instead of the law of contact.

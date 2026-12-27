@@ -1,0 +1,17 @@
+{
+ "stand": {"loop": true},
+ "walk_slow": {"family": "walk", "exits": [0, 0.5]},
+ "walk": {"family": "walk", "exits": [0, 0.5], "usual": true},
+ "walk_fast": {"family": "walk", "exits": [0, 0.5]},
+ "run_slow": {"family": "run", "exits": [0, 0.5]},
+ "run": {"family": "run", "exits": [0, 0.5], "usual": true},
+ "run_fast": {"family": "run", "exits": [0, 0.5]},
+ "squat_in": {"then": "squat"},
+ "squat": {"enter": "squat_in", "leave": "squat_out"},
+ "squat_out": {"then": "stand"},
+ "jump": {"then": "stand"},
+ "side_in": {"then": "side"},
+ "side": {"enter": "side_in", "leave": ["side_out_right", "side_out_left"]},
+ "side_out_right": {"then": "stand"},
+ "side_out_left": {"then": "stand"}
+}

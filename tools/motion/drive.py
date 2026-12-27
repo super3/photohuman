@@ -8,11 +8,16 @@ def side(n): return n[:-2] if n[-2:] in('_r','_l') else n
 def args():
     """intervals out.npz [start.npz] [key=value ...]"""
     a=sys.argv[1:]; kv=dict(x.split('=') for x in a if '=' in x); f=[x for x in a if '=' not in x]; return f,kv,(lambda k,d: type(d)(kv[k]) if k in kv else d)
+def preview(out,t,Q):
+    """the guide alone as a file for mesh.py (key guide=1): look at it before solving"""
+    import json; from export import rigpose; B=Body(); P={}; R=[]
+    for q in Q: J,r=rigpose(B,q); [P.setdefault(k,[]).append(v.tolist()) for k,v in J.items()]; R.append(r.tolist())
+    json.dump(dict(person=dict(sliders=dict(figure=-1.)),frames=len(t),time=t.tolist(),loops=False,pose=P,root=R),open(out,'w')); print(out)
 class Drive:
     def __init__(s,pt,N,T,mesh=None,low=.03,rate=6.,help=60.,vmax=20.,amax=600.,lim={},dF=20.):
         """low: least activity of every muscle; rate: most a muscle may be switched up or down in a second; help: torque that may come from nowhere (Nm), for the way there: the solution must not use it"""
         s.pt=pt; s.pr=pr=Problem(pt,N,1,mesh); s.nq,s.nm,s.nz=pt.nq,pt.nm,pt.nz; sl=pt.sl; s.T=T; s.tau=pr.tau(); lo=np.zeros(s.nz); hi=np.zeros(s.nz)
-        for i,j in enumerate(pt.fd): k=side(DOF[j]); lo[i],hi[i]=lim.get(k) or TX.get(k) or rad(np.array(STOP[k])+[-12,12])
+        for i,j in enumerate(pt.fd): k=side(DOF[j]); x=lim.get(k); x=TX.get(k) if x is None else x; lo[i],hi[i]=rad(np.array(STOP[k])+[-12,12]) if x is None else x
         for k,x in(('v',vmax/SV),('a',amax/SA),('dF',dF),('e',help/SE),('s',.5)): lo[sl[k]],hi[sl[k]]=-x,x
         lo[sl['act']],hi[sl['act']]=low,1; lo[sl['F']],hi[sl['F']]=0,1.8; s.lo,s.hi=lo,hi; s.lb=np.full(pr.n,-np.inf); s.ub=np.full(pr.n,np.inf); s.lb[0]=s.ub[0]=T
         s.lb[pr.oZ:]=np.tile(lo,pr.P); s.ub[pr.oZ:]=np.tile(hi,pr.P); s.lb[pr.oU:pr.oZ]=-rate/5.; s.ub[pr.oU:pr.oZ]=rate/5.; o=pr.o0; s.lb[o:o+pr.nx0]=lo[pr.st]; s.ub[o:o+pr.nx0]=hi[pr.st]; pr.special=[]
