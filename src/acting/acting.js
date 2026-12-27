@@ -6,6 +6,7 @@ import { Blink, Gaze, Breath, Micro, Posture, aim, drift, spring, rand } from '.
 import { CLIPS, Clip } from './clips.js';
 import { MOTIONS } from './motions.js';
 import { Body } from './body.js';
+import { Feet } from './feet.js';
 import { Talk, VOICES, OLD, suits } from './talk.js';
 import { FaceVideo } from './video.js';
 
@@ -30,7 +31,7 @@ export class Acting {
     this.fh = Array.from({ length: 6 }, () => ({ x: 0, v: 0 })); this.ms = Array.from({ length: 3 }, () => ({ x: 0, v: 0 })); this.hs = Array.from({ length: 3 }, () => ({ x: 0, v: 0 }));
     // how much of a feeling's mouth survives while the person talks
     const keep = { lip_corner_puller: .5, cheek_raiser: .85, lip_corner_depressor: .55, jaw_drop: .1, upper_lip_raiser: .3, lower_lip_depressor: .25, dimpler: .4, nose_wrinkler: .8, lip_stretcher: .5, mouth: .5, lip_pressor: 0, lip_tightener: .1, chin_raiser: .15 }; this.talkKeep = H.meta.expressions.map((n, i) => Z[i] === 'brow' || Z[i] === 'lid' ? 1 : (Object.entries(keep).find(([k]) => n.startsWith(k)) || [0, 0])[1]);
-    this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.body = new Body(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
+    this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .06, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.body = new Body(); this.feet = new Feet(H); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
     this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.holds = new Set(); this.run = 0; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
     this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
@@ -68,13 +69,13 @@ export class Acting {
   _quit() { this.run++; this.playing = null; this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
   /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
-  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.blinker.wake(); this.fitVoice(); }
+  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.feet.stand(); this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
   fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice !== (this.given || VOICES[0].id)) this.chosen = a.voice; /* by the visitor: it stays, even if it is the usual one of somebody in between */ if (a.voice !== this.chosen) { a.voice = v; this.chosen = null; } this.given = v; }
   /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
   pause(on = true, why = 'photo') {
     this.holds[on ? 'add' : 'delete'](why); on = this.holds.size > 0; if (on === this.paused) return;
-    if (on && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; } /* never caught in the middle of a blink */ this.paused = on; this.talk.pause(on); this.video.pause(on);
+    if (on && !this.off) { this.awake = true; this.update(this.engine, 0); this.awake = false; this.feet.land(); } /* never caught in the middle of a blink or a step */ this.paused = on; this.talk.pause(on); this.video.pause(on);
   }
 
   update(engine, dt) {
@@ -103,7 +104,7 @@ export class Acting {
       a('inner_brow_raiser_l', .31, 11); a('inner_brow_raiser_r', .29, 12); a('outer_brow_raiser_l', .23, 13); a('outer_brow_raiser_r', .27, 14); a('brow_lowerer_l', .21, 15); a('brow_lowerer_r', .19, 16); a('lid_tightener_l', .37, 17); a('lid_tightener_r', .35, 18); a('lip_corner_puller_l', .16, 19); a('lip_corner_puller_r', .18, 20); a('lip_pressor_l', .22, 21, .7 * (1 - tw)); a('lip_pressor_r', .24, 22, .7 * (1 - tw)); a('dimpler_l', .13, 23, .6); a('cheek_raiser_l', .2, 24, .5); a('cheek_raiser_r', .22, 25, .5); }
     // --- requested head motions
     let mt = [0, 0, 0], mw = 19, mz = .8, ml = 0, mlid = 0; for (const m of this.moves) { m.t += dt; if (m.end) m.k = Math.max(0, m.k - dt / .25); /* another one has taken over */ const v = m.m.at(m.t, m.s), k = smooth(0, 1, m.k); for (let i = 0; i < 3; i++) mt[i] += v[i] * k; mw = m.m.w; mz = m.m.z; ml = Math.max(ml, m.m.lean * k); mlid = Math.max(mlid, (m.m.lids?.(m.t) || 0) * k); const e = k * smooth(0, .25, m.t) * (1 - smooth(m.m.d - .5, m.m.d, m.t)); for (let s = 0; s < 68; s++) w[s] += m.e[s] * e * (1 - tw * (1 - this.talkKeep[s])); } this.moves = this.moves.filter(m => m.t < m.m.d && m.k > 0); this.mLean = (this.mLean || 0) + (ml - (this.mLean || 0)) * (1 - Math.exp(-dt * (ml ? 12 : 3)));
-    for (let i = 0; i < 3; i++) spring(this.ms[i], mt[i], mw, mz, dt); const M = this.ms.map(s => s.x), B = this.body.update(dt, this.moves, calm, H.cloth?.stiff);
+    for (let i = 0; i < 3; i++) spring(this.ms[i], mt[i], mw, mz, dt); const M = this.ms.map(s => s.x), B = this.body.update(dt, this.moves, calm, H.cloth?.stiff, engine.ground?.stand);
     // --- copied from a video
     if (vw > 0) { for (let s = 0; s < 68; s++) w[s] = w[s] * (1 - vw) + vid.e[s] * vw; nod = nod * (1 - vw) + vid.head[0] * vw; yaw = yaw * (1 - vw) + vid.head[1] * vw; roll = roll * (1 - vw) + vid.head[2] * vw; }
     // --- muscles are added on top
@@ -116,13 +117,14 @@ export class Acting {
     nod = soft(nod + fp * fol + M[0], .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
     const hs = this.hs; for (let i = 0; i < 3; i++) hs[i] = [nod, yaw, roll][i]; const lk = this.mLean, p = H.pose, I = H.jointIndex, put = (j, x, y, z) => { const o = I[j] * 3; p[o] = x; p[o + 1] = y; p[o + 2] = z; }, bodySway = calm;
     H.fingers[0] = .15 * calm * drift(t, .13, 71); H.fingers[1] = .15 * calm * drift(t, .11, 72);
-    const tw3 = B.get('twist') / 3, bow = B.get('bow'), side = B.get('side'), hip = [.0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42) , .004 * bodySway * drift(t, .09, 43) - side]; put('hips', ...hip);
-    put('spine_1', lean * .3 + bow * .3, tw3, side * .9 - .4 * .004 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 + bow * .4 - .008 * br + M[0] * lk * .3, tw3 + M[1] * lk * .2, side * .5); put('spine_3', lean * .35 + bow * .3 - .012 * br + M[0] * lk * .5, tw3 + yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
+    const twist = B.get('twist'), tw3 = twist * 2 / 9, bow = B.get('bow'), side = B.get('side'); put('hips', .0035 * bodySway * drift(t, .11, 41) + bow * .45, .006 * bodySway * drift(t, .07, 42) + twist / 3, -side); // the pelvis takes a third of a turn and nearly half of a bow
+    put('spine_1', lean * .3 + bow * .2, tw3, side * .9 + .003 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 + bow * .2 - .008 * br + M[0] * lk * .3, tw3 + M[1] * lk * .2, side * .5); put('spine_3', lean * .35 + bow * .15 - .012 * br + M[0] * lk * .5, tw3 + yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
     put('neck', nod * .42 + .011 * br - lean * .45 - bow * .5, yaw * .4, roll * .42 - side * .3); put('head', nod * .58 + .009 * br - lean * .4 - bow * .4, yaw * .53, roll * .58);
-    const sr = sh * .055 + .017 * br, d1 = .004 * calm * drift(t, .12, 51), d2 = .004 * calm * drift(t, .1, 52); put('left_shoulder', 0, sh * .02, sr + d1 + B.get('liftL')); put('right_shoulder', 0, -sh * .02, -sr + d2 - B.get('liftR')); put('left_arm', ...B.arm(1, [.004 * bodySway * drift(t, .1, 53), 0, -sr * .8])); put('right_arm', ...B.arm(-1, [.004 * bodySway * drift(t, .09, 54), 0, sr * .8])); put('left_elbow', -B.get('bendL'), 0, 0); put('right_elbow', -B.get('bendR'), 0, 0);
-    H.root[0] = .0022 * bodySway * drift(t, .08, 61) + B.get('shift'); H.root[1] = .0006 * br + B.get('rise'); H.root[2] = .002 * bodySway * drift(t, .07, 62) + lean * .01; H.keep(); // what is held from outside comes last
+    const sr = sh * .055 + .017 * br, d1 = .004 * calm * drift(t, .12, 51), d2 = .004 * calm * drift(t, .1, 52); put('left_shoulder', 0, sh * .02, sr + d1 + B.get('liftL')); put('right_shoulder', 0, -sh * .02, -sr + d2 - B.get('liftR')); const hang = -.85 * Math.max(0, bow); /* over a bow the arms go on hanging down */ put('left_arm', ...B.arm(1, [.004 * bodySway * drift(t, .1, 53) + hang, 0, -sr * .8])); put('right_arm', ...B.arm(-1, [.004 * bodySway * drift(t, .09, 54) + hang, 0, sr * .8])); put('left_elbow', -B.get('bendL'), 0, 0); put('right_elbow', -B.get('bendR'), 0, 0);
+    const Q = this.feet; H.root[0] = .0022 * bodySway * drift(t, .08, 61) + B.get('shift') + Q.lean[0]; H.root[1] = 0; H.root[2] = .002 * bodySway * drift(t, .07, 62) + lean * .01 - .12 * bow + Q.lean[1]; H.keep(); /* what is held from outside comes last */ if (!H.held.has('root')) H.root[1] = B.get('rise') - Q.drop(dt); // hips go back when the trunk goes forwards, and ride on the leg that carries
     // --- eyes: solve in the head's frame, so they stay on target while the head moves
     const J = this.J, N = H.meta.parents; for (let j = 0; j < 6; j++) { rotAbout(p.subarray(j * 3, j * 3 + 3), H.joints.subarray(j * 3, j * 3 + 3), this.L); if (N[j] < 0) { J[j].set(this.L); J[j][12] += H.root[0]; J[j][13] += H.root[1]; J[j][14] += H.root[2]; } else mul(J[N[j]], this.L, J[j]); }
+    const off = (k, w = 0) => { for (const [j, m] of [[0, .4], [3, .35], [5, .25]]) { const q = H.joints.subarray(j * 3, j * 3 + 3), W = J[j]; w += m * (W[k] * q[0] + W[4 + k] * q[1] + W[8 + k] * q[2] + W[12 + k] - q[k]); } return w; }; Q.update(dt, { x: off(0), z: off(2), yaw: Math.atan2(J[0][8], J[0][10]) }); // about where the weight of the body is; the legs are bent in human.update()
     const hm = J[5], Y = B.frame, fwd = [Math.atan2(hm[8] * Y[0] + hm[10] * Y[2], hm[8] * Y[8] + hm[10] * Y[10]), -Math.asin(clamp(hm[9], -1, 1))]; let gb = base; if (C.gaze && this.clip) gb = [fwd[0] + C.gaze[0], fwd[1] + C.gaze[1]]; else if (mode !== 'viewer') gb = [fwd[0] * .7, fwd[1] * .4]; const lk2 = F.look; if (lk2 && !this.clip) gb = [gb[0] + lk2[0] * S * alone, gb[1] + lk2[1] * S * alone];
     if (talk.look && tw > .5) { G.look(talk.look[0], talk.look[1], talk.look[2]); talk.look = null; } const dir = G.update(dt, gb, mode, life > .5 && vw < .5 && !(this.clip && C.gaze), tw > .5);
     const mid = xform(hm, eyeMid), dist = this.far += ((mode === 'viewer' && !G.away ? clamp(Math.hypot(cam[0] - mid[0], cam[1] - mid[1], cam[2] - mid[2]), .35, 4) : 2.2) - this.far) * (1 - Math.exp(-d1st * 16)), ch = Math.cos(dir[1]); const dy = dir[0] + B.yaw, tgt = [mid[0] + dist * Math.sin(dy) * ch, mid[1] - dist * Math.sin(dir[1]), mid[2] + dist * Math.cos(dy) * ch];

@@ -8,9 +8,9 @@ import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
 const { min, max, ceil, hypot } = Math;
 
-const HANGS = BONES + `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w+stand(texelFetch(tRest,t,0).y,i,w);}\n`;
+const HANGS = BONES + `uniform sampler2D tBoneW;uniform highp usampler2D tBoneI;mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;}\n`;
 /** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
-const FS_TARGET = HANGS + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
+const FS_TARGET = HANGS + `uniform sampler2D tRest,tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec4 r=texelFetch(tRest,t,0);if(uKeep>.5)r.xyz+=texelFetch(tOff,t,0).xyz;o=vec4((M*vec4(r.xyz,1.)).xyz,r.w);g=vec4(9.81*(normalize(M[1].xyz)-vec3(0,1,0)),r.w);}`;
 const FS_MIX = `uniform sampler2D tA,tB;uniform float uF;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=mix(texelFetch(tA,t,0),texelFetch(tB,t,0),uF);}`;
 /** Push on each vertex besides the spring that draws it to its place on the skeleton (firm towards collar and shoulders, soft where the cloth hangs, so that what swings comes back), in m/s²:

@@ -1,9 +1,11 @@
 // How much of the sky the floor still sees round and under each shoe: a small picture per foot, worked out from the shape of the sole, the shoe and the trouser leg above it.
 // It is dark in a thin line where the sole touches, darker under the tip of the toes, and fades within a hand's breadth. Without that line shoes seem to float.
 const CELL = .0032, NX = 104, NZ = 160, N = NX * NZ, WAYS = 8, STEPS = [1, 2, 3, 5, 8, 12, 17, 24], NONE = 9, NEAR = STEPS.filter(s => s < 6).length;
+/** Width and depth of one picture in metres. */
+export const SIZE = [NX * CELL, NZ * CELL];
 // where to look: for each of four neighbouring cells other directions; they are averaged at the end
 const LOOK = [0, 1, 2, 3].map(q => Int16Array.from({ length: WAYS * STEPS.length * 2 }, (_, i) => { const s = STEPS[(i >> 1) % STEPS.length], t = 2 * Math.PI * ((i / STEPS.length >> 1) + (q + .5) / 4) / WAYS; return Math.round((i & 1 ? Math.sin(t) : Math.cos(t)) * s); }));
-/** The windows of both feet in rest coordinates (left first), [x0, z0, 1 / width, 1 / depth]. */
+/** The pictures of both feet (left first) and where the corner of each lies at rest, [x, z]. */
 export function soles(H, y0) {
   const r = H.rest, shoes = H.extras.filter(g => g.on !== false && g.def?.kind === 'shoes'), tris = shoes.length ? shoes.map(g => [g.idx, g.rGeo, g.off]) : [[H.a.idx_skinBody, H.a.rGeo, 0]];
   return [1, -1].map(side => {
@@ -25,7 +27,7 @@ export function soles(H, y0) {
     }
     const mid = new Float32Array(N), out = new Uint8Array(N); for (let z = 0, k = 0; z < NZ; z++) for (let x = 0; x < NX; x++, k++) { let s = 0, n = 0; const R = see[k] < .45 ? 1 : 4; for (let j = 1 - R; j <= R; j++) for (let i = 1 - R; i <= R; i++) { const X = x + i, Z = z + j; if (X < 0 || Z < 0 || X >= NX || Z >= NZ) continue; const v = see[Z * NX + X]; if (R > 1 && v < .4) continue; s += v; n++; } mid[k] = s / n; }
     const soft = (from, to, step, scale) => { for (let k = 0; k < N; k++) { const at = step === 1 ? k % NX : k / NX | 0, end = step === 1 ? NX - 1 : NZ - 1, v = d => from[k + Math.max(-at, Math.min(end - at, d)) * step]; to[k] = (6 * v(0) + 4 * (v(-1) + v(1)) + v(-2) + v(2)) * scale + (scale > 1 ? .5 : 0); } }; soft(mid, see, 1, 1 / 16); soft(see, out, NX, 255 / 16); // the outline of the sole follows the cells; seen from low down their corners would show as teeth
-    return { box: [x0, z0, 1 / (NX * CELL), 1 / (NZ * CELL)], data: out };
+    return { box: [x0, z0], data: out };
   });
 }
 /** Both pictures side by side, for one texture. */
