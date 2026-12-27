@@ -62,7 +62,7 @@ export class Plant {
     for (let k = 0; k < 2; k++) {
       const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k], D = max(L.long * STRETCH, L.rest + (L.long * STRETCH - L.rest) * live); // how long the leg may be
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
-      else { if (f.down || f.n !== c.n) { if (f.down) { this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true); } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) { f.stamp = p.stepNo; this._landing(k, p, f); } this._flies(k, f, own, c.u, c); }
+      else { if (f.down || f.n !== c.n) { if (f.down) { const was = n.lift - n.pitch; this._stands(k, f, own, 1, 1, 0, true); this._heels(k, f, own, D, 1, true, was + 10 * dt - n.lift + n.pitch); /* who jumps is gone before the foot could turn any farther */ } f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) { f.stamp = p.stepNo; this._landing(k, p, f); } this._flies(k, f, own, c.u, c); }
       if (n.pitch < -.06) c.ball = false; // it rolls off over the toes
       f.n = c.n; if (!c.down) this._near(L, n, own, D); else if (c.set < 1) { this._heels(k, f, own, D, 1 - c.set, c.toe); if (c.toe && c.set === 0) this._near(L, n, own, D + .001); } // on the very tip of the toes no heel can help any more: the last millimetres the foot comes along
       const G = this.goals[SIDES[k]]; G.ball[0] = n.x - X; G.ball[1] = n.y; G.ball[2] = n.z - Z; for (let i = 0; i < 4; i++) G.q[i] = T[8 + i]; G.lift = n.lift;
@@ -74,9 +74,9 @@ export class Plant {
   /** A foot in the air comes along where the leg would be too short. */
   _near(L, n, own, D) { const { T, v } = this; rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); const x = n.x + v[0] - own.hx, y = n.y + v[1] - own.hy + this.sink[0], z = n.z + v[2] - own.hz, d = hypot(x, y, z), e = this._most(0, d - D, .006) / d; if (e > 0) { n.x -= x * e; n.y -= y * e; n.z -= z * e; } }
   /** A heel that is coming up anyway comes up a little more where the leg would be too short. D: how long it may be. */
-  _heels(k, f, own, D, share, toe) {
+  _heels(k, f, own, D, share, toe, most = .7) {
     const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], far = () => { rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); }; let d = far(); const to = D - .0005, over = this._most(0, d - to, .003); if (over <= 0) return; const goal = d - over * share, from = n.lift;
-    for (let i = 0; i < 5; i++) { const a = n.lift, h = .02; n.lift = a + h; this._set(k, n); const s = (far() - d) / h; n.lift = clamp(a + (s < -1e-3 ? (goal - d) / s : .05), from, from + .7); this._set(k, n); d = far(); if (abs(d - goal) < 1e-4) break; }
+    for (let i = 0; i < 5; i++) { const a = n.lift, h = .02; n.lift = a + h; this._set(k, n); const s = (far() - d) / h; n.lift = clamp(a + (s < -1e-3 ? (goal - d) / s : .05), from, from + max(0, most)); this._set(k, n); d = far(); if (abs(d - goal) < 1e-4) break; }
     if (toe) this._roll(k, f, share); else { this._heel(k, f); n.y = this._over(k); }
   }
   /** The larger of two, without a corner where they meet; never under a. */

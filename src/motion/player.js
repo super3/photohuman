@@ -121,8 +121,10 @@ export class Player {
   leave() {
     if (this.leaving || this.mode !== 'move') return; this.leaving = true; const c = this.clip, T = c.seconds, u = this.t / T, m = this.ix.moves[this.id], own = this.part === this.id, on = this.clips[this._out(0)]?.seconds || 0; let back = (this._stood(c, u) ? u * T : 99) + (own && this.clips[m.enter] ? this.clips[m.enter].seconds : 0);
     if (this.part === this.out1) return; let fwd = (1 - u) * T; if (c.loop) { fwd = 9; for (const e of this._exits(c)) { const d = e - u; fwd = min(fwd, (d > 0 ? d : d + 1) * T); } fwd += on * .6; if (this._stood(c, u)) for (const e of this._exits(c)) if (e < u && e > 0) back = min(back, (u - e) * T + on * .6); } else if (!own) fwd += on; else if (u > .4) return; // a single movement is taken back only at its beginning
-    this.way = back < fwd ? -clamp(back / 1.25, 1, 1.5) : c.loop ? clamp(fwd / 1.25, 1, 1.5) : 1;
+    this.way = back < fwd ? -clamp(back / 1.25, 1, 1.5) : c.loop && !this._jumps(c) ? clamp(fwd / 1.25, 1, 1.5) : 1; // nobody comes down faster than he falls
   }
+  /** Whether there is a moment in it without a foot on the floor. */
+  _jumps(c) { if (c.jumps == null) { const P = c.meta.planted; c.jumps = false; if (P && !c.meta.free && c.seconds) for (let u = .01; u < 1; u += .02) if (!SIDES.some(n => on(P[n + '_heel'], u) || on(P[n + '_ball'], u))) c.jumps = true; } return c.jumps; }
   _stood(c, u) { return Object.values(c.meta.planted).every(P => P.some(([a, b]) => a <= .001 && b >= u)); }
   _pick(c, u, P, R, E) { const o = c.buf; c.sample(clamp(u, 0, c.loop ? 9 : 1) * c.seconds, o); for (let k = 0; k < 3; k++) R[k] = o[k]; R[1] += c.rise || 0; if (c.stride) R[2] -= c.stride * u; for (let i = 0; i < this.nP; i++) P[i] = o[3 + i]; if (E) { E.fill(.03); for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] = o[c.a + i * 2 + k]; } }
   /** The way out that belongs to the k-th of these moments. */
@@ -133,7 +135,7 @@ export class Player {
     else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); const rest = this.t - T; this._clip(this.id, rest); if (this.leaving) { const k = this._exits(this.clip).indexOf(0), n = this._out(k); if (k >= 0 && this.clips[n]) { this._clip(n, rest); this.out1 = n; } else { this.leaving = false; this.leave(); } } }
     if (c !== this.clip) { c = this.clip; T = c.seconds; } u = clamp(this.t / T, 0, 1);
     this.phase = u; this.speed = 0; this._pick(c, u, this.pose, this.root, this.effort); if (this.part === this.out1 && this._near()) return this._stop(); const P = c.meta.planted, H = c.meta.hands || {}; for (const f of this.feet) {
-      const n = SIDES[f.i], h = P[n + '_heel'], b = P[n + '_ball'], heel = on(h, u), ball = on(b, u); if (heel || ball) { if (!f.down) { f.down = true; f.n++; } f.heel = heel; f.ball = f.toe = ball; f.tip = 0; f.flat = ball ? 1 : f.flat; if (heel && !ball) f.flat = 0; f.set = heel ? 1 : max(0, f.set - dt / .1); f.u = 0; } else { if (f.down) { f.down = false; f.n++; f.from = u; } f.heel = f.ball = f.toe = false; f.set = 0; f.to = next(h, b, u); f.u = clamp((u - f.from) / max(.02, f.to - f.from), 0, 1); f.flat = 0; } }
+      const n = SIDES[f.i], h = P[n + '_heel'], b = P[n + '_ball'], heel = on(h, u), ball = on(b, u); if (heel || ball) { if (!f.down) { f.down = true; f.n++; } f.heel = heel; f.ball = f.toe = ball; f.flat = ball ? 1 : f.flat; if (heel && !ball) f.flat = 0; f.set = heel ? 1 : max(0, f.set - dt / .1); f.tip = ball ? 1 - f.set : 0; /* as the heel comes up the foot begins to roll over the toes: who jumps has no other time for it */ f.u = 0; } else { if (f.down) { f.down = false; f.n++; f.from = u; } f.heel = f.ball = f.toe = false; f.set = 0; f.to = next(h, b, u); f.u = clamp((u - f.from) / max(.02, f.to - f.from), 0, 1); f.flat = 0; } }
     this.hands[0] = on(H.left, u); this.hands[1] = on(H.right, u); this.free = on(c.meta.free, u);
   }
   /** Whether hardly anything is missing until she stands. */
