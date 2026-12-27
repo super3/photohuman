@@ -23,6 +23,9 @@ def check(folder,name):
     say+=['force outside the foot in %d of %d pictures (worst %.1f cm)%s'%(out,n,far,ok(out,0)),'planted sole travels %.2f cm (95 %% under %.2f)%s'%(travel,go95,ok(travel,LIMIT['travel_cm'])),'skin %.1f mm in the floor%s'%(deep,ok(deep,lim)),'effort steps in 1/60 s: muscle %.2f%s; in 1/30 s: group %.2f, muscle %.2f'%(jump(A,1),ok(jump(A,1),LIMIT['step']+.004),jump(G,k),jump(A,k)),'groups %d%s'%(c,'' if c==23 else bad.append(1) or ' <<')]
     ang={a:np.array(v) for a,v in d['angles'].items()}; r=np.array(d['root'])
     if d['loops']: a=max(abs(v[-1]-v[0]) for x,v in ang.items() if x[0]!='t' or x=='tilt'); p=np.abs(r[-1]-r[0]-[0,0,d['stride_m']]).max()*1e3; say.append('loop closes within %.2f degrees, %.2f mm%s%s'%(a,p,ok(a,LIMIT['angle']),ok(p,LIMIT['place_mm'])))
+    # shaking: how often an angle turns back by more than 2 degrees
+    from scipy.signal import find_peaks
+    turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name[:4]=='side' else 6.5)))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
     moves=json.load(open(HERE+'/moves.json')); pick=lambda y,f:np.array(y[f]) if isinstance(f,int) else (lambda g:(1-g%1)*np.array(y[int(g)])+(g%1)*np.array(y[min(int(g)+1,len(y)-1)]))(f*(len(y)-1)); at=lambda n,f:(lambda e:(np.concatenate([pick(e['pose'][k],f) for k in sorted(e['pose'])]),pick(e['root'],f)))(json.load(open(f'{folder}/{n}.json')))          # f: a picture, or a part of the movement
     def join(a,fa,b,fb):
