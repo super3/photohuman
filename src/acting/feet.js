@@ -18,7 +18,7 @@ export class Feet {
   /** Both feet at once to where they belong under the body, side by side as at rest. */
   stand() { SIDES.forEach((s, i) => { this[s] = { ...this._home(i, this.wish), lift: 0, up: 0, down: true }; }); this.step = null; this.since = 9; this.pace.fill(0); }
   /** Ends a step that is on the way: for photos, where everybody stands still. */
-  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; for (const k of [0, 1]) this.sway[k].x = this.sway[k].v = this.lean[k] = 0; }
+  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; }
   /** Somebody else says where the feet are (a movement, live capture): { left, right }, each a goal as for solveLeg() of core/legs.js, { ball, q, lift, follow }, or null for a foot that goes on standing. hold() ends it: a foot in the air comes down where it is. */
   hold(goals = null) {
     const was = this.goals; this.goals = goals; if (goals || !was) return; this.step = null; let air = null;
