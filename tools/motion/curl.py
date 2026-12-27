@@ -18,7 +18,7 @@ if __name__=='__main__':
     def guide(t):
         s=wave(kg,t); Q=np.tile(hang,(len(t),1)); el=rad(HANG)+s*rad(TOP-HANG); turn=s
         for o in 'rl': Q[:,D['elbow_'+o]]=el; Q[:,D2['turn_'+o]]=turn*rad(86); Q[:,D2['wrist_'+o]]=-rad(4)*s
-        sd=dict({n:10. for n in RANGE},tilt=g_('sd',6),lumbar_ext=g_('sd',6),neck_ext=6,hip_flex=g_('sd',6),hip_add=4,hip_rot=4,knee=6,ankle=10,arm_flex=g_('sda',7),arm_add=4,arm_rot=7,elbow=g_('sde',3),collar_up=4,collar_fwd=4,turn=6,wrist=4,wrist_side=4); w=np.array([0 if n in('tx','ty','tz') else 1/rad(sd[base(n)])**2 for n in DOF2]); return Q,np.tile(w,(len(t),1))
+        sd=dict({n:10. for n in RANGE},tilt=g_('sd',4.5),lumbar_ext=g_('sd',4.5),neck_ext=6,hip_flex=g_('sd',4.5),hip_add=4,hip_rot=4,knee=6,ankle=10,arm_flex=g_('sda',5),arm_add=4,arm_rot=7,elbow=g_('sde',3),collar_up=4,collar_fwd=4,turn=6,wrist=4,wrist_side=4); w=np.array([0 if n in('tx','ty','tz') else 1/rad(sd[base(n)])**2 for n in DOF2]); return Q,np.tile(w,(len(t),1))
     stand=lambda t:{k:(np.tile(v,(len(t),1)),np.ones(len(t))) for k,v in feet.items()}
     def extra(s,q,v,a,tau,o,p): hd=o['K']['head']['R'][:,0]; return .05*(hd[1]/.08)**2,[],[]      # eyes ahead
     m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),acc=g_('acc',.03),stay=2.,hard=g_('hard',0),mtp=0,wrist=.3,wrist_side=.3,turn=.3,neck_ext=.3),extra=extra,loop=True); u,k,d_,h=TIMES[kg]; j=list(m.pt.fd).index(D['elbow_r']); pr=m.pr
@@ -26,6 +26,7 @@ if __name__=='__main__':
         x=pr.iz(i,j); w=float(np.degrees(guide(np.array([t]))[0][0,D['elbow_r']])); m.lb[x],m.ub[x]=max(m.lb[x],rad(w-g_('band',30))),min(m.ub[x],rad(w+g_('band',30)))       # the pace of the forearm is ours (sde): left alone it throws the weight up in .2 s and rests
         if u-.02<=t<=u+k+.02: m.lb[x]=rad(TOP-4)
         if t>=u+k+d_+(.0 if kg<10 else .05) and t<=T-(.0 if kg<10 else .1): m.ub[x]=rad(HANG+7)
+    j=np.arange(pr.P)[:,None]*m.pt.nz+pr.oZ+np.arange(*m.pt.sl['a'].indices(m.pt.nz)); m.lb[j]=np.maximum(m.lb[j],-g_('amax',30)/SA); m.ub[j]=np.minimum(m.ub[j],g_('amax',30)/SA)          # rad/s2: a calm movement; without it single points of the solve take a hundred and more
     if ini: m.start(ini[0])
     d=m.solve(out,int(g_('iter',250))); q=np.degrees(d['q']); trunk=-(q[:,D['tilt']]+q[:,D['lumbar_ext']]); trunk-=-np.degrees(q0[D['tilt']]+q0[D['lumbar_ext']]); f=lambda y:y[::max(1,len(y)//24)].round(1).tolist(); K=[B.fk(x) for x in d['q']]; sh=np.array([(k['upperarm_r'][1]-k['thigh_r'][1])[0] for k in K]); ua=np.array([np.degrees(np.arctan2(*(k['forearm_r'][1]-k['upperarm_r'][1])[[0,1]]*[1,-1])) for k in K])
     print('time',f(d['t'])); print('elbow',f(q[:,D['elbow_r']])); print('trunk forward',f(trunk),'range %.1f'%np.ptp(trunk)); print('upper arm forward of the vertical',f(ua),'range %.1f'%np.ptp(ua)); print('shoulders against hips, cm',f(sh*100),'range %.1f'%(np.ptp(sh)*100)); S=strength(B); e=d['tau'][:,D['elbow_r']]; print('elbow torque Nm most %.1f = %.2f of strength; shoulder %.2f; hip %.2f; back %.2f'%(e.max(),e.max()/S[D['elbow_r'],1],abs(d['tau'][:,D['arm_flex_r']]).max()/S[D['arm_flex_r'],1],abs(d['tau'][:,D['hip_flex_r']]).max()/S[D['hip_flex_r'],0],abs(d['tau'][:,D['lumbar_ext']]).max()/S[D['lumbar_ext'],1]))

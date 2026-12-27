@@ -133,7 +133,7 @@ class Move:
         if Z.shape[1]==s.pt.nz: s.x0[pr.oZ:]=Z.ravel(); s.x0[pr.o0:pr.o0+pr.nx0]=d['x0']; s.x0=np.clip(s.x0,s.lb,s.ub); s.warm=True
     def solve(s,out,iter=300,opt={}):
         s.pr.build(); f,g=s.pr.Fv(s.x0,s.p.ravel()); g=np.array(g).ravel(); print('start: cost %.3g, largest miss %.3g'%(float(f),np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max()),flush=True); o={'ipopt.max_iter':iter,'ipopt.obj_scaling_factor':1.,'ipopt.acceptable_tol':1e-3}; warm=getattr(s,'warm',0); o.update(s.opt)
-        if warm: o.update({'ipopt.mu_init':1e-3,'ipopt.mu_strategy':'monotone'})
+        if warm: o.update({'ipopt.mu_init':1e-5,'ipopt.mu_strategy':'monotone',**{'ipopt.'+k:1e-6 for k in('bound_push','bound_frac','slack_bound_push','slack_bound_frac')}})          # near the end of the way already: with a high barrier the solver first runs away from it
         x,_=s.pr.solve(s.x0,s.p.ravel(),s.lb,s.ub,dict(o,**opt)); f,g=s.pr.Fv(x,s.p.ravel()); g=np.array(g).ravel(); miss=np.maximum(np.maximum(s.pr.lbg-g,g-s.pr.ubg),0).max(); pr,pt=s.pr,s.pt; Z=x[pr.oZ:].reshape(pr.P,pt.nz); r={k:np.array(v) for k,v in pt.out.map(pr.P)(z=Z.T).items()}; n=len(s.B.site)
         d=dict(t=s.t,T=s.T,q=r['q'].T,v=r['v'].T,a=r['a'].T,tau=r['tau'].T,F=r['F'].T.reshape(pr.P,n,3),at=r['at'].T.reshape(pr.P,n,3),q0=pt.S@x[pr.o0:pr.o0+pt.nq],v0=pt.S@x[pr.o0+pt.nq:pr.o0+2*pt.nq]*5.)
         np.savez(out,x=x,Z=Z,x0=x[pr.o0:pr.o0+pr.nx0],tau=pr.tau(),info=str(pr.info),miss=miss,cost=float(f),loop=s.loop,sites=list(s.B.site),load=s.B.load,**{'s_'+k:v for k,v in d.items()}); print('cost %.4g, largest miss %.2g'%(float(f),miss)); return d
