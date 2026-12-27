@@ -276,7 +276,7 @@ Everything there is a wish, not a setting: nothing is saved, nothing can be undo
 - **Shadows**: the box of the shadow maps is 2.5 m deep. It stands round a standing body; for a lying one its middle goes to the middle of the whole body (`_lying()` in `renderer.js`), or arms at the far end would count as shaded.
 - **Shoes** can be "None".
 - **The room** gives way to the plain studio while somebody walks or runs, with one message the first time, and is back 1.6 s after they stand. The visitor's setting is not touched. On a plain background they keep the colour and only get lines on the floor.
-- **Look inside** switches `engine.muscles` and stays in step with the plate over the picture; the effort panel (`src/ui/effort.js`) is there while muscles are to be seen. On small pictures it is a list of six, and the body stands below it (`rig.top` in `layout.js`).
+- **Look inside** switches `engine.muscles` and stays in step with the plate over the picture; the effort panel (`src/ui/effort.js`) is there while muscles are to be seen. On small pictures it is a list of six, and the body stands below it (`rig.top` in `layout.js`); otherwise it is long, and whoever lies on the floor, or stands in a narrow picture, is moved to the right of it (`rig.left`). `node tools/test_camera.mjs` checks it.
 - `node tools/test_motion.mjs` checks all this on five bodies without a browser.
 
 ### Movements worked out in advance (`tools/motion/`, `assets/motion/`)
