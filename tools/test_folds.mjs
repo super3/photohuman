@@ -56,6 +56,13 @@ for (const b in BUILD) for (const bottom of ['jeans', 'chinos'].filter(k => inde
     if (t) { const low = new Set([...drawn(t, outside(t))].filter(i => t.base[(i - t.off) * 3 + 1] < 1.04)), q = apart(x, low, surface(x, T)); r.under = q[0]; r.through = q.filter(x => x < 0).length; r.near = q.length; } rows.push(r);
   }
 }
+// another top for somebody who sits, and a picture wanted at once: whoever waits gets the top as it lies in its new place, not as it was before clothes had one
+if (!only.length || only.includes('change')) {
+  const { settled } = (await import('../src/core/renderer.js')).Engine.prototype, sit = { left: [90, 90], right: [90, 90] }, C = w.engine.params.clothes; for (const k in h.sliders.body) h.setBody(k, k === 'figure' ? 1 : 0); await w.wear({ top: 'tee', bottom: 'jeans', shoes: 'none', moving: false }); posed(sit); await B.ready();
+  for (const top of ['turtleneck', 'hoodie', 'shirt'].filter(k => index[k])) {
+    C.top = top; w.c.update(); await settled.call({ step() { }, _floorReady() { }, canvas: {}, moduleOrder: ['clothes'], clothes: { ready: () => w.c.busy() }, human: h }, 60000); const g = h.extras.find(g => g.def.kind === 'top'), was = g.lifted; if (h.dirtyShape) h.shape(); const x = posed(sit); g.lifted = null; await B.ready(); const y = posed(sit); let far = 0; for (let i = g.off * 3; i < (g.off + g.n) * 3; i++) far = Math.max(far, Math.abs(x[i] - y[i])); ok(was && far < 1e-3, `${top} put on while sitting: up to ${mm(far * 1e3)} mm from where it belongs when it is said to be ready`);
+  }
+}
 export { h, w, B, posed, surface, outside, apart, rows };
 if (!process.env.RAW) {
   for (const r of rows) { const at = `${r.pose}, ${r.build}, ${r.bottom}, ${r.top}`; ok(!(r.seen < 1) || /heavy|full/.test(r.build) && /sitting|crouch/.test(r.pose) /* a bare belly lies on the lap */, `${at}: trousers ${mm(r.seen)} mm off skin that is drawn`); ok(r.shoe < 4, `${at}: ${r.shoe} points of the shoes come through`); if (r.top !== 'none') ok(r.through < (r.pose === 'crouch' ? 60 : 12) || r.under > -4, `${at}: ${r.through} points of the top are inside the trousers, ${mm(r.under)} mm`); }

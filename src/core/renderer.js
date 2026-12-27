@@ -196,8 +196,8 @@ export class Engine {
   step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }
   /** Resolves when the modules have caught up with the settings (hair grown, clothes loaded), or after `limit` ms. */
   async settled(limit = 8000) {
-    this.step(1e-3); const all = (this.moduleOrder || []).map(k => this[k]).filter(Boolean).map(async m => { try { await (typeof m.ready === 'function' ? m.ready() : typeof m.busy === 'function' ? m.busy() : 0); } catch (e) { console.warn(e); } }); all.push(this.human.ready());
-    await Promise.race([Promise.all(all).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
+    this.step(1e-3); const all = (this.moduleOrder || []).map(k => this[k]).filter(Boolean).map(async m => { try { await (typeof m.ready === 'function' ? m.ready() : typeof m.busy === 'function' ? m.busy() : 0); } catch (e) { console.warn(e); } });
+    await Promise.race([Promise.all(all).then(() => this.human.ready() /* only now: it is about the clothes that have just arrived */).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
   }
   /** Whoever wants the finished picture waits for the floor as well, if this view shows it. */
   async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room') await this.env.floor(); }

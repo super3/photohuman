@@ -3,7 +3,7 @@
 import { W, SKIN, fetchBytes } from './human.js';
 import { texture, freeTex, Program, FULL_VS, download } from './gl.js';
 export const MOST = 12;                      // layers that can add to one vertex at a time
-const DEG = 180 / Math.PI, FADE = .3, LEAST = .002, SIDES = ['left', 'right'], NEXT = 2e-3, WIDE = 15;   // seconds until corrections that have just arrived count in full; weight below which a layer is left out; metres below which a garment does not take part; degrees that a thigh goes outwards in the poses for which tops are lifted
+const DEG = 180 / Math.PI, FADE = .3, LEAST = .002, SIDES = ['left', 'right'], NEXT = 2e-3, WIDE = 15, SPARE = 4;   // seconds until corrections that have just arrived count in full; weight below which a layer is left out; metres below which a garment does not take part; degrees that a thigh goes outwards in the poses for which tops are lifted; milliseconds of a frame that this may take, one step at least
 
 /** How much each angle of the list counts at x: 1 at the angle itself, 0 at its neighbours, straight in between; beyond the ends the last one stays. */
 export function hats(list, x) { const o = new Float32Array(list.length); if (x <= list[0]) o[0] = 1; else { let i = 1; while (i < list.length && x > list[i]) i++; if (i === list.length) o[i - 1] = 1; else { const t = (x - list[i - 1]) / (list[i] - list[i - 1]); o[i - 1] = 1 - t; o[i] = t; } } return o; }
@@ -74,7 +74,6 @@ export class Bend {
       let L = layers.find(l => l.hip === at && l.leg === (legs[0] ? legs[1] ? 'both' : 'left' : 'right')); if (!L || hip <= 0) continue; if (out) layers.push(L = { ...L, out, scale: 0, d: new Int8Array(n * 3) }); const angles = legs.map(l => ({ hip: hip * l, out: WIDE * out * l, knee: hip * l })), J = pose(angles);
       for (let round = 0; round < 4; round++) {   // again if something is still inside: where thighs meet the belly what is moved can meet the next thing
       const on = (m, layers) => Array.from(this.weights({ m, layers, w: new Float32Array(layers.length) }, angles), (f, l) => [l, f]).filter(([, f]) => f > LEAST), [x, M] = put(g, near, layers, on(m, layers), J), [y] = put(low, some, b.made, on(b.m, b.made), J), [D, O] = off(x, y), u = new Float32Array(n * 3), need = near.filter(i => D[i] < keep[i] - 1e-4); if (!need.some(i => !round || D[i] < 0)) { yield; break; }
-
         let far = need, box = new Uint8Array(n); for (const i of need) box[i] = 1; for (let r = 0; r < 12 && far.length; r++) { const next = []; for (const i of far) for (let k = i * 8; k < i * 8 + 8; k++) if (!box[R[k]]) { box[R[k]] = 1; next.push(R[k]); } far = next; } const around = near.filter(i => box[i]);
         for (let r = 0; r < 40; r++) { for (const i of around) { let p = 0, q = 0, s = 0; for (let k = i * 8; k < i * 8 + 8; k++) { const j = R[k] * 3; p += u[j]; q += u[j + 1]; s += u[j + 2]; } const v = i * 3; u[v] = p * .122; u[v + 1] = q * .122; u[v + 2] = s * .122; } for (const i of need) { const o = i * 3, f = keep[i] - D[i] - u[o] * O[o] - u[o + 1] * O[o + 1] - u[o + 2] * O[o + 2]; if (f > 0) { u[o] += f * O[o]; u[o + 1] += f * O[o + 1]; u[o + 2] += f * O[o + 2]; } } }
         const e = Float32Array.from(L.d, v => v * L.scale); let most = 0; for (const i of around) { const o = i * 3, k = i * 9, p = u[o], q = u[o + 1], r = u[o + 2], a = M[k], b = M[k + 1], c = M[k + 2], d = M[k + 3], f = M[k + 4], m = M[k + 5], s = M[k + 6], t = M[k + 7], v = M[k + 8], A = f * v - m * t, B = m * s - d * v, E = d * t - f * s, z = a * A + b * B + c * E; if (z < .05) continue; e[o] += (A * p + (c * t - b * v) * q + (b * m - c * f) * r) / z; e[o + 1] += (B * p + (a * v - c * s) * q + (c * d - a * m) * r) / z; e[o + 2] += (E * p + (b * s - a * t) * q + (a * f - b * d) * r) / z; }
@@ -86,7 +85,7 @@ export class Bend {
   /** Has the top lifted once clothes and shape have not changed for a frame; `all`: now and to the end. */
   _fitted(all) {
     const worn = k => this.h.extras.find(g => g.bend?.made && g.def?.kind === k), top = worn('top'), low = worn('bottom'), now = top && low && this.h.shapeVersion + low.id; if (!now || top.lifted === now) return; if (this.last !== now) { this.last = now; this.job = null; if (!all) return; }
-    this.job ||= this._lift(top, low); let r; do r = this.job.next(); while (all && !r.done); if (r.done) { this.job = null; top.lifted = now; }
+    this.job ||= this._lift(top, low); const t = performance.now(); let r; do r = this.job.next(); while (!r.done && (all || performance.now() - t < SPARE)); if (r.done) { this.job = null; top.lifted = now; }
   }
   /** Angles of both legs in degrees, as Human.move() means them: how far the thigh goes forwards and outwards from where it stands, how far the knee closes. */
   angles() {
@@ -113,7 +112,7 @@ export class Bend {
   /** What is there counts in full from now on: nobody sees the change, or a finished picture is wanted. */
   settle() { this.body.amount = 1; for (const g of this.h.extras) if (g.bend) g.bend.amount = 1; }
   /** Resolves when everything the present clothes need has arrived. */
-  async ready() { if (this.straight(this.angles())) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); this._fitted(true); this.settle(); }
+  async ready() { if (this.straight(this.angles())) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); if (this.h.dirtyShape) this.h.shape(); /* clothes that have just been put on have no place yet */ this._fitted(true); this.settle(); }
   /** Skinning of a top that moves (src/cloth) and has corrections as well. */
   get both() { return this.pBoth ||= new Program(this.h.gl, 'skinning of moving cloth at bent legs', FULL_VS, SKIN, { BEND: MOST, CLOTH: 1 }); }
 }
