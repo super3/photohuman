@@ -1,0 +1,5 @@
+flesh.bin: which skin lies over which muscle and how far it rises, and where soft tissue is. Read by src/motion/flesh.js, made by tools/motion/bake_flesh.py.
+
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
+
+Worked out from Ecorche (github.com/Charleeh/ecorche), CC BY-SA 4.0, which is based on BodyParts3D, (c) The Database Center for Life Science, licensed under CC Attribution 4.0 International, and on Z-Anatomy by Gauthier Kervyn, CC BY-SA 4.0. Modified: only thicknesses were taken from it, for the skin of this app's body. The code of the app is separate and under the MIT licence.
