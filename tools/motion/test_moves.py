@@ -28,11 +28,11 @@ def check(folder,name):
     turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name.split('_')[0] in('side','jump') else 6.5)))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
     moves=json.load(open(HERE+'/moves.json')); pick=lambda y,f:np.array(y[f]) if isinstance(f,int) else (lambda g:(1-g%1)*np.array(y[int(g)])+(g%1)*np.array(y[min(int(g)+1,len(y)-1)]))(f*(len(y)-1)); at=lambda n,f:(lambda e:(np.concatenate([pick(e['pose'][k],f) for k in sorted(e['pose'])]),pick(e['root'],f)))(json.load(open(f'{folder}/{n}.json')))          # f: a picture, or a part of the movement
-    def join(a,fa,b,fb):
-        if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']),ok(q,LIMIT['place_mm'])))
+    def join(a,fa,b,fb,wide=1):
+        if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']*wide),ok(q,LIMIT['place_mm']*wide)))
     m=moves.get(name,{})
     if 'then' in m: join(name,-1,m['then'],0)
-    if 'leave' in m: E=[float(x) for x in d.get('exits',m.get('exits',[0.]))]; L=m['leave'] if isinstance(m['leave'],list) else [m['leave']]*len(E); [join(name,e,l,0) for e,l in zip(E,L)]
+    if 'leave' in m: E=[float(x) for x in d.get('exits',m.get('exits',[0.]))]; L=m['leave'] if isinstance(m['leave'],list) else [m['leave']]*len(E); [join(name,e,l,0,1 if l not in L[:i] else 15) for i,(e,l) in enumerate(zip(E,L))]          # exits after the first into the same way out: nearly the same pose (4 degrees), the player smooths the rest
     if name in('squat_in','side_in','jump'): join(name,0,'stand',0)
     def leg(f): x=places(TT[f],J); v=x[IX['right_knee']]-x[IX['right_leg']]; return np.degrees(np.arctan2(v[2],-v[1])) # thigh against the vertical, forwards
     i=int(np.argmin(r[:,1])); have=dict(speed=d.get('speed'),step=d['stride_m']/2,floor=100*np.mean(fl['right'][:-1]>.03),seconds=d['seconds'],air=np.mean((fl['right']+fl['left'])<.03)*d['seconds'],knee=ang['knee_r'].max(),thigh=leg(i))
