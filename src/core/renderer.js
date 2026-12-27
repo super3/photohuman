@@ -115,6 +115,7 @@ export class Engine {
       lights = user.map(j); const n = 4 - lights.length; for (let k = 0; k < n; k++) { const q = photo.i * n + k; const s = this.env.sample((q * .7548776662466927 + .5) % 1, (q * .5698402909980532 + .5) % 1); lights.push({ dir: j({ dir: s.dir, rad: SOFT }, k + 1).dir, irr: s.rad.map(x => x * I / n), rad: 0, spec: 0 }); }
     } else { const env = m.lights.map(l => ({ dir: this.env.toWorld(l.dir), irr: l.irr.map(x => x * I), rad: Math.max(l.rad, SOFT), spec: 0 })); lights = [...user, ...env].slice(0, 4); }
     this.lights = lights; const st = this.ground.stand, went = (hd => [0, 2].map(k => { const d = hd[k] - H.eyes[0][k]; return d - M.clamp(d, -.08, .08); }))(this._middle(M.xform(H.head, H.eyes[0]))), /* somebody who bows, walks or steps aside takes the box with them */ sc = [went[0], Math.min(tgt[1], this.human.eyes[0][1] + .016) - .02, went[1]], sr = M.clamp(c.dist * Math.tan(fov / 2) * Math.max(1, asp) * 1.15 + .06, .3, 1.05) + .2 * st; const S = P.shadowSize;
+    const flat = this.acting?.base && this._lying(tgt, sr); if (flat) for (let k = 0; k < 3; k++) sc[k] += (flat[k] - sc[k]) * flat[3];
     lights.forEach((l, i) => { const v = M.lookAt(M.add(sc, M.scale(l.dir, 1.5)), sc, Math.abs(l.dir[1]) > .95 ? [0, 0, 1] : [0, 1, 0]); B.set('uLMat', M.mul(M.ortho(-sr, sr, -sr, sr, .2, 2.7), v), i).set('uLDir', [...l.dir, Math.tan(l.rad)], i).set('uLCol', [...l.irr, l.spec], i).set('uLInfo', [2 * sr, 2.5, 2 * sr / S, 1], i); });
     B.set('uFlags', [photo ? 1 : 0, this.debug || 0, 0, lights.length]); const l = P.layers; B.set('uLayA', [l.relief, l.skin, l.eyes, l.cloth]).set('uLayB', [l.wire, l.hair, l.room, 0]);
     B.set('uEyeL', [...L0, H.eyes[0][3]]).set('uEyeR', [...L1, H.eyes[1][3]]).set('uEyeRotL', H.J[6]).set('uEyeRotR', H.J[7]);
@@ -184,6 +185,11 @@ export class Engine {
   }
   /** In a movement that lies down the box for the shadows is over the whole body, not only over the head. */
   _middle(e) { const H = this.human; return !this.acting?.base ? e : e.map((x, k) => { const a = H.J[0][12 + k] + H.J[0][k] * H.joints[0] + H.J[0][4 + k] * H.joints[1] + H.J[0][8 + k] * H.joints[2] + (k === 1 ? 0 : H.eyes[0][k] - H.joints[k]); return (x + a) / 2; }); }
+  /** Somebody who lies reaches further along the light than the box for the shadows is deep, and what is beyond its end would be dark. Its middle then: between eyes, hips and feet, close up what is looked at; [x, y, z, how much they lie] or null. */
+  _lying(tgt, sr) {
+    const H = this.human, at = n => { const j = H.jointIndex[n]; return M.xform(H.J[j], H.joints.subarray(j * 3, j * 3 + 3)); }, e = M.xform(H.head, H.eyes[0]), h = at('hips'), x = M.clamp((.45 - e[1] + h[1]) / .25, 0, 1); if (!x) return null; const P = [e, h, at('left_foot'), at('right_foot')], t = M.clamp((sr - .5) / .6, 0, 1);
+    return [...[0, 1, 2].map(k => { const v = P.map(p => p[k]), m = (Math.min(...v) + Math.max(...v)) / 2; return tgt[k] + (m - tgt[k]) * t; }), x * x * (3 - 2 * x)];
+  }
   _studio(T) { const w = this._way(), r = T.ring; return [...T.color, T.mix ?? 1, ...T.line, T.gap, ...w, ...(r ? [r[0] - w[0], r[1] - w[1], r[2], r[3]] : [0, 0, 0, 0])]; }
   /** How far the floor has gone by under somebody who walks (src/motion.js), and how far in this picture, for lines on it. */
   _way() { const p = this.motion?.place || [0, 0], w = this.way ||= [...p]; if (this.reset) { w[0] = p[0]; w[1] = p[1]; } const o = [...p, p[0] - w[0], p[1] - w[1]]; w[0] = p[0]; w[1] = p[1]; return o; }
