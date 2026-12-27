@@ -14,9 +14,9 @@ def extra(s,q,v,a,o,tau,p):
     l=.05*x['hold']*(((t[0]-x['x'])/.002)**2+((t[2]-x['z'])/.002)**2+((f[2,0]-x['head'])/.01)**2)+.02*x['flat']*sum(((n[i]-.0015)/.004)**2 for i in(0,1,3,5))+x['armw']*((q[D['arm_flex_r']]+up-x['arm'])/rad(3))**2+x['leanw']*((-up-x['lean'])/rad(3))**2
     return l,[(n[0]+n[1])*50,(n[3]+n[5])*50,(n[6]+n[7])*50],[-np.inf]*3
 def path(t,k): k=np.array(k,float); return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
-# (seconds, degrees) ... ; thigh and shin lean are against the vertical, the hip follows from thigh and trunk, the ankle from the shin and the foot
-def squat_keys(d,u,T): dn=lambda a,b:[(-9,a),(d[0],a),(d[0]+.5*(d[1]-d[0]),(a+b)/2),(d[1],b),(u[0]+.5*(u[1]-u[0]),(a+b)/2),(u[1],a),(T+9,a)]; return dict(thigh=dn(0,78),knee=dn(3,115),lean=dn(0,26),neck=dn(0,18),foot=[(0,0),(T,0)])
-JUMP=dict(knee=[(0,3),(.33,5),(.93,95),(1.13,62),(1.33,10),(1.5,17),(1.70,32),(1.77,60),(2.13,88),(2.5,45),(2.85,8),(3.21,3)],thigh=[(0,0),(.33,2),(.93,56),(1.13,36),(1.33,3),(1.5,-1),(1.70,20),(1.77,34),(2.13,54),(2.5,27),(2.85,4),(3.21,0)],
+# (seconds, degrees) ... ; thigh: further forwards than when standing, where it leans 4.4 back (so 82.4 is 78 against the vertical); lean: of the trunk; the hip follows from thigh and trunk, the ankle from the shin and the foot
+def squat_keys(d,u,T): dn=lambda a,b:[(-9,a),(d[0],a),(d[0]+.5*(d[1]-d[0]),(a+b)/2),(d[1],b),(u[0]+.5*(u[1]-u[0]),(a+b)/2),(u[1],a),(T+9,a)]; return dict(thigh=dn(0,82.4),knee=dn(3,115),lean=dn(0,26),neck=dn(0,18),foot=[(0,0),(T,0)])
+JUMP=dict(knee=[(0,3),(.33,5),(.93,95),(1.13,62),(1.33,10),(1.5,17),(1.70,32),(1.77,60),(2.13,88),(2.5,45),(2.85,8),(3.21,3)],thigh=[(0,0),(.33,2),(.93,60),(1.13,39),(1.33,3),(1.5,-1),(1.70,20),(1.77,34),(2.13,57),(2.5,28),(2.85,4),(3.21,0)],
     lean=[(0,0),(.33,-1),(.93,37),(1.13,24),(1.33,1),(1.5,-3),(1.70,4),(2.13,14),(2.85,2),(3.21,0)],neck=[(0,0),(.93,22),(1.33,2),(1.5,-2),(2.13,8),(3.21,0)],foot=[(0,0),(1.13,-8),(1.33,-58),(1.5,-48),(1.70,-22),(1.76,0),(3.21,0)],
     arm=[(0,-3),(.33,62),(.62,5),(.93,-60),(1.05,-20),(1.17,75),(1.33,135),(1.5,155),(1.70,120),(2.13,32),(2.75,4),(3.21,-3)],elbow=[(0,15),(.33,85),(.62,25),(.93,10),(1.17,20),(1.5,28),(1.70,40),(2.13,50),(2.75,20),(3.21,15)])
 OFF,LAND=1.335,1.695                                    # toes leave, balls land: .36 s of free fall
@@ -62,13 +62,14 @@ if __name__=='__main__':
         Q=place(B,Q,on); w=np.array([0 if j<3 else 1/rad(SD[side(DOF[j])])**2 for j in fd]); w=np.tile(w,(len(t),1)); w[:,fi('arm_flex_r')]=0; w[:,[fi('tilt'),fi('lumbar_ext')]]*=.3
         P=np.zeros((len(t),len(PX))); c=lambda n:P[:,PX.index(n)]; hold=np.where(on,1.,0.); flat=np.where(on,1.,0.)
         if jump: hold=np.where(t<OFF-.03,1.,np.where(t>LAND+.03,1.,0.)); flat=np.where((t<OFF-.23)|(t>LAND+.08),1.,0.)
-        c('hold')[:]=hold; c('x')[:]=x; c('z')[:]=z; c('head')[:]=h; c('flat')[:]=flat; c('arm')[:]=arm; c('armw')[:]=.02 if not jump else .006; c('lean')[:]=-(Q[:,D['tilt']]+Q[:,D['lumbar_ext']]); c('leanw')[:]=g('lean',.02) if kind in('squat','squat_in') else .008
+        c('hold')[:]=hold; c('x')[:]=x; c('z')[:]=z; c('head')[:]=h; c('flat')[:]=flat*(.05 if kind=='stand' else 1); c('arm')[:]=arm; c('armw')[:]=.02 if not jump else .006; c('lean')[:]=-(Q[:,D['tilt']]+Q[:,D['lumbar_ext']]); c('leanw')[:]=g('lean',.02) if kind in('squat','squat_in') else .008
         return Q[:,fd],w,P,Q
+    if 'guide' in kv: preview(out,fine[::5],gd(fine[::5])[3]); raise SystemExit
     Q,Wt,P,_=gd(t)
     if old: dr.guess(old=old)
     else: Qf=gd(fine)[0]; dr.guess(CubicSpline(fine,Qf,bc_type='clamped' if kind!='squat_in' else 'not-a-knot'))
     pr=dr.pr; nq=pt.nq; s0=pr.state(0)
-    if kind=='stand': dr.loop(); [dr.lb.__setitem__(np.concatenate([pr.iz(k,np.arange(*pt.sl[c].indices(pt.nz))) for k in range(pr.P)]),0) or dr.ub.__setitem__(np.concatenate([pr.iz(k,np.arange(*pt.sl[c].indices(pt.nz))) for k in range(pr.P)]),0) for c in('v','a','dF')]; dr.lb[s0[nq:2*nq]]=dr.ub[s0[nq:2*nq]]=0; dr.lb[s0[0]],dr.ub[s0[0]]=-.4,.4
+    if kind=='stand': dr.ub[np.concatenate([pr.iz(k,np.arange(*pt.sl['act'].indices(pt.nz))) for k in range(pr.P)]+[s0[-pt.nm:]])]=g('most',.07); dr.loop(); k0=fi('knee_r'); dr.lb[s0[k0]],dr.ub[s0[k0]]=rad(2),rad(g('knee',5.)); [dr.lb.__setitem__(np.concatenate([pr.iz(k,np.arange(*pt.sl[c].indices(pt.nz))) for k in range(pr.P)]),0) or dr.ub.__setitem__(np.concatenate([pr.iz(k,np.arange(*pt.sl[c].indices(pt.nz))) for k in range(pr.P)]),0) for c in('v','a','dF')]; dr.lb[s0[nq:2*nq]]=dr.ub[s0[nq:2*nq]]=0; dr.lb[s0[0]],dr.ub[s0[0]]=-.4,.4
     elif kind=='squat':
         dr.loop(); dr.lb[s0[0]],dr.ub[s0[0]]=-.4,.4; dr.lb[s0[nq:2*nq]]=dr.ub[s0[nq:2*nq]]=0; k0=fi('knee_r'); s=Q[:,k0]
         for k in np.where(s>s.min()+.9*np.ptp(s))[0]: dr.lb[pr.iz(k,k0)]=s[k]-rad(2)                # this deep at least, along the whole bottom

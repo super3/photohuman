@@ -97,7 +97,8 @@ class Problem:
         allR=np.concatenate([Rp,R,Rh,Rh]); allC=np.concatenate([Cp,C,Ch,hc]); order=np.lexsort((allR,allC)); assert len(np.unique(allR.astype(np.int64)*s.n+allC))==len(allR); s.Jac=ca.Sparsity.triplet(s.m,s.n,allR[order].tolist(),allC[order].tolist()); assert s.Jac.nnz()==len(allR)
         x=ca.MX.sym('x',s.n); p=ca.MX.sym('p',pt.np*P); T=x[0]; h=T/N; Z=ca.reshape(x[s.oZ:],nz,P); PP=ca.reshape(p,pt.np,P); par='thread' if s.thr>1 else 'serial'; m=lambda f:f.map(P,par,s.thr) if s.thr>1 else f.map(P)
         A=ca.DM(sp.csc_matrix((V,(R-m0,C)),shape=(s.m-m0,s.n))); Ph=ca.DM(sp.csc_matrix((sh,(Rh-m0,Ch)),shape=(s.m-m0,s.n))); vh=ca.mtimes(Ph,x); g2=ca.mtimes(A,x)-h*vh
-        ww=ca.DM(np.repeat(s.w,3)).T; l,c=m(pt.f)(Z,PP); f=ca.sum2(l*ww)/P; g=ca.vertcat(ca.vec(c),g2)
+        ww=ca.DM(np.repeat(s.w,3)*np.tile([(16-6**.5)/12,(16+6**.5)/12,1/3],s.N)).T;                    # each point stands for its share of the time (Radau)
+        l,c=m(pt.f)(Z,PP); f=ca.sum2(l*ww)/P; g=ca.vertcat(ca.vec(c),g2)
         l_,c_,gl,J=m(pt.g)(Z,PP); Jn=ca.vec(ca.reshape(J.nz[:],-1,1)); vals=ca.vertcat(Jn,ca.DM(V),-h*ca.DM(sh),-(x[Ch.tolist()]*ca.DM(sh))/N); Jx=ca.MX(s.Jac,vals[order.tolist()])
         gf=ca.vertcat(ca.MX.zeros(s.oZ),ca.vec(gl*ca.repmat(ww,nz,1))/P)
         lf=ca.MX.sym('lf'); lg=ca.MX.sym('lg',s.m); LC=ca.reshape(lg[:P*nc],nc,P); Hb=m(pt.h)(Z,PP,lf/P*ww,LC); hr,hcol=np.array(pt.Hsp.row()),np.array(pt.Hsp.get_col())
