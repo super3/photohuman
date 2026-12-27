@@ -48,7 +48,7 @@ export const GARMENTS = {
   pumps: { kind: 'shoes', label: 'High heels', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, 'nappa', { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
 };
 /** What people wear in the tab Moves (src/ui/moves.js), so that one sees the body move. The body has no toes, so the shoes stay on. */
-const SPORT = { top: 'tank', topColor: '#dfdfdb', fabric: 'auto', bottom: 'trunks', bottomColor: '#dfdfdb', shoes: 'sneakers', shoeColor: SHOE_COLORS.White };   // white cotton: a little under the white of the menu, or its creases would drown in the light
+const SPORT = { top: 'tank', topColor: '#dfdfdb', fabric: 'auto', bottom: 'trunks', bottomColor: '#d6d8d9', shoes: 'sneakers', shoeColor: SHOE_COLORS.White };   // white cotton: a little under the white of the menu, or its creases would drown in the light
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
 const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
 const hexLin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => lin(v / 255)); };
@@ -143,9 +143,9 @@ export async function create(engine) {
       const y = new Float32Array(24).fill(9); for (const i of L) { const k = Math.round((Math.atan2(b[i * 3 + 2] - z, b[i * 3] - x) / 6.28319 + 1) * 24) % 24; y[k] = Math.min(y[k], b[i * 3 + 1]); } return { x, z, y: y.map((v, k) => v < 9 ? v : Math.min(y[(k + 1) % 24], y[(k + 23) % 24])) };
     });
   }
-  let tintKey = '';
+  let tintKey = '', lends = 0, held = 0;   // held: clothes lent or taken back are on their way; until then what is worn keeps its color
   function tint(force) {
-    const c = want(), own = cut(), have = own ? tiles.need(own) : 1, k = JSON.stringify(c) + have; if (!force && (k === tintKey || !have)) return; tintKey = k;   /* a fabric on its way: everything stays as it is until it has arrived; one that cannot be had: as made */
+    const c = want(), own = cut(), have = own ? tiles.need(own) : 1, k = JSON.stringify(c) + have; if (!force && (k === tintKey || !have || held)) return; tintKey = k;   /* a fabric on its way: everything stays as it is until it has arrived; one that cannot be had: as made */
     for (const g of worn) {
       const main = hexLin(toHex(g.def.kind === 'top' || g.def.kind === 'under' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
       for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && own && have > 0 ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLin(s.to) : [.8, .8, .8], col = s.color ? hexLin(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
@@ -312,7 +312,7 @@ export async function create(engine) {
     /** Colours from people files may be preset names; the menu compares hex values. */
     normalise() { const c = engine.params.clothes; for (const k of ['topColor', 'bottomColor', 'shoeColor']) { const h = toHex(c[k]); if (h !== c[k]) c[k] = h; } },
     /** White clothes for sport on (true) or off again, over whatever the visitor has chosen: that stays as it is, and nothing of this is saved. Resolves when they are on, all at once as ever. */
-    lend(on) { if (!!lent !== on) { lent = on && offered('tank') && offered('trunks') ? SPORT : null; wear(wanted()); tint(); } return job; }, get lent() { return !!lent; },
+    lend(on) { if (!!lent !== on) { lent = on && offered('tank') && offered('trunks') ? SPORT : null; const n = held = ++lends; wear(wanted()).finally(() => { if (n === held) { held = 0; tint(); } }); } return job; }, get lent() { return !!lent; },
     async setPerson(p) { local = p?.local === true; self.normalise(); await wear(wanted()); },
     update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };

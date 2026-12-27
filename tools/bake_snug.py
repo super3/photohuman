@@ -113,7 +113,7 @@ def settle(B,g,up=.35,rounds=1500):
     M,h=stretch(s[:n],F,N[:n],g['least'],rounds,up); m,q=g['mateIdx'].astype(int),g['mateWgt']; h2=np.maximum(.0002,(h[m]*q).sum(1)*g['turn'][:,0]-g['turn'][:,1]); M2=norm((M[m]*q[...,None]).sum(1)); return np.r_[s[:n]+M*h[:,None],s[n:]+M2*h2[:,None]]
 
 # ====================================================================== tank top
-TANK=dict(hem=.895,neck=(bez([0,1.311],[.050,1.311],[.071,1.350],[.080,1.44]),bez([0,1.366],[.050,1.366],[.074,1.386],[.080,1.44])),      # front, back; lines as seen from the front, right half mirrored
+TANK=dict(hem=.895,neck=(bez([0,1.325],[.050,1.325],[.072,1.362],[.080,1.44]),bez([0,1.366],[.050,1.366],[.074,1.386],[.080,1.44])),      # front, back; lines as seen from the front, right half mirrored
     arm=(join(bez([.1300,1.45],[.128,1.39],[.1255,1.350],[.1275,1.312]),bez([.1275,1.312],[.1300,1.272],[.143,1.247],[.176,1.245])),join(bez([.1300,1.45],[.122,1.39],[.1135,1.350],[.1145,1.312]),bez([.1145,1.312],[.1155,1.268],[.136,1.247],[.176,1.245]))))
 def beside(c):
     """How far a place lies to the right of a line that is drawn in the view from the front, on both halves of the body."""
