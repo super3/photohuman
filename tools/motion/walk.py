@@ -79,8 +79,8 @@ if __name__=='__main__':
     # when a foot touches: right heel at 0, sole flat soon after, the left toes leave in time
     S+=[(0,3,.0,.3),(0,4,NO,g('flat',.0))]; late=g('gap',.012)
     for k,z in enumerate(x):
-        if z<.12: S.append((k,3,NO,g('sink',.42 if run else .55)))          # cm in the floor: no hard heel
-        if .2<z<off-late: S.append((k,5,NO,.49))
+        if z<.12: S.append((k,3,NO,g('sink',.42 if run else .5)))          # cm in the floor: no hard heel
+        if .2<z<off-late: S.append((k,5,NO,.46))
         if run:
             if z>off+late: S+=[(k,i,NO,0) for i in(3,4,5)]
             if .05<z<off-.06: S.append((k,4,0.,ANY))
