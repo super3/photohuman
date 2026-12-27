@@ -9,8 +9,8 @@ JOINTS=[s+j for s in('left_','right_') for j in('shoulder','arm','elbow','hand')
 def path(t,k):
     from scipy.interpolate import PchipInterpolator; k=np.array(k,float); return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
 # along the way, 0 hanging .. 1 over the head: how high (degrees from hanging), how far the wrist is from the shoulder (share of the straight arm), how far the arc is turned from the front to the side (degrees), hand off the middle beside that (m), turn of the forearm (degrees), elbow outwards (share)
-ROUTE=dict(arms_up=dict(high=[(0,-3),(1,171)],reach=[(0,.988),(.45,.96),(1,.975)],side=[(0,8),(.5,2),(1,0)],off=[(0,.03),(.5,.0),(1,.01)],turn=[(0,0),(.35,30),(1,62)],out=[(0,.15),(.5,.5),(1,.9)],up=.65,down=.70),
-    arms_out=dict(high=[(0,8),(1,171)],reach=[(0,.988),(.5,.965),(1,.975)],side=[(0,56),(.2,62),(.8,62),(1,35)],off=[(0,.03),(.5,0),(1,-.02)],turn=[(0,0),(.35,20),(1,65)],out=[(0,.1),(.5,.2),(1,.9)],up=.90,down=.90))
+ROUTE=dict(arms_up=dict(high=[(0,-3),(1,171)],reach=[(0,.988),(.45,.965),(1,.985)],side=[(0,8),(.5,2),(1,0)],off=[(0,.03),(.5,.01),(1,.045)],turn=[(0,0),(.35,30),(1,62)],out=[(0,.15),(.5,.5),(1,.9)],up=.65,down=.70),
+    arms_out=dict(high=[(0,8),(1,171)],reach=[(0,.988),(.5,.97),(1,.985)],side=[(0,56),(.2,62),(.8,62),(1,35)],off=[(0,.03),(.5,0),(1,.015)],turn=[(0,0),(.35,20),(1,65)],out=[(0,.1),(.5,.2),(1,.9)],up=.90,down=.90))
 def girdle(lift): return np.clip((np.asarray(lift)-GIRDLE[0])*GIRDLE[1],0,GIRDLE[2])
 def elbow(B,o,S,W,pole):
     """where the elbow is for a shoulder at S and a wrist at W, on the side of `pole`"""
