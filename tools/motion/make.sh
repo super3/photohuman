@@ -13,7 +13,7 @@ solve walk_fast walk.py 20 sol/walk.npz speed=1.5 rate=5.5 jerk=.05 vt=.02 skid=
 # running
 solve run_1 walk.py 16 speed=2.64 run=1 vol=0 iter=400
 solve run_2 walk.py 18 sol/run_1.npz speed=2.64 run=1 vt=.05 mu=1e-2 iter=250
-for i in "run sol/run_2.npz 2.64" "run_slow sol/run.npz 2.2" "run_fast sol/run.npz 3.2"; do set -- $i; solve $1 walk.py 20 $2 speed=$3 run=1 vt=.02 skid=.5 jerk=.007 gap=0 mu=1e-2 iter=250; done
+for i in "run sol/run_2.npz 2.64" "run_slow sol/run.npz 2.2" "run_fast sol/run.npz 3.2"; do set -- $i; solve $1 walk.py 20 $2 speed=$3 run=1 vt=.02 skid=1 jerk=.007 gap=0 mu=1e-2 iter=250; done
 # squat; its way in and out join it
 S=stand=sol/stand.npz
 solve squat_1 spot.py "squat 15" $S vol=0 iter=300
