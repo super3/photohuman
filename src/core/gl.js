@@ -1,14 +1,14 @@
 // Thin WebGL2 layer: programs with named textures, render targets, a frame uniform block.
 export const F = {
   RGBA32F: ['RGBA32F', 'RGBA', 'FLOAT'], RGBA16F: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], RG16F: ['RG16F', 'RG', 'HALF_FLOAT'], R16F: ['R16F', 'RED', 'HALF_FLOAT'],
-  RGBA8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], SRGB8: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], R8: ['R8', 'RED', 'UNSIGNED_BYTE'], RG8: ['RG8', 'RG', 'UNSIGNED_BYTE'],
+  RGBA8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], RGBA8S: ['RGBA8_SNORM', 'RGBA', 'BYTE'], SRGB8: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], R8: ['R8', 'RED', 'UNSIGNED_BYTE'], RG8: ['RG8', 'RG', 'UNSIGNED_BYTE'],
   RGBA8UI: ['RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE'], RGBA32UI: ['RGBA32UI', 'RGBA_INTEGER', 'UNSIGNED_INT'], R11G11B10F: ['R11F_G11F_B10F', 'RGB', 'HALF_FLOAT'],
 };
 /** opts: filter 'nearest'|'linear'|'mip', wrap 'clamp'|'repeat'|'mirror', aniso */
 export function texture(gl, w, h, fmt, data = null, { filter = 'nearest', wrap = 'clamp', aniso = 0, target = gl.TEXTURE_2D, depth = 0 } = {}) {
   const [i, f, t] = F[fmt], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-  if (target === gl.TEXTURE_3D) gl.texImage3D(target, 0, gl[i], w, h, depth, 0, gl[f], gl[t], data);
+  if (target === gl.TEXTURE_3D || target === gl.TEXTURE_2D_ARRAY) gl.texImage3D(target, 0, gl[i], w, h, depth, 0, gl[f], gl[t], data);
   else gl.texImage2D(target, 0, gl[i], w, h, 0, gl[f], gl[t], data);
   const o = { tex, target, w, h, depth, fmt }; sampling(gl, o, { filter, wrap, aniso }); return o;
 }

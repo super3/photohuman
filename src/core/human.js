@@ -10,12 +10,19 @@ export function unpack(meta, buf) {
 const MATS = 70, DEG = Math.PI / 180;       // joints and helpers together, see _rig()
 /** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton. */
 export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}];};\n`;
-const FS_SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
+/** Skinning. CLOTH: a top that moves. BEND: corrections for bent legs (src/core/bend.js), at most that many at a time, pairs of weight and layer in uBend. */
+export const SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
 vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tCarry,ivec2(t.x,t.y-int(uCarry.x)+k*int(uCarry.y)),0); for(int j=0;j<4;j++) d+=float(c[j]>>12)/1048575.*texelFetch(tOff,ivec2(int(c[j]&63u),int((c[j]&4095u)>>6)),0).xyz; } return d*uCarry.z; }
 #endif
+#ifdef BEND
+uniform sampler2DArray tBend; uniform vec2 uBend[BEND]; uniform int uN,uRow;
+#endif
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
+#ifdef BEND
+ for(int k=0;k<uN;k++) p.xyz+=uBend[k].x*texelFetch(tBend,ivec3(t.x,t.y-uRow,int(uBend[k].y)),0).xyz;
+#endif
  uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
  o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.);
 #ifdef CLOTH
@@ -47,6 +54,7 @@ export class Human {
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this._skeleton(m);
     this.pose = new Float32Array(this.nJ * 3); // axis-angle per joint, in rest (world-aligned) axes; all zero = standing
     this.held = new Map(); this.feet = null;   // what hold() holds; who bends the legs so that the feet stay where they stand (src/acting/feet.js)
+    this.bend = this.bending = null;         // corrections for bent legs, see _bent()
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.capacity = W * 256;
@@ -54,7 +62,7 @@ export class Human {
     const mk = (fmt, C, n) => texture(gl, W, 256, fmt, new C(this.capacity * n));
     this.tRest = mk('RGBA32F', Float32Array, 4); this.tIdx = mk('RGBA8UI', Uint8Array, 4); this.tWgt = mk('RGBA8', Uint8Array, 4); this.tRing = mk('RGBA32UI', Uint32Array, 4);
     this.rtPos = [target(gl, W, 256, ['RGBA32F']), target(gl, W, 256, ['RGBA32F'])]; this.rtNrm = target(gl, W, 256, ['RGBA16F']); this.flip = 0;
-    this.pSkin = new Program(gl, 'skinning', FULL_VS, FS_SKIN); this.pCloth = new Program(gl, 'skinning of moving cloth', FULL_VS, FS_SKIN, { CLOTH: 1 }); this.cloth = null;   // see src/cloth/cloth.js
+    this.pSkin = new Program(gl, 'skinning', FULL_VS, SKIN); this.pCloth = new Program(gl, 'skinning of moving cloth', FULL_VS, SKIN, { CLOTH: 1 }); this.cloth = null;   // see src/cloth/cloth.js
     this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
     this._static(0, this.nGeo, a.skinIdx, a.skinWgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
@@ -160,6 +168,7 @@ export class Human {
       for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
       g.afterShape?.(this, g); for (let i = g.off - g.lead, v = g.off + g.like; i < g.off; i++) for (let k = 0; k < 3; k++) rest[i * 3 + k] = rest[v * 3 + k];
     }
+    this.tuck?.(this);                       // clothes.js: bare legs inside trousers
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));
     this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids();
@@ -184,12 +193,19 @@ export class Human {
     for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
     this.head.set(J[5]);
   }
+  /** Where legs are bent, flesh and trousers get the shape that turning joints cannot give them (src/core/bend.js). Code and numbers are fetched when a knee first passes 20 degrees or a thigh 25: more than anybody does who just stands about. Gives what has to be skinned once more. */
+  _bent(dt) { if (this.bend) return this.bend.frame(dt); const q = this.pose, I = this.jointIndex, past = (n, a) => { const o = I[n] * 3; return q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2 > (a * DEG) ** 2; }; if (!this.bending && (past('left_knee', 20) || past('right_knee', 20) || past('left_leg', 25) || past('right_leg', 25))) this.bends(); return []; }
+  /** Fetches them ahead of time, for whoever knows that the legs are going to move. A failed download is tried again after a while. */
+  bends() { return this.bending ||= import('./bend.js').then(m => new m.Bend(this).load()).then(b => { this.bend = b; }).catch(e => { console.warn('bent legs: ' + e.message); setTimeout(() => { this.bending = null; }, 6000); }); }
+  /** Resolves when all that the present pose needs has arrived: a photo waits for it. */
+  async ready() { await this.bending; await this.bend?.ready(); }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
     if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this.keep(); this.feet?.apply(); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.bonesLast.data.set(this.bones.data); this.first = false; }
-    const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }
+    const more = this._bent(dt); for (const b of more) fullscreen(gl, this.bend.pBend, this.rtPos[this.flip], { ...U, ...b.U }, b.vp);
+    const c = this.cloth; if (c) { c.update(dt); c.carry(u => { const b = more.find(b => b.g === c.top); fullscreen(gl, b ? this.bend.both : this.pCloth, this.rtPos[this.flip], { ...U, ...u, ...b?.U }, [0, c.tCarry.y0, W, c.tCarry.rows]); }); }
     this.normals(0, h);
   }
   /** Normals of the posed vertices in these rows of the textures. */

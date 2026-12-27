@@ -16,3 +16,8 @@ export async function person(h, id) {
 export async function garment(h, id) {
   const m = (await json('garments/index.json'))[id], a = unpack(m, await read(`garments/${id}.bin`)), g = { ...a, id, meta: m, n: m.n, base: Float32Array.from(a.pos, (x, i) => (a.posF ? (x + a.posF[i]) / 2 : x) + m.centre[i % 3]), bindWgt: Float32Array.from(a.bindWgt, x => x / 65535) }; h.addGeometry(g); return g;
 }
+/** The real wardrobe (src/clothes.js) round such a body: clothes are fitted to the build as in the browser, pictures are left out. `wear({ top, bottom, shoes })` changes them. */
+export async function wardrobe(h) {
+  globalThis.Image ||= class { width = 1; height = 1; async decode() { } }; globalThis.fetch = async u => new Response(await read(String(u))); const engine = { gl: h.gl, human: h, base: '', params: {}, addDefaults(d) { for (const k in d) this.params[k] = { ...d[k] }; }, addMaterial() { }, addModule() { } }, c = await (await import('../src/clothes.js')).create(engine);
+  return { c, engine, async wear(o) { Object.assign(engine.params.clothes, o); c.update(); await c.busy(); h.shape(); } };
+}

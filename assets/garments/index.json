@@ -215,7 +215,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "sneakers": {
 "kind": "shoes",
@@ -495,7 +496,8 @@
 "off": 453368
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "tee": {
 "kind": "top",
@@ -713,7 +715,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "turtleneck": {
 "kind": "top",
@@ -931,7 +934,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "shirt": {
 "kind": "top",
@@ -1149,7 +1153,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "chinos": {
 "kind": "bottom",
@@ -1294,7 +1299,8 @@
 "off": 458820
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "hoodie": {
 "kind": "top",
@@ -1512,6 +1518,7 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 }
 }
