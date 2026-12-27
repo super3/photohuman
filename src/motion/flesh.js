@@ -84,10 +84,10 @@ export class Soft {
   }
   /** Called by human.update() when the joints are in place. Gives what the skinning needs, or null: nobody moves. */
   frame(dt) {
-    const { f, e } = this; if (!this.on && !f.any) return null; this._fit(); const m = e.motion, life = e.acting?.life ?? 1; dt = min(dt, .1) * this.rate;
-    f.update(this.h.J, dt, this.on ? m?.effort : null, { place: m?.place, still: this.calm?.matches, worn: this.worn, life }); for (let g = 0; g < 100; g++) this.lift[g] = f.lift[g] * UNIT; if (this.h.bend) this.pBend; return this.U = { tFlesh: this.tex, uLift: this.lift, uSoft: f.soft };
+    const { f, e } = this; if (!this.on && !f.any) return this.U = null; this._fit(); const m = e.motion, life = e.acting?.life ?? 1; dt = min(dt, .1) * this.rate;
+    f.update(this.h.J, dt, this.on ? e.muscles?.own || m?.effort : null, { place: m?.place, still: this.calm?.matches, worn: this.worn, life }); for (let g = 0; g < 100; g++) this.lift[g] = f.lift[g] * UNIT; if (this.h.bend) this.pBend; return this.U = { tFlesh: this.tex, uLift: this.lift, uSoft: f.soft };
   }
-  reset() { this.f.reset(); }
+  reset() { this.f.reset(); this.f.lift.fill(0); this.f.effort.fill(0); this.f.any = false; }
   free() { freeTex(this.h.gl, this.tex); }
 }
 /** Many servers do not compress .bin files, so the file itself is; one that unpacks it on the way is fine as well. */
