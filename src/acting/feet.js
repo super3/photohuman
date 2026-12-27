@@ -5,7 +5,7 @@ import { solveLeg, reach, ankleAt, qvec, qaxis, qrot } from '../core/legs.js';
 import { spring } from './idle.js';
 export const SIDES = ['left', 'right'], PARTS = ['leg', 'knee', 'foot', 'toe_base'];
 const FAR = .07, ROUND = 30 * DEG, AGAIN = .35, WAIT = .8;    // how far a foot may be from where it belongs under the body (metres, radians); share of that which is enough while the other foot has only just stepped, and for how many seconds
-const STEP = .35, HIGH = .04, HEEL = .3, OVER = .03, AHEAD = .1, LEAP = .6; // a step: seconds, metres up, how far the heel leaves first (radians), how far the body leans over the foot that stands, how many seconds it aims ahead of a body that moves on; farther than LEAP nobody steps
+const STEP = .35, HIGH = .04, HEEL = .3, OVER = .03, AHEAD = .1, LEAP = .6, WIDE = 50 * DEG; // a step: seconds, metres up, how far the heel leaves first (radians), how far the body leans over the foot that stands, how many seconds it aims ahead of a body that moves on; farther than LEAP nobody steps; how far a foot turns away from the other one in one step: beyond that heels meet
 const TIGHT = 40 * DEG, GIVE = 6 * DEG;                       // how far an ankle bends with the heel on the floor, and how much farther before the heel has to follow
 const UP = [0, 1, 0], wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 export class Feet {
@@ -52,7 +52,7 @@ export class Feet {
     const w = this.wish, was = [w.x, w.z, w.yaw]; w.x = wish.x; w.z = wish.z; w.yaw += wrap(wish.yaw - w.yaw); if (dt > 0) [w.x, w.z, w.yaw].forEach((x, k) => { this.pace[k] += (clamp((x - was[k]) / dt, -2, 2) - this.pace[k]) * (1 - Math.exp(-dt * 10)); });
     if (this.goals || !this._ours(0) || !this._ours(1)) { this.step = null; this._down(dt); this._lean([0, 0], dt); return; } this.since += dt; if (!this.step) this._look(); const s = this.step; let to = [0, 0];
     if (s) {
-      const f = this[SIDES[s.i]], g = this[SIDES[1 - s.i]], u = Math.min(1, (s.t += dt) / STEP), k = smooth(.06, .94, u), A = s.from, B = s.to = this._home(s.i, this._soon((1 - u) * STEP + AHEAD)); f.x = A.x + (B.x - A.x) * k; f.z = A.z + (B.z - A.z) * k; f.yaw = A.yaw + (B.yaw - A.yaw) * k;
+      const f = this[SIDES[s.i]], g = this[SIDES[1 - s.i]], u = Math.min(1, (s.t += dt) / STEP), k = smooth(.06, .94, u), A = s.from, w = this._soon((1 - u) * STEP + AHEAD), B = s.to = this._home(s.i, { ...w, yaw: g.yaw + clamp(w.yaw - g.yaw, -WIDE, WIDE) }); f.x = A.x + (B.x - A.x) * k; f.z = A.z + (B.z - A.z) * k; f.yaw = A.yaw + (B.yaw - A.yaw) * k;
       f.up = A.up * (1 - k) + HIGH * Math.sin(Math.PI * u) ** 2; f.lift = A.lift * (1 - k) + HEEL * smooth(0, .3, u) * smooth(.85, .35, u); f.down = false; const [x, z] = [0, 2].map(c => this._goal(1 - s.i).ball[c] - this._goal(s.i).ball[c]), l = Math.hypot(x, z) || 1; if (u < .7) to = [x / l * OVER, z / l * OVER];
       if (u >= 1) { f.up = f.lift = 0; f.down = g.down = true; this.step = null; this.since = 0; }
     }
