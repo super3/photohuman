@@ -83,6 +83,6 @@ if __name__=='__main__':
         if jump:
             for k,y in enumerate(t):
                 if OFF<y<LAND: pr.special+=[(k,i,-np.inf,-.05) for i in(0,1,2)]
-                if y<OFF-.02: pr.special+=[(k,2,0.,.32),(k,1,-np.inf,.39)]          # cm in the floor
+                if y<OFF-.02: pr.special+=[(k,2,0.,.32),(k,1,-np.inf,.35)]          # cm in the floor
                 if LAND+.03<y: pr.special+=[(k,1,0.,.45),(k,2,-np.inf,.38),(k,0,-np.inf,.36)]
     dr.solve(Q,Wt,P,iter=g('iter',300),polish=bool(old) and 'obj' not in kv,mu=g('mu',1e-3),obj=g('obj',0.) or None,out=out,kind=kind,cut=CUT if kind=='squat' else 0,stride=0.,weights=str(W),keys=str(kv))

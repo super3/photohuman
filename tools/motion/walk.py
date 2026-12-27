@@ -37,7 +37,7 @@ def guide_run(B,x,v,fit=None):
     f=dict(y=0.,hip_flex=0.,knee=0.,ankle=0.) if fit is None else fit; turn=s(R('pelvis_rotation')); tilt=-(R('pelvis_tilt')-np.mean(av.walk(1.31,'pelvis_tilt'))); up=s(R('pelvis_obliquity')); arm=run_arms(v); lean=-(R('trunk_lean')-1.)
     Q,W=lay(B,x,dict(hip_flex=(R('hip_flexion')+zero['hip_flex']+f['hip_flex'],6),hip_add=(R('hip_adduction')+zero['hip_add'],4),hip_rot=(r('hip_rot'),5),knee=(R('knee_flexion')+zero['knee']+f['knee'],7),ankle=(R('ankle_dorsiflexion')+zero['ankle']+f['ankle'],6),
         tilt=(tilt,2.5),list=(-up,2),rot=(turn,3),lumbar_rot=(s(R('shoulder_line_rotation'))-turn,4),lumbar_bend=(s(R('trunk_side_lean'))+up,3),lumbar_ext=(lean-tilt,2.5),
-        arm_flex=(arm['arm_flex'],4),elbow=(arm['elbow'],5),arm_add=(arm['arm_add'],3),arm_rot=(arm['arm_rot'],5)))
+        arm_flex=(arm['arm_flex'],3),elbow=(arm['elbow'],3),arm_add=(arm['arm_add'],2),arm_rot=(arm['arm_rot'],3)))
     toes(B,Q); h=av.per(R('pelvis_height'))(x)/1000; Q[:,1]=h+f['y']; W[:,1]=1/.012**2; return Q,W
 def run_arms(v):
     """the four angles of a runner's arm over the cycle, degrees, at av.G (arms.py): wrist, elbow and upper arm as on average, the hands clear of hips and waist"""
