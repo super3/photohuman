@@ -186,7 +186,7 @@ The averages and their sources are in `tools/motion/data/averages.json` and `doc
 
 #### What effort is shown
 - **The trunk is left out** (`TRUNK` in `groups.py`: erector, rectus abdominis, both obliques, quadratus lumborum). The solver has them as five rough muscles of our own a side; against recordings (Scherpereel 2023) they work on the wrong side in the side bend and far too little in the push-up. The live estimate does better.
-- **In front of the shin** (`free` in `groups.py`): every muscle of the model works at 3 % at least. For the strong calf that is as much pull as 30 to 40 % of the small muscles in front of the shin, which then have to hold against it. This share is taken off the effort shown for tibialis anterior and toe lifters. In walking it fits the measured effort better so (correlation .43, .50, .24 before; .62, .68, .55 now), in running worse (.50, .61, .70 before; .36, .42, .46 now), where the measured muscle stays at work while the foot stands and ours lets go; in the squat .70 becomes .2.
+- **In front of the shin** (`free` in `groups.py`): every muscle of the model works at 3 % at least. For the strong calf that is as much pull as 30 to 40 % of the small muscles in front of the shin, which then have to hold against it. This share is taken off the effort shown for tibialis anterior and toe lifters. In walking it fits the measured effort better so (correlation .43, .50, .24 before; .62, .68, .55 now), in running worse (.50, .61, .70 before; .36, .42, .46 now), where the measured muscle stays at work while the foot stands and ours lets go; in the squat .8 becomes .2.
 
 #### Checked
 On our own skin, 60 pictures a second (`test_moves.py`). The force of the floor acts inside the foot in every picture, loops close and movements join exactly.
@@ -200,9 +200,9 @@ On our own skin, 60 pictures a second (`test_moves.py`). The force of the floor 
 | Run 2.2 | 0.46 | 4.5 | 0.10 | step 0.751 m (0.751), on the floor 41.5 % (40.5) |
 | Run 2.64 | 0.49 | 4.4 | 0.10 | step 0.88 m (0.878), on the floor 40 % (39) |
 | Run 3.2 | 0.51 | 4.6 | 0.10 | step 1.04 m (1.03), on the floor 35.9 % (37) |
-| Into the squat | 0.04 | 0.9 | 0.01 |  |
-| Squat | 0.15 | 1.8 | 0.03 | 3.8 s (3.8), knee 118 degrees (115), thigh 72.9 degrees from upright (78), hips 39.9 cm lower |
-| Out of the squat | 0.04 | 0.7 | 0.01 |  |
+| Into the squat | 0.05 | 1.0 | 0.01 |  |
+| Squat | 0.16 | 1.9 | 0.03 | 3.8 s (3.8), knee 120 degrees (115), thigh 76.6 degrees from upright (78), hips 41.6 cm lower |
+| Out of the squat | 0.04 | 0.8 | 0.01 |  |
 | Jump | 0.41 | 5.0 | 0.10 | 3.21 s (3.21), knee 91.4 degrees (95), 0.347 s in the air (0.36), hips 24.3 cm lower |
 | Into the side bend | 0.20 | 2.0 | 0.05 |  |
 | Side bend | 0.04 | 0.7 | 0.01 | 7.4 s (7.4), hips to neck 23 degrees (24) |
@@ -222,7 +222,7 @@ Against the averages (`compare.py`), share of the cycle inside two standard devi
 
 Hands (`through.py`): with the fingers at ease no hand and no forearm goes into the body, neither on our own person nor on a full woman; on a broad man at most 1.4 cm in the three runs and .2 cm elsewhere. With the fingers bent they still brush the thigh by 1 to 3 cm wherever the arms hang: standing, before and after the squat, the jump and the side bend; walking and running they stay clear on our own person and the woman, walking on the man too. The arms of a runner stay within one standard deviation of the measured path all the time (at 3.2 m/s 98 %).
 
-Not reached: at 1.5 and at 3.2 m/s soles creep by the .5 cm we allow or a hair more; at 1.5 m/s and in the jump the skin lies 5 mm deep or .3 more, where we allow 5; in the squat the thigh stops 5 degrees short. In running the floor pushes less hard at its peak than measured, and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 7 to 17 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
+Not reached: at 1.5 and at 3.2 m/s soles creep by the .5 cm we allow or a hair more; at 1.5 m/s the skin lies .3 mm deeper than the 5 mm we allow; in the squat the knee bends 5 degrees more than in our target so that the thigh comes within 1.5 degrees of it. In running the floor pushes less hard at its peak than measured, and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 7 to 17 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
 
 #### The files
 `assets/motion/index.json` and one `.bin` per movement, gzip inside. One entry: `file`, `loop`, `seconds`, `frames`, `stride` and `speed` in leg lengths (`metres` = the leg of the body it was solved for), `groups` (18 of the 50 of the muscle panel, those whose effort is good enough to be shown; what is missing is left to the live estimate: arms, neck, trunk, and what `live` in `moves.json` names), `planted` (from when to when heel and ball of each foot stand, in parts of the movement; for walk and run the second can be smaller: across the seam), `family` (walk, run: neighbouring speeds can be mixed at equal phase, 0 = the right heel lands), `enter` and `leave` (the movements before and after a loop), `exits` (at which parts of the loop it can be left, 0 = where it begins; the first into each way out fits exactly, the others miss it by up to 4 degrees and 7 mm, which the player smooths; if `leave` is a list, one for each; without `leave` she stands there already), `then` (what a single movement leads to).
