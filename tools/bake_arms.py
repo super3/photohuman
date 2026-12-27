@@ -3,7 +3,7 @@ Made like the shape of bent legs (tools/bake_bend.py): soft cells round stiff bo
 upper arm are held. The blade turns up by three tenths of what the arm rises above 30 degrees, the collar bone by a fifth (`_girdle` in src/motion/player.js), and the arm turns about the middle of its joint (`socket` in src/core/human.js). Which way the upper arm looks when it is raised, natural(), is the
 same rule as in human.js. Elbow: upper arm with its roller, and a forearm whose elbow point goes round it. The bones are simple solids placed by hand from the joints and the skin; no scan or other model went into them. After a change of the body's shape or weights: run this again."""
 import os, sys, json, numpy as np, scipy.sparse as sp
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig, bake_rig
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig, bake_rig, relief
 from bake_bend import crossings, even, fine, nb, F, M, P, N, W, J, FACES, A, about, v
 from scipy.ndimage import label; from scipy.sparse.linalg import splu; from scipy.spatial import cKDTree; from scipy.spatial.transform import Rotation as Ro
 CELL = .007; VOLUME = .9; TOUCH = .6; SKIN = 2.; GLIDE = 1.5; STAY = .02; THICK = .2; ROUNDS = 40      # metres; as in bake_bend.py; how firmly soft parts keep their distance from the ribs, how much they mind gliding along them, and how much a muscle that pulls the arm up swells
@@ -199,11 +199,11 @@ def layers_elbow(z):
     S, R, steps = z['S'], z['skin'].astype(float), z['steps']; skin = Skin(S); q = skin.P - ELBOW; w = (HAND - ELBOW) / np.linalg.norm(HAND - ELBOW); far = np.maximum(np.abs(q @ HANG) * (q @ (HANG + w) < 0), np.abs(q @ w) * (q @ (HANG + w) > 0)); counts = [np.array([np.interp(a, (0, *ELBOWS), e) for e in np.eye(len(ELBOWS) + 1)])[1:] for a in steps]
     o = fit(skin, steps, [skin.tidy(x, round(np.interp(a, [90, 130], (3, 5)))) for a, x in zip(steps, R)], [bent(S, a) for a in steps], counts, 1 - ramp(far, .085, .122)); return [(dict(elbow=i + 1), S, d) for i, d in enumerate(o)]
 def write(layers):
-    """As bend.bin, but with 16 bits a number, because offsets are larger here, and one list of points for all layers of a joint."""
+    """As bend.bin, but with 16 bits a number, because offsets are larger here, and one list of points for all layers of a joint. `still` counts for both sides whenever somebody moves."""
     b = bytearray(); L = []; put = lambda x: (len(b), b.extend(x.tobytes()))[0]; lists = {}
     for key, S, d in layers:
-        kind = 'elbow' in key; i = lists.get(kind) or lists.setdefault(kind, (lambda u: (u, put(S[u].astype(np.uint16))))(np.where(np.any([e.any(1) for k, _, e in layers if ('elbow' in k) == kind], 0))[0])); scale = np.abs(d).max() / 32767; L.append(dict(leg='left', mirror=True, **key, scale=round(float(scale), 12), n=len(i[0]), at=i[1], d=put(np.round(d[i[0]] / scale).astype(np.int16))))
-    open(A + '/arms.bin', 'wb').write(b); json.dump(dict(format=1, bits=16, stance=M['stance'], bytes=len(b), lift=[OPEN[0], *(r[0] for r in RINGS)], planes=[list(r[1]) for r in RINGS], elbow=[0, *ELBOWS], layers=L), open(A + '/arms.json', 'w'), separators=(',', ':')); print('arms.bin', len(b), 'bytes,', len(L), 'layers of', [l['n'] for l in L], 'points')
+        kind = next(iter(key)); i = lists.get(kind) or lists.setdefault(kind, (lambda u: (u, put(S[u].astype(np.uint16))))(np.where(np.any([np.abs(e).max(1) > (LEAST if kind in ('bow', 'still') else 0) for k, _, e in layers if kind in k], 0))[0])); scale = np.abs(d).max() / 32767; L.append(dict(leg='both' if kind == 'still' else 'left', mirror=kind != 'still', **key, scale=round(float(scale), 12), n=len(i[0]), at=i[1], d=put(np.round(d[i[0]] / scale).astype(np.int16))))
+    open(A + '/arms.bin', 'wb').write(b); json.dump(dict(format=1, bits=16, stance=M['stance'], bytes=len(b), lift=[OPEN[0], *(r[0] for r in RINGS)], planes=[list(r[1]) for r in RINGS], elbow=[0, *ELBOWS], bow=list(relief.BOW), layers=L), open(A + '/arms.json', 'w'), separators=(',', ':')); print('arms.bin', len(b), 'bytes,', len(L), 'layers of', [l['n'] for l in L], 'points')
 if __name__ == '__main__':
     p = (sys.argv + ['', ''])[1:3]; got = {}
     for name, f in (('shoulder', shoulder), ('elbow', elbow)):
@@ -212,4 +212,4 @@ if __name__ == '__main__':
         if at_ and os.path.exists(at_): got[name] = np.load(at_); continue
         S, steps, R = f(); got[name] = dict(S=S, steps=np.array(steps), skin=R.astype(np.float32))
         if at_: np.savez_compressed(at_, **got[name])
-    if len(got) == 2: write(layers_shoulder(got['shoulder']) + layers_elbow(got['elbow']))
+    if len(got) == 2: write(layers_shoulder(got['shoulder']) + layers_elbow(got['elbow']) + relief.layers())

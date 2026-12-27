@@ -121,7 +121,7 @@ export class Acting {
     const fy = spring(this.follow[0], soft(past(base[0], .03) * .75, .55) + (G.away ? .22 * G.off[0] : 0), 5, 1, d1st), fp = spring(this.follow[1], base[1] - EYE * Math.tanh(.55 * base[1] / EYE) + (G.away ? .15 * G.off[1] : 0), 5, 1, d1st); const fol = (1 - still * .8) * (1 - vw);
     nod = soft(nod + fp * fol + M[0], .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
     const hs = this.hs; for (let i = 0; i < 3; i++) hs[i] = [nod, yaw, roll][i]; const lk = this.mLean, p = H.pose, I = H.jointIndex, put = (j, x, y, z) => { const o = I[j] * 3; p[o] = x; p[o + 1] = y; p[o + 2] = z; }, bodySway = Z ? calm * (1 - on) : calm;
-    H.fingers[0] = .15 * calm * drift(t, .13, 71); H.fingers[1] = .15 * calm * drift(t, .11, 72);
+    const fist = Z?.fist || 0; H.fingers[0] = fist + .15 * calm * drift(t, .13, 71); H.fingers[1] = fist + .15 * calm * drift(t, .11, 72);
     const twist = B.get('twist'), tw3 = twist * 2 / 9, bow = B.get('bow'), side = B.get('side'); put('hips', .0035 * bodySway * drift(t, .11, 41) + bow * .45, .006 * bodySway * drift(t, .07, 42) + twist / 3, -side); // the pelvis takes a third of a turn and nearly half of a bow
     put('spine_1', lean * .3 + bow * .2, tw3, side * .9 + .003 * bodySway * drift(t, .09, 43)); put('spine_2', lean * .35 + bow * .2 - .008 * br + M[0] * lk * .3, tw3 + M[1] * lk * .2, side * .5); put('spine_3', lean * .35 + bow * .15 - .012 * br + M[0] * lk * .5, tw3 + yaw * .07 + M[1] * lk * .35, M[2] * lk * .3);
     put('neck', nod * .42 + .011 * br - lean * .45 - bow * .5, yaw * .4, roll * .42 - side * .3); put('head', nod * .58 + .009 * br - lean * .4 - bow * .4, yaw * .53, roll * .58);

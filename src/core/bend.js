@@ -3,7 +3,7 @@
 // Raised arms and bent elbows in the same way (assets/arms.*, tools/bake_arms.py), but only for movements: whoever starts one asks for them with human.bends(true), and they count as much as human.socket says.
 import { W, SKIN, fetchBytes } from './human.js';
 import { texture, freeTex, Program, FULL_VS, download } from './gl.js';
-export const MOST = 24;                      // layers that can add to one vertex at a time
+export const MOST = 28;                      // layers that can add to one vertex at a time
 const DEG = 180 / Math.PI, FADE = .3, LEAST = .002, SIDES = ['left', 'right'], NEXT = 2e-3, WIDE = 15, SPARE = 4;   // seconds until corrections that have just arrived count in full; weight below which a layer is left out; metres below which a garment does not take part; degrees that a thigh goes outwards in the poses for which tops are lifted; milliseconds of a frame that this may take, one step at least
 
 /** How much each angle of the list counts at x: 1 at the angle itself, 0 at its neighbours, straight in between; beyond the ends the last one stays. */
@@ -43,7 +43,7 @@ export class Bend {
   _item(m, layers, off, n, few) {
     let a = n, b = -1; if (few) for (const { d } of layers) for (let i = 0; i < n; i++) if (d[i * 3] || d[i * 3 + 1] || d[i * 3 + 2]) { a = Math.min(a, i); b = Math.max(b, i); } if (!few) { a = 0; b = n - 1; } if (b < 0 || !layers.length) return { layers: [], free() {} };
     const { gl } = this.h, y0 = a >> 9, rows = (b >> 9) - y0 + 1, fine = layers.some(L => L.arm) /* metres then, as half floats; bytes otherwise */, D = new (fine ? Float32Array : Int8Array)(W * rows * 4 * layers.length); layers.forEach(({ d, scale }, l) => { const f = fine ? scale : 1; for (let i = a, o = (l * rows * W + a - y0 * W) * 4; i <= b; i++, o += 4) { D[o] = f * d[i * 3]; D[o + 1] = f * d[i * 3 + 1]; D[o + 2] = f * d[i * 3 + 2]; } });
-    const tex = texture(gl, W, rows, fine ? 'RGBA16D' : 'RGBA8S', D, { target: gl.TEXTURE_2D_ARRAY, depth: layers.length }), item = { m, layers: layers.map(({ scale, d, arm, leg, hip, knee, out, ring, plane, elbow }) => ({ arm, leg, hip, knee, out, ring, plane, elbow, d, unit: scale /* metres for 1 in d */, scale: fine ? 1 : scale * 127 /* and in the texture */ })), tex, y0, rows, off, amount: 0, uBend: new Float32Array(MOST * 2), n: 0, free: () => freeTex(gl, tex) }; item.w = new Float32Array(layers.length); return item;
+    const tex = texture(gl, W, rows, fine ? 'RGBA16D' : 'RGBA8S', D, { target: gl.TEXTURE_2D_ARRAY, depth: layers.length }), item = { m, layers: layers.map(({ scale, d, arm, leg, hip, knee, out, ring, plane, elbow, bow, still }) => ({ arm, leg, hip, knee, out, ring, plane, elbow, bow, still, d, unit: scale /* metres for 1 in d */, scale: fine ? 1 : scale * 127 /* and in the texture */ })), tex, y0, rows, off, amount: 0, uBend: new Float32Array(MOST * 2), n: 0, free: () => freeTex(gl, tex) }; item.w = new Float32Array(layers.length); return item;
   }
   /** What a garment without a file of its own takes over: the skin's corrections at the knee, through the skin it is bound to, evened out like its weights. Trousers do; shoes and tops lie where the skin hardly changes. What the skin needs at the hip (a seam between the thighs) cloth does not: its weights are smooth there. */
   _bound(g) { return this._item(this.meta, this._takes(g, [...this.dense.filter(L => L.hip == null), ...this.more]), g.off, g.n); }
@@ -125,14 +125,14 @@ export class Bend {
   weights(item, angles, arms) {
     const { m } = item, H = angles.map(a => ({ hip: hats(m.hip, a.hip), knee: hats(m.knee, a.knee), out: hats(m.out, a.out) })), one = (h, L) => (L.hip == null ? 1 : h.hip[L.hip]) * (L.knee == null ? 1 : h.knee[L.knee]) * (L.out == null ? 1 : h.out[L.out]); item.layers.forEach((L, i) => { item.w[i] = L.arm ? arms ? arms[L.leg === 'left' ? 0 : 1](L) : 0 : L.leg === 'both' ? one(H[0], L) * one(H[1], L) : one(H[L.leg === 'left' ? 0 : 1], L); }); return item.w;
   }
-  /** How much each layer of an arm counts now, for both arms; nothing while they hang or nobody moves. */
-  shares() {
-    const { m2: m } = this, on = this.h.socket; if (!m || !on) return null; const A = this.raised(); if (A.every(a => a.lift < m.lift[0] && a.elbow < 1)) return null;
-    return A.map(a => { const h = hats(m.lift, a.lift), p = m.planes.map(l => hats(l, a.plane)), e = hats(m.elbow, a.elbow); return L => on * (L.elbow == null ? h[L.ring] * p[L.ring - 1][L.plane] : e[L.elbow]); });
+  /** How much each layer of assets/arms.* counts now, for the left and the right side; nothing while nobody moves. Bones under the skin (kneecap, collar bone) show less on a heavy body and more on a thin one. */
+  shares(legs = this.angles()) {
+    const { m2: m } = this, on = this.h.socket; if (!m || !on) return null; const b = this.h.sliders.body, bone = on * Math.max(.35, Math.min(1.3, 1 - .5 * b.weight));
+    return this.raised().map((a, k) => { const h = hats(m.lift, a.lift), p = m.planes.map(l => hats(l, a.plane)), e = hats(m.elbow, a.elbow), w = hats(m.bow, legs[k].knee); return L => L.still ? bone : L.bow != null ? bone * w[L.bow] : on * (L.elbow == null ? h[L.ring] * p[L.ring - 1][L.plane] : e[L.elbow]); });
   }
   /** What has to be skinned once more in this frame, with the values for the shader. Nothing while the legs are straight. */
   frame(dt) {
-    const angles = this.angles(), lap = this.lap(angles), out = [], arms = this.shares(); this.frames++; if (!arms && this.straight(angles)) { this.settle(); return out; }
+    const angles = this.angles(), lap = this.lap(angles), out = [], arms = this.shares(angles); this.frames++; if (!arms && this.straight(angles)) { this.settle(); return out; }
     this._fitted(); for (const g of [null, ...this.h.extras]) {
       const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, g?.def?.kind === 'top' ? lap : angles, arms), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
       it.amount = Math.min(1, it.amount + dt / FADE); L.forEach((l, k) => { U[k * 2] = w[l] * it.amount * it.layers[l].scale; U[k * 2 + 1] = l; }); it.g = g; it.U = { tBend: it.tex, uBend: U, uN: it.uN, uRow: (it.off >> 9) + it.y0 }; it.vp = [0, it.U.uRow, W, it.rows]; out.push(it);
