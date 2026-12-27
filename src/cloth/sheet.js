@@ -1,5 +1,6 @@
 // The coarse sheet on which a top moves (assets/garments/<id>_sim.bin, made by tools/bake_garments.py --sheet): about 3,000 vertices, one layer of cloth.
 // The garment that is drawn hangs on it: every garment vertex takes the smoothed movement of the sheet vertices around it.
+import { split } from '../core/legs.js';
 import { unpack, fetchBytes, W } from '../core/human.js';
 import { texture } from '../core/gl.js';
 import { smooth } from '../core/math.js';
@@ -60,7 +61,7 @@ export function skinOf(sheet, g) {
     let t = 0, f = 0; s.fill(0); for (let k = 0; k < NEAR; k++) { const q = carry[v * NEAR + k], i = q & 4095, w = (q >>> 12) / 1048575; if (!w) continue; t += w; f += w * free(i); for (let j = 0; j < J; j++) s[j] += w * F[i * J + j]; } if (t < .5 || !f) continue;
     let u = 0; for (let c = 0; c < 4; c++) u += g.skinWgt[v * 4 + c]; for (let j = 0; j < J; j++) s[j] *= f / t; for (let c = 0; c < 4; c++) s[g.skinIdx[v * 4 + c]] += (1 - f) * g.skinWgt[v * 4 + c] / (u || 1); best(s, (c, j, w) => { gI[v * 4 + c] = j; gW[v * 4 + c] = Math.round(w * 255); });
   }
-  return { I, F: V, gI, gW };
+  const low = split(n, restOf(sheet, g.base, 0), I, V, 'top', false, 1), own = split(g.n, g.base, gI, gW, 'top', false); return { I: low.idx, F: low.wgt, gI: own.idx, gW: own.wgt }; // a hem over the hips goes with the thighs
 }
 /** Area that belongs to each vertex, m². */
 export function areas({ n, tri }, x) { const A = new Float32Array(n), p = i => i * 3; for (let t = 0; t < tri.length; t += 3) { const a = p(tri[t]), b = p(tri[t + 1]), c = p(tri[t + 2]), u = [0, 1, 2].map(k => x[b + k] - x[a + k]), v = [0, 1, 2].map(k => x[c + k] - x[a + k]), s = hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 6; for (let k = 0; k < 3; k++) A[tri[t + k]] += s; } return A; }

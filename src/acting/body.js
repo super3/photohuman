@@ -13,17 +13,17 @@ export function both(a, b) {
   const s = Math.hypot(...v), k = s < 1e-9 ? 2 : 2 * Math.atan2(s, w) / s; return v.map(x => x * k);
 }
 export class Body {
-  constructor() { this.s = Object.fromEntries(NAMES.map(n => [n, { x: 0, v: 0 }])); this.busy = 0; this.next = rand(2, 5); this.pose = {}; this.frame = ident(); this.yaw = 0; this.last = 0; }
-  /** moves: [{m, t, k, s}] as kept by acting.js; calm: 0..1, how much idle life; stiff: clothes that cannot move are worn, which would tear at the shoulder in a wide movement. */
-  update(dt, moves, calm, stiff) {
+  constructor() { this.s = Object.fromEntries(NAMES.map(n => [n, { x: 0, v: 0 }])); this.busy = 0; this.next = rand(2, 5); this.pose = {}; this.frame = ident(); this.yaw = 0; this.last = 0; this.more = {}; /* what the pose adds to the arms (pose.js) */ }
+  /** moves: [{m, t, k, s}] as kept by acting.js; calm: 0..1, how much idle life; stiff: clothes that cannot move are worn, which would tear at the shoulder in a wide movement; turned: how far the pose has turned the chest. */
+  update(dt, moves, calm, stiff, turned = 0) {
     const goal = {}; let busy = 0; for (const m of moves) if (m.m.body) { const b = m.m.body(m.t), e = smooth(0, 1, m.k), k = e * (stiff ? m.m.stiff || 1 : 1), S = m.s; busy = Math.max(busy, e * smooth(0, .3, m.t) * (1 - smooth(m.m.d - .8, m.m.d, m.t))); for (const n of NAMES) { const v = b[n]; if (v) { const o = S < 0 ? OTHER(n) : n; goal[o] = (goal[o] || 0) + v * k * (S < 0 && SIDED.has(n) ? -1 : 1); } } }
     this.busy = busy; if ((this.next -= dt) < 0) { // weight goes to the other leg, the arms settle anew
       const s = this.side = -(this.side || (rand() < .5 ? 1 : -1)), a = rand(.5, 1); this.next = rand(5, 13); this.pose = { shift: .011 * s * a, side: -.013 * s * a, twist: -.045 * s * a + gauss() * .015, bow: gauss() * .006, outL: rand(0, .035), outR: rand(0, .035), fwdL: gauss() * .035, fwdR: gauss() * .035, bendL: rand(0, .09), bendR: rand(0, .09), liftL: gauss() * .008, liftR: gauss() * .008 };
     }
     const idle = calm * (1 - busy); for (const n of NAMES) { const [w, z] = CHANNELS[n], s = busy ? 1 : .42; spring(this.s[n], (goal[n] || 0) + idle * (this.pose[n] || 0), w * s, z, dt); }
-    const yaw = this.s.twist.x; this.swing = yaw - this.yaw; this.yaw = yaw; const c = Math.cos(yaw), q = Math.sin(yaw); this.frame.set([c, 0, -q, 0, 0, 1, 0, 0, q, 0, c, 0, 0, 0, 0, 1]); return this;
+    const yaw = this.s.twist.x + turned; this.swing = yaw - this.yaw; this.yaw = yaw; const c = Math.cos(yaw), q = Math.sin(yaw); this.frame.set([c, 0, -q, 0, 0, 1, 0, 0, q, 0, c, 0, 0, 0, 0, 1]); return this;
   }
-  get(n) { return this.s[n].x; }
+  get(n) { return this.s[n].x + (this.more[n] || 0) * (1 - this.busy); }
   /** Rotation of an upper arm. side: 1 left, -1 right; more: small extra swing [x, y, z]. */
   arm(side, more) { const L = side > 0 ? 'L' : 'R'; return both([0, 0, side * this.get('out' + L)], both([-this.get('fwd' + L), 0, 0], [more[0], more[1] + side * this.get('roll' + L), more[2]])); }
 }

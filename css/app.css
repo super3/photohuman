@@ -81,7 +81,7 @@ claude-share:not(:defined){display:none}
 #tabs{flex:none;padding:calc(12px + var(--sat)) 16px 0;border-bottom:1px solid var(--line)}
 #tabs button{border:0;background:none;color:var(--dim);padding:0;white-space:nowrap}
 #tabs button:hover,#tabs button[aria-selected=true]{color:var(--ink)}
-#toptabs{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;margin-bottom:12px;border-radius:10px;background:var(--raise)}
+#toptabs{display:grid;grid-template-columns:repeat(5,auto);padding:3px;margin-bottom:12px;border-radius:10px;background:var(--raise)}
 #toptabs button{min-height:max(30px,var(--row) - 6px);border-radius:7px}
 #toptabs button[aria-selected=true]{background:#383835;font-weight:550}
 #looktabs{display:flex;justify-content:space-between;gap:6px;margin:-4px -3px -1px;overflow:auto hidden;scrollbar-width:none}
@@ -157,6 +157,7 @@ button.drawn svg{width:100%;max-width:74px;height:auto;display:block;opacity:.85
 button.drawn[aria-pressed=true] svg{opacity:1}
 button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){align-content:start}
 button.drawn.small svg{max-width:46px}
+button.drawn.small img.ink{width:46px;height:46px;object-fit:contain;background:#d9c3b3;border-radius:5px}.ownink{margin:var(--gap) 0}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}

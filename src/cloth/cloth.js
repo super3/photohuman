@@ -8,7 +8,7 @@ import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
 const { min, max, ceil, hypot } = Math;
 
-const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;${STAND}mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);return uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w+stand(texelFetch(tRest,t,0).y,i,w);}\n`;
+const BONES = `uniform sampler2D tRest,tBoneW;uniform highp usampler2D tBoneI;${STAND}mat4 bones(ivec2 t){uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);mat4 M=uJ[i.x]*w.x+uJ[i.y]*w.y+uJ[i.z]*w.z+uJ[i.w]*w.w;return M+stand(texelFetch(tRest,t,0).y,i,w,M);}\n`;
 /** Where the skeleton puts the sheet; and gravity as far as it has turned against the cloth: the drape already hangs under its own weight. */
 const FS_TARGET = BONES + `uniform sampler2D tOff;uniform float uKeep;layout(location=0)out vec4 o;layout(location=1)out vec4 g;
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec4 r=texelFetch(tRest,t,0);if(uKeep>.5)r.xyz+=texelFetch(tOff,t,0).xyz;o=vec4((M*vec4(r.xyz,1.)).xyz,r.w);g=vec4(9.81*(normalize(M[1].xyz)-vec3(0,1,0)),r.w);}`;
@@ -31,7 +31,7 @@ const EFFORT = [{ h: 1 / 90, most: 2, rounds: 4 }, { h: 1 / 120, most: 3, rounds
 const REACH = .035, MOST = 10, AGAIN = 240, HOLD = 20, FREE = 26, FIRM = 4e4, DRAG = 2.2, DROP = 400, THICK = .002, EVEN = 40;   // AGAIN: seconds until more effort is tried again; springs in 1/s², drag in 1/s, metres; how fast neighbours take on each other's speed, 1/s: long folds come out of it instead of dents
 const STUFF = { stretch: 10, area: 20, fold: 1, friction: .6 };
 /** Weight (kg/m²) and stiffness of the folds (N) of the fabrics in clothes.js. */
-const FABRIC = { jersey: [.17, 1.2e-3], heavy: [.3, 3e-3], wool: [.3, 1.8e-3], fleece: [.28, 3.5e-3], poplin: [.13, 1.8e-3], twill: [.24, 3.5e-3], denim: [.36, 5e-3] };
+const FABRIC = { sport: [.15, 1e-3], jersey: [.17, 1.2e-3], heavy: [.3, 3e-3], wool: [.3, 1.8e-3], fleece: [.28, 3.5e-3], poplin: [.13, 1.8e-3], twill: [.24, 3.5e-3], denim: [.36, 5e-3] };
 
 export class Cloth {
   static FULL = EFFORT.length - 1;

@@ -4,10 +4,11 @@ import { clamp } from './dom.js';
 const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
 export const WAIT = 60000; // ms the last picture stays while somebody's hair grows
+const HELD = /^(acting|pose)\.|^clothes\.moving$/; // stays when somebody else comes on screen
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
-export const put = (o, path, v) => { const p = path.split('.'), l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
+export const put = (o, path, v) => { const p = path.split('.'); if (p.some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) return; /* a path from a file must never reach what all objects share */ const l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
 export const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: settings last for this visit */ } };
 
@@ -53,7 +54,7 @@ export class Store {
   /** Shows a person made by a long job. Undo goes back to whoever was there when it began; a job that fails leaves no trace. */
   async adopt(make) { const s = this.state(), e = await this.swap(make); this.past.push(s); this.future.length = 0; this.last = null; this.emit(); return e; }
   async swap(run, id = null) {
-    const D = this.moduleDefaults || {}, E = this.e, turn = ++this.swaps, now = () => turn === this.swaps; let out, here; this.there = new Promise(r => { here = r; }); /* resolves once the new person is on screen */ this.going = id; this.mine = null; const clean = () => { for (const k in D) if (!this.sceneTop.has(k.split('.')[0]) && !k.startsWith('acting.') && k !== 'clothes.moving') put(E.params, k, Array.isArray(D[k]) ? D[k].slice() : D[k]); };
+    const D = this.moduleDefaults || {}, E = this.e, turn = ++this.swaps, now = () => turn === this.swaps; let out, here; this.there = new Promise(r => { here = r; }); /* resolves once the new person is on screen */ this.going = id; this.mine = null; const clean = () => { for (const k in D) if (!this.sceneTop.has(k.split('.')[0]) && !HELD.test(k)) put(E.params, k, Array.isArray(D[k]) ? D[k].slice() : D[k]); };
     // the reset has to happen in the same instant as the switch, after the download, or the old person would flash in default hair: people.load calls engine.set exactly then, and has put the person in place when it next waits. What is there at that moment are the person's own values; anything the visitor changes from then on is an edit, although hair and clothes are still on their way.
     const set = v => { if (E.set === set) delete E.set; if (now()) { this.wait(true); clean(); queueMicrotask(() => { if (now()) { this.rebase(); this.mine = new Set(); this.due(); /* whoever leaves before the hair is there comes back to the new person all the same */ } here(); }); } E.set(v); }; E.set = set;
     try { out = await run(); if (!now()) return out; this.rebase(this.mine); this.emit(); await this.settled(); } catch (e) { if (now()) throw e; } finally { if (E.set === set) delete E.set; if (now()) { this.wait(false); this.going = this.mine = null; } }
@@ -68,9 +69,9 @@ export class Store {
   /** Resolves when hair has grown for the present settings, or after a minute: a slow computer needs its time for long hair, and somebody new would otherwise be seen with the hair and beard of the last one. */
   settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, WAIT))]); }
   /** Defaults = the scene's own defaults (own(person), if set, says where they differ for somebody) plus whatever the person brought. */
-  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.')) this.base.p[k] = k === 'acting.voice' && this.e.acting?.given || this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
+  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (/^(acting|pose)\./.test(k)) this.base.p[k] = k === 'acting.voice' && this.e.acting?.given || this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
   /** Belongs to the person and not to the scene, the acting or the machine? */
-  personal(k) { return !(k in this.virtual) && !this.sceneTop.has(k.split('.')[0]) && !k.startsWith('acting.') && k !== 'clothes.moving'; }
+  personal(k) { return !(k in this.virtual) && !this.sceneTop.has(k.split('.')[0]) && !HELD.test(k); }
   /** Somebody from a photo comes back with what the visitor changed on them; their defaults stay what was read from the photo. s: a state, set to those values. */
   origin(s) {
     const F = this.e.people?.current?.first, D = this.moduleDefaults || {}; if (!F) return; const { face, body, ...rest } = F, p = flat(rest);

@@ -3,17 +3,17 @@
 const CELL = .0032, NX = 104, NZ = 160, N = NX * NZ, WAYS = 8, STEPS = [1, 2, 3, 5, 8, 12, 17, 24], NONE = 9, NEAR = STEPS.filter(s => s < 6).length;
 // where to look: for each of four neighbouring cells other directions; they are averaged at the end
 const LOOK = [0, 1, 2, 3].map(q => Int16Array.from({ length: WAYS * STEPS.length * 2 }, (_, i) => { const s = STEPS[(i >> 1) % STEPS.length], t = 2 * Math.PI * ((i / STEPS.length >> 1) + (q + .5) / 4) / WAYS; return Math.round((i & 1 ? Math.sin(t) : Math.cos(t)) * s); }));
-/** The windows of both feet in rest coordinates (left first), [x0, z0, 1 / width, 1 / depth]. */
+/** The windows of both feet as they stand now (left first), [x0, z0, 1 / width, 1 / depth]. */
 export function soles(H, y0) {
-  const r = H.rest, shoes = H.extras.filter(g => g.on !== false && g.def?.kind === 'shoes'), tris = shoes.length ? shoes.map(g => [g.idx, g.rGeo, g.off]) : [[H.a.idx_skinBody, H.a.rGeo, 0]];
+  const F = H.feet(), r = new Map(F.map(p => [p[4], p])), shoes = H.extras.filter(g => g.on !== false && g.def?.kind === 'shoes'), tris = shoes.length ? shoes.map(g => [g.idx, g.rGeo, g.off]) : [[H.a.idx_skinBody, H.a.rGeo, 0]];
   return [1, -1].map(side => {
-    let a = 9, b = -9, c = 9, d = -9; for (let i = H.nHead; i < H.nGeo; i++) { const x = r[i * 3], z = r[i * 3 + 2]; if (r[i * 3 + 1] < y0 + .035 && x * side > 0) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } } if (a > b) { a = b = side * .1; c = d = 0; }
-    const x0 = (a + b) / 2 - NX * CELL / 2, z0 = (c + d) / 2 - NZ * CELL / 2, lo = new Float32Array(N).fill(NONE), hi = new Float32Array(N), put = (k, y) => { if (y < lo[k]) lo[k] = y; if (y > hi[k]) hi[k] = y; }, at = i => [(r[i * 3] - x0) / CELL - .5, (r[i * 3 + 2] - z0) / CELL - .5, Math.max(0, r[i * 3 + 1] - y0)];
+    let a = 9, b = -9, c = 9, d = -9; for (const [x, y, z, s] of F) { if (y < y0 + .06 && s === side) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } } if (a > b) { a = b = side * .1; c = d = 0; }
+    const x0 = (a + b) / 2 - NX * CELL / 2, z0 = (c + d) / 2 - NZ * CELL / 2, lo = new Float32Array(N).fill(NONE), hi = new Float32Array(N), put = (k, y) => { if (y < lo[k]) lo[k] = y; if (y > hi[k]) hi[k] = y; }, at = p => [(p[0] - x0) / CELL - .5, (p[2] - z0) / CELL - .5, Math.max(0, p[1] - y0)];
     for (const [idx, geo, off] of tris) for (let k = 0; k < idx.length; k += 3) { // the shoe, triangle by triangle
-      const i = geo[idx[k]] + off; if (r[i * 3 + 1] > y0 + .16 || r[i * 3] * side < 0) continue; const [ax, az, ay] = at(i), [bx, bz, by] = at(geo[idx[k + 1]] + off), [cx, cz, cy] = at(geo[idx[k + 2]] + off), D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(D) < 1e-6) continue;
+      const i = r.get(geo[idx[k]] + off), j = r.get(geo[idx[k + 1]] + off), l = r.get(geo[idx[k + 2]] + off); if (!i || !j || !l || i[1] > y0 + .26) continue; const [ax, az, ay] = at(i), [bx, bz, by] = at(j), [cx, cz, cy] = at(l), D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(D) < 1e-6) continue;
       for (let z = Math.max(0, Math.ceil(Math.min(az, bz, cz))), z1 = Math.min(NZ - 1, Math.floor(Math.max(az, bz, cz))); z <= z1; z++) for (let x = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(NX - 1, Math.floor(Math.max(ax, bx, cx))); x <= x1; x++) { const u = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / D, v = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / D; if (u >= 0 && v >= 0 && u + v <= 1) put(z * NX + x, ay + u * (by - ay) + v * (cy - ay)); }
     }
-    for (let i = H.nHead; i < H.nGeo; i++) { const [x, z, y] = at(i); if (y < .55 && x > -.5 && z > -.5 && x < NX - .5 && z < NZ - .5) put(Math.round(z) * NX + Math.round(x), y); } // and whatever else is above it, up to the knee
+    for (const p of F) { const [x, z, y] = at(p); if (y < .55 && x > -.5 && z > -.5 && x < NX - .5 && z < NZ - .5) put(Math.round(z) * NX + Math.round(x), y); } // and whatever else is above it, up to the knee
     // light that comes in low passes gaps the size of a cell; from further away blocks of 4 x 4 cells are looked at, so that nothing slips through between two steps
     const Bx = NX / 4, Bz = NZ / 4, lo4 = new Float32Array(Bx * Bz).fill(NONE), hi4 = new Float32Array(Bx * Bz); for (let z = 0, k = 0; z < NZ; z++) for (let x = 0; x < NX; x++, k++) { const q = (z >> 2) * Bx + (x >> 2); lo4[q] = Math.min(lo4[q], lo[k]); hi4[q] = Math.max(hi4[q], hi[k]); }
     const see = new Float32Array(N), near = CELL * .5; for (let z = 0, k = 0; z < NZ; z++) for (let x = 0; x < NX; x++, k++) {
@@ -31,4 +31,4 @@ export function soles(H, y0) {
 /** Both pictures side by side, for one texture. */
 export function sheet(S) { const o = new Uint8Array(N * 2); for (let z = 0; z < NZ; z++) S.forEach((s, i) => o.set(s.data.subarray(z * NX, (z + 1) * NX), (z * 2 + i) * NX)); return { w: NX * 2, h: NZ, data: o }; }
 /** Tells whether the feet have changed: a few of their numbers. */
-export function trace(H) { const r = H.rest; let s = H.nGeo; for (const g of H.extras) if (g.on === false) s = Math.imul(s, 31) + g.off; for (let i = H.nHead; i < H.nGeo; i += 7) if (r[i * 3 + 1] < .2) s = Math.imul(s ^ (r[i * 3] * 4e3 | 0) ^ (r[i * 3 + 1] * 4e3 | 0) << 9 ^ (r[i * 3 + 2] * 4e3 | 0) << 18, 0x01000193) + i | 0; return s; }
+export function trace(H) { const r = H.rest; let s = H.nGeo ^ H.legs.version << 8; for (const g of H.extras) if (g.on === false) s = Math.imul(s, 31) + g.off; for (let i = H.nHead; i < H.nGeo; i += 7) if (r[i * 3 + 1] < .2) s = Math.imul(s ^ (r[i * 3] * 4e3 | 0) ^ (r[i * 3 + 1] * 4e3 | 0) << 9 ^ (r[i * 3 + 2] * 4e3 | 0) << 18, 0x01000193) + i | 0; return s; }

@@ -156,7 +156,13 @@
 "hips",
 "neckSize",
 "arms",
-"legs"
+"legs",
+"seat",
+"seatHeight",
+"hipLine",
+"bustHeight",
+"bustWidth",
+"bustFirm"
 ],
 "materials": [
 "skinHead",
@@ -283,7 +289,7 @@
 },
 "bodyDelta": {
 "shape": [
-12,
+18,
 37105,
 3
 ],
@@ -293,19 +299,19 @@
 },
 "bodyJoint": {
 "shape": [
-12,
+18,
 16,
 3
 ],
 "dtype": "float32",
-"off": 8180548
+"off": 9516328
 },
 "rGeo": {
 "shape": [
 38978
 ],
 "dtype": "uint16",
-"off": 8182852
+"off": 9519784
 },
 "rUV": {
 "shape": [
@@ -313,70 +319,70 @@
 2
 ],
 "dtype": "float32",
-"off": 8260808
+"off": 9597740
 },
 "idx_skinHead": {
 "shape": [
 74460
 ],
 "dtype": "uint32",
-"off": 8572632
+"off": 9909564
 },
 "idx_skinBody": {
 "shape": [
 116028
 ],
 "dtype": "uint32",
-"off": 8870472
+"off": 10207404
 },
 "idx_eyeInL": {
 "shape": [
 2232
 ],
 "dtype": "uint32",
-"off": 9334584
+"off": 10671516
 },
 "idx_eyeInR": {
 "shape": [
 2232
 ],
 "dtype": "uint32",
-"off": 9343512
+"off": 10680444
 },
 "idx_corneaL": {
 "shape": [
 2304
 ],
 "dtype": "uint32",
-"off": 9352440
+"off": 10689372
 },
 "idx_corneaR": {
 "shape": [
 2304
 ],
 "dtype": "uint32",
-"off": 9361656
+"off": 10698588
 },
 "idx_teeth": {
 "shape": [
 16968
 ],
 "dtype": "uint32",
-"off": 9370872
+"off": 10707804
 },
 "idx_tongue": {
 "shape": [
 5472
 ],
 "dtype": "uint32",
-"off": 9438744
+"off": 10775676
 },
 "lines": {
 "shape": [
 49644
 ],
 "dtype": "uint16",
-"off": 9460632
+"off": 10797564
 },
 "lmIdx": {
 "shape": [
@@ -384,7 +390,7 @@
 3
 ],
 "dtype": "uint16",
-"off": 9559920
+"off": 10896852
 },
 "lmWgt": {
 "shape": [
@@ -392,14 +398,14 @@
 3
 ],
 "dtype": "float32",
-"off": 9560328
+"off": 10897260
 },
 "headToGeo": {
 "shape": [
 17821
 ],
 "dtype": "uint16",
-"off": 9561144
+"off": 10898076
 },
 "headFade": {
 "shape": [
@@ -407,14 +413,14 @@
 ],
 "scale": 1.5259021896696422e-05,
 "dtype": "uint16",
-"off": 9596788
+"off": 10933720
 },
 "curlIdx": {
 "shape": [
 4544
 ],
 "dtype": "uint16",
-"off": 9632432
+"off": 10969364
 },
 "curlDelta": {
 "shape": [
@@ -423,26 +429,40 @@
 ],
 "scale": 0.00015409151633834675,
 "dtype": "int8",
-"off": 9641520
+"off": 10978452
 },
 "mixIdx": {
 "shape": [
-1483
+1679
 ],
 "dtype": "uint16",
-"off": 9655152
+"off": 10992084
 },
 "mixDelta": {
 "shape": [
-4,
-1483
+7,
+1679
 ],
-"scale": 4.4365174840282316e-07,
+"scale": 1.0996454478243846e-06,
 "dtype": "int16",
-"off": 9658120
+"off": 10995444
 }
 },
 "bodyMix": [
+{
+"name": "hollow",
+"of": {
+"bust": 1
+},
+"skin": 1
+},
+{
+"name": "hollowSlight",
+"of": {
+"figure": -1
+},
+"skin": 1
+},
 {
 "name": "chestMan",
 "of": {
@@ -469,6 +489,11 @@
 "figure": 1,
 "waist": 1
 }
+},
+{
+"name": "seatCleft",
+"of": {},
+"skin": 1
 }
 ]
 }

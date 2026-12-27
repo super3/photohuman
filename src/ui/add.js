@@ -2,6 +2,7 @@
 import { h, icon, toast, modal, calm, typing } from './dom.js';
 import { choice } from './widgets.js';
 import { Scan } from './scan.js';
+import { isPeopleFile } from './file.js';
 import { LIGHT, PLAIN, litBy } from '../photo/person.js';
 export const CONSENT = 'Use a photo of yourself, or of an adult who said yes. It stays on this device.';
 const STEPS = [['read', 'Reading the photo'], ['find', 'Finding the face'], ['shape', 'Fitting the head'], ['skin', 'Taking the skin'], ['hair', 'Matching the hair']];
@@ -89,7 +90,7 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   // a picture dropped anywhere on the page; without this the browser would open the file and leave the page
   let hide = 0; const files = e => [...(e.dataTransfer?.types || [])].includes('Files'), off = () => { clearTimeout(hide); zone.hidden = true; };
   for (const t of ['dragenter', 'dragover']) addEventListener(t, e => { if (!files(e)) return; e.preventDefault(); const ok = can() && free(); e.dataTransfer.dropEffect = ok ? 'copy' : 'none'; if (ok) { warm(); zone.hidden = false; clearTimeout(hide); hide = setTimeout(off, 700); } });
-  addEventListener('dragleave', e => { if (!e.relatedTarget) off(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); off(); const all = [...e.dataTransfer.files], f = all.find(isImage); if (f) return start(f); if (all.length) toast(/^video\//.test(all[0].type) ? 'That is a video. To copy its movements, use it in the Acting tab.' : 'That is not a picture. Drop a photo with a face in it.'); });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) off(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); off(); const all = [...e.dataTransfer.files], f = all.find(isImage); if (f) return start(f); const kept = all.find(isPeopleFile); if (kept && app.file) return app.file.open(kept); if (all.length) toast(/^video\//.test(all[0].type) ? 'That is a video. To copy its movements, use it in the Acting tab.' : 'That is not a picture. Drop a photo with a face in it.'); });
   // a pasted picture may be there by accident, so it asks first
   addEventListener('paste', e => {
     const f = [...(e.clipboardData?.files || [])].find(isImage); if (!f || !can() || (typing(e.target) && e.clipboardData.types.includes('text/plain')) || !free()) return; e.preventDefault(); const url = URL.createObjectURL(f), im = h('img.pasted', { src: url, alt: 'The pasted picture', onerror: () => im.remove() });
