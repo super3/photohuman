@@ -213,14 +213,14 @@ Against the averages (`compare.py`), share of the cycle inside two standard devi
 
 | Gait | Angles of hip, knee, ankle | Force upwards | the same, only while the foot stands | First peak (body weights) | Torque at hip, knee, ankle | Tibialis anterior works most at | Biceps femoris |
 |---|---|---|---|---|---|---|---|
-| Walk .8 m/s | 97 % | 95 % | 92 % | 0.95 at 20 % (0.99 at 18 %) | 87, 92, 94 % | 77 % (74) | 2 % (2) |
+| Walk .8 m/s | 97 % | 95 % | 92 % | 0.95 at 20 % (0.99 at 18 %) | 87, 92, 96 % | 77 % (74) | 95 % (2) |
 | Walk 1.13 | 98 % | 94 % | 91 % | 0.93 at 15 % (1.02 at 16 %) | 85, 84, 94 % | 75 % (72) | 3 % (0) |
 | Walk 1.5 | 99 % | 97 % | 95 % | 1.08 at 12 % (1.16 at 14 %) | 80, 84, 92 % | 75 % (2) | 95 % (90) |
 | Run 2.2 | 100 % | 76 % | 44 % | 1.79 at 12 % (2.28 at 16 %) | 84, 72, 84 % | 0 % (94) | 93 % (88) |
 | Run 2.64 | 100 % | 78 % | 48 % | 1.87 at 12 % (2.31 at 16 %) | 84, 68, 84 % | 0 % (94) | 93 % (88) |
 | Run 3.2 | 98 % | 83 % | 55 % | 2.08 at 13 % (2.42 at 16 %) | 83, 77, 85 % | 0 % (94) | 93 % (88) |
 
-Hands (`through.py`): with the fingers at ease no hand and no forearm goes into the body, neither on our own person nor on a full woman; on a broad man at most 1.4 cm in the three runs and .2 cm elsewhere. With the fingers bent they still brush the thigh by 1 to 3 cm wherever the arms hang: standing, before and after the squat, the jump and the side bend, and at .8 m/s. The arms of a runner stay within one standard deviation of the measured path all the time (at 3.2 m/s 98 %).
+Hands (`through.py`): with the fingers at ease no hand and no forearm goes into the body, neither on our own person nor on a full woman; on a broad man at most 1.4 cm in the three runs and .2 cm elsewhere. With the fingers bent they still brush the thigh by 1 to 3 cm wherever the arms hang: standing, before and after the squat, the jump and the side bend; walking and running they stay clear on our own person and the woman, walking on the man too. The arms of a runner stay within one standard deviation of the measured path all the time (at 3.2 m/s 98 %).
 
 Not reached: at 1.5 and at 3.2 m/s soles creep by the .5 cm we allow or a hair more; at 1.5 m/s and in the jump the skin lies 5 mm deep or .3 more, where we allow 5; in the squat the thigh stops 5 degrees short. In running the floor pushes less hard at its peak than measured, and the swinging knee bends about 70 instead of 85 degrees. In walking the muscles at the front of the thigh work at 7 to 17 % only, and the peroneus works at the wrong time. In the squat the large gluteal muscle works much more than measured. Started from nothing, walking at 1.13 m/s comes out the same to a hundredth of a degree.
 
