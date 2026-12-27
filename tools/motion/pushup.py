@@ -1,5 +1,5 @@
 """One push-up of a series, 2.80 s, left and right alike: 34 pictures down, 2 to 3 below, 26 up, 22 at the top. It begins and ends at the top, at the first moment of the way down.
-usage: pushup.py pieces out.npz [start.npz] [key=value ...]
+usage: pushup.py pieces out.npz [start.npz] [key=value ...]   |   pushup.py save out.npz pushup.json
 Given: the four places on the floor, the times, how far the shoulders sink, that the body stays one line, 45 degrees between upper arm and trunk below. Found: every angle, the forces of the floor, the torques."""
 import sys, numpy as np, casadi as ca
 from hands import *
@@ -13,7 +13,7 @@ def toes(B,x,z,o):
     f=1 if o=='r' else -1; r={}
     for n in('in','out','toe'): bd,c,rd=B.site[n+'_'+o]; r[n+'_'+o]=c*[1,0,1]+[x,-SINK2,z*f]
     return r
-def places(B): return {**{k:v for o,f in(('r',1),('l',-1)) for k,v in {**palm(HANDS['x'],HANDS['z']*f,HANDS['out'],o),**toes(B,FEET['x'],FEET['z'],o)}.items()}}
+def places(B): return {**{k:v for o,f in(('r',1),('l',-1)) for k,v in {**{k:v for k,v in palm(HANDS['x'],HANDS['z']*f,HANDS['out'],o).items() if k[:3]!='tip'},**toes(B,FEET['x'],FEET['z'],o)}.items()}}
 def poses(B,R=None):
     """top and bottom, as a guide: bent as little as possible so that hands and toes are in their places"""
     R=R or Reach(B); P=places(B); q=B.rest.copy(); set_=lambda **k:[q.__setitem__([i for i,n in enumerate(DOF2) if base(n)==a],rad(v)) for a,v in k.items()]
@@ -21,9 +21,11 @@ def poses(B,R=None):
     keep=dict(tx=.5,ty=.5,hip_flex=2.5,lumbar_ext=2,knee=2,mtp=6,hip_add=3,hip_rot=3,neck_ext=4,wrist=40,turn=60,wrist_side=5,arm_flex=30,arm_add=20,arm_rot=12,elbow=3,ankle=25,tilt=8,collar_fwd=3,collar_up=3,subtalar=5)
     top=R(q,P,keep); w=R.where(top); y=w['shoulder_r'][1]; b=top.copy(); f=rad(30); q=top.copy(); q[1]-=.17; q[D['tilt']]=rad(-88); [q.__setitem__(D[k+'_'+s],rad(v)) for s in 'rl' for k,v in(('arm_flex',25),('arm_add',-42),('arm_rot',35),('elbow',115))]; [q.__setitem__(D2[k+'_'+s],rad(v)) for s in 'rl' for k,v in(('collar_fwd',-10),('collar_up',2))]; x=w['shoulder_r'][0]+.085
     g=dict(P,**{'shoulder_r':((nan,y-DROP,nan),.002),'shoulder_l':((nan,y-DROP,nan),.002)}); fl=lambda f:((nan,nan,f*(abs(w['shoulder_r'][2])+.25*np.sin(rad(FLARE)))),.004); low=R(q,dict(g,elbow_r=fl(1),elbow_l=fl(-1)),dict(keep,arm_flex=60,arm_add=40,arm_rot=60,elbow=25,mtp=20)); return top,low,R
+def write(B,npz,out): return save(B,npz,out,'Push-up','One push-up of a series, solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=[[0,1]],right=[[0,1]]),fingers='flat',exits=[0,.75],notes='given: places of hands and feet, times, 29 cm of depth, a straight body, elbows 45 degrees off the trunk below')
 if __name__=='__main__':
+    if sys.argv[1]=='save': write(Person(),*sys.argv[2:4]); sys.exit()
     N=int(sys.argv[1]); out=sys.argv[2]; rest=sys.argv[3:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d))
-    B=Person(kv.get('body','data/body_w.npz')); top,low,R=poses(B); P=places(B); w0,w1=R.where(top),R.where(low); np.savez(out+'.poses.npz',top=top,low=low)
+    B=Person(); top,low,R=poses(B); P=places(B); w0,w1=R.where(top),R.where(low); np.savez(out+'.poses.npz',top=top,low=low)
     show=lambda q:{n:round(float(np.degrees(q[i])),1) for i,n in enumerate(DOF2) if i>2 and n[-2:]!='_l'}; lean=lambda w:np.degrees(np.arctan2(w['shoulder_r'][1]-w['ankle_r'][1],w['shoulder_r'][0]-w['ankle_r'][0]))
     for q,w in((top,w0),(low,w1)): print(show(q)); print('miss %.4f'%R.miss,R.worst,'line shoulder to ankle %.1f degrees'%lean(w),'shoulder',w['shoulder_r'].round(3),'wrist',w['wrist_r'].round(3),'elbow',w['elbow_r'].round(3),'hips',w['hips'].round(3))
     if 'poses' in kv: sys.exit()
@@ -37,7 +39,7 @@ if __name__=='__main__':
         """the depth, and how far the elbows stand off"""
         K=o['K']; sh=K['upperarm_r']['pos']; u=K['forearm_r']['pos']-sh; u=u/ca.norm_2(u); hip=K['thigh_r']['pos']; d=hip-sh; d=d/ca.norm_2(d); hd=K['head']['R'][:,0]; look=(hd[1]-p[2])
         return g_('depth',.1)*((sh[1]-p[0])/.01)**2+g_('flare',.02)*p[1]*((ca.dot(u,d)-np.cos(rad(FLARE)))/.05)**2+.05*(look/.1)**2,[],[]
-    xp=lambda t:np.c_[y0-DROP*deep(t),deep(t)**2,np.full(len(t),-.80)]
+    xp=lambda t:np.c_[y0-DROP*deep(t),deep(t)**2,np.full(len(t),-.50)]
     m=Move(B,T,N,guide,stand,sym=True,W=dict(track=g_('track',.02),effort=g_('effort',1),acc=g_('acc',.02),stay=g_('stay',2)),extra=extra,xp=xp,nx=3,loop=True)
     if ini: m.start(ini[0])
     d=m.solve(out,int(g_('iter',200))); W=B.mass*9.81; R_=lambda d:np.array([R.where(q)['shoulder_r'][1] for q in d['q']]); n=list(B.site); hand=2*d['F'][:,[n.index(k+'_r') for k in('palm','index','little')],1].sum(1)/W; i=int(np.argmin(d['at'][:,0,1]*0+d['q'][:,D['elbow_r']]*-1)); g=lambda k,j:round(float(np.degrees(d['q'][j,D2[k]])),1)

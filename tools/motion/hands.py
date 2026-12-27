@@ -19,8 +19,8 @@ RANGE=dict(tx=(-3,3),ty=(-1.2,.2),tz=(-.5,.5),tilt=(-125,35),list=(-35,35),rot=(
     arm_flex=(-60,185),arm_add=(-110,45),arm_rot=(-95,95),elbow=(1,142),collar_up=(-8,25),collar_fwd=(-22,24),turn=(-80,100),wrist=(-70,95),wrist_side=(-32,32))
 base=lambda n:n[:-2] if n[-2:] in('_r','_l') else n
 class Person(Body):
-    def __init__(s,file,load=0.):
-        super().__init__(file); s.file=file; b=np.load(file); seg=[str(x) for x in b['seg']]; M={n:(b['m'][i],b['c'][i],b['I'][i]) for i,n in enumerate(seg)}; J=s.J; un=lambda v:v/np.linalg.norm(v); z,x_,y=np.eye(3)[2],np.eye(3)[0],np.eye(3)[1]; s.load=load; order=[]
+    def __init__(s,file='body_w.npz',load=0.):
+        super().__init__(file); s.file=data(file); b=np.load(s.file); seg=[str(x) for x in b['seg']]; M={n:(b['m'][i],b['c'][i],b['I'][i]) for i,n in enumerate(seg)}; J=s.J; un=lambda v:v/np.linalg.norm(v); z,x_,y=np.eye(3)[2],np.eye(3)[0],np.eye(3)[1]; s.load=load; order=[]
         for n in s.order:
             if n[:8]=='upperarm': order.append('collar_'+n[-1])
             order.append(n)
@@ -46,9 +46,9 @@ class Person(Body):
         for o,f in(('r',1),('l',-1)):
             sd='right' if f>0 else 'left'; h=J[sd+'_foot'][1]; r=.012; t=J[sd+'_toe_base'][1]; S['heel_'+o]=('foot_'+o,np.array([-.018,-h+r,.004*f]),r)
             for n,x,z in(('in',.0,-.028),('out',-.012,.034),('toe',.040,-.012)): S[n+'_'+o]=('toes_'+o,np.array([x,-t+r,z*f]),r)
-            for n,p in zip(('palm','index','little'),PALM): S[n+'_'+o]=('hand_'+o,np.array(p)*[1,1,f],0.)
+            for n,p in zip(('palm','index','little','tip'),PALM+(TIP,)): S[n+'_'+o]=('hand_'+o,np.array(p)*[1,1,f],0.)
         s.site=S
-GRIP=np.array([.034,-.082,0.]); PALM=((.0284,-.0209,.0134),(.0168,-.0884,.0215),(.0132,-.0726,-.0343))       # in the frame of the hand: middle of a grip; heel of the hand, ball of the index and of the little finger, measured on the skin of the flat hand (palm(), below)
+GRIP=np.array([.034,-.082,0.]); TIP=(.0002,-.165,-.004); PALM=((.0284,-.0209,.0134),(.0168,-.0884,.0215),(.0132,-.0726,-.0343))       # in the frame of the hand: middle of a grip; heel of the hand, ball of the index and of the little finger, and the tip of the middle finger, measured on the skin of the flat hand
 FLAT=[40,11,0,-4,-8,-11,2,2,6,-11,2,2,0,-12,2,2,6,-14,2,2,14]          # fingers of a hand that lies flat on the floor, in the numbers of the plan's hand poses (degrees; thumb: out, front, roll, middle, end; fingers: base, middle, end, spread)
 def laws(B,q,v,a,F,g=9.81):
     """Newton and Euler from the hips outwards and back. F: site -> force of the floor in the room (3). Returns the torque of every angle (the first six must be 0: nobody holds the hips) and where everything is."""
@@ -99,6 +99,7 @@ class Moment:
             P=o['at'][n]; t=p[2*nq+4*i:2*nq+4*i+4]; l=l+W['stay']*t[3]*ca.sumsqr((P-t[:3])/.002); f=z[s.sl['s']][3*i:3*i+3]; ineq+=[P[1]*10,.6*f[1]-ca.sqrt(f[0]**2+f[2]**2+1e-6)+1e-3]; s.ilo+=[-.05,0.]      # above the floor (5 mm of flesh); inside the cone of friction, .6
         if not sym:
             for bd,d in(('foot',.085),('toes',.080),('shank',.095)): x=o['K'][bd+'_r']['pos']-o['K'][bd+'_l']['pos']; ineq.append(ca.sumsqr(x)*10); s.ilo.append(d*d*10)
+            for k in 'rl': ineq.append(o['K']['shank_'+k]['pos'][1]*10); s.ilo.append(.62)       # a knee is 5 cm thick
         h=o['K']['head']; up=h['R'][:,1]; l=l+W.get('headrate',.01)*ca.sumsqr(h['w'])
         if extra: l2,i2,lo2=extra(s,q,v,a,tau,o,p[s.px:-1]); l=l+l2; ineq+=i2; s.ilo+=lo2
         l=l*p[-1]                                        # the share of time this moment stands for: without it the solver saves effort at every third point, which counts for little time, and the forces chatter
@@ -121,7 +122,7 @@ class Move:
         if ends:                                        # first and last picture given: (angles, speeds) or None
             for i,e in zip((a,b),ends):
                 if e is not None: x=np.r_[red(e[0]),red(e[1])/5.]; lb[i]=ub[i]=x; x0[i]=x
-        s.p,s.lb,s.ub,s.x0=p,lb,ub,x0
+        s.sites=sites; s.p,s.lb,s.ub,s.x0=p,lb,ub,x0
     def start(s,file):
         """an earlier solution of the same kind as the start"""
         d=np.load(file,allow_pickle=True); pr=s.pr; tt=d['tau']; Z=np.array([np.interp(pr.tau(),tt,c) for c in d['Z'].T]).T
@@ -136,7 +137,7 @@ class Move:
 SINK2=.0015                                              # so deep the points lie under the floor, so that soft skin rests on it
 def palm(x,z,out,o):
     """where the three points of a flat hand lie: x, z = under the wrist, out = degrees the fingers point outwards"""
-    f=1 if o=='r' else -1; P=np.array(PALM)*[1,1,f]; n=np.cross(P[1]-P[0],P[2]-P[0]); n/=np.linalg.norm(n); n=n*np.sign(n[0]); y=np.array([0,1.,0])-n*n[1]; y/=np.linalg.norm(y); A=np.c_[n,y,np.cross(n,y)]; a=np.radians(out)*f; F=np.array([np.cos(a),0,np.sin(a)]); R=np.c_[[0,-1.,0],-F,np.cross([0,-1.,0],-F)]@A.T; p=P@R.T; p+=[x,-SINK2-p[0,1],z]; return {k+'_'+o:v for k,v in zip(('palm','index','little'),p)}
+    f=1 if o=='r' else -1; P=np.array(PALM+(TIP,))*[1,1,f]; n=np.cross(P[1]-P[0],P[2]-P[0]); n/=np.linalg.norm(n); n=n*np.sign(n[0]); y=np.array([0,1.,0])-n*n[1]; y/=np.linalg.norm(y); A=np.c_[n,y,np.cross(n,y)]; a=np.radians(out)*f; F=np.array([np.cos(a),0,np.sin(a)]); R=np.c_[[0,-1.,0],-F,np.cross([0,-1.,0],-F)]@A.T; p=P@R.T; p+=[x,-SINK2-p[0,1],z]; return {k+'_'+o:v for k,v in zip(('palm','index','little','tip'),p)}
 def sole(B,x,z,out,o):
     """places of heel, ball and big toe of a foot flat on the floor, ankle over x, z, turned outwards by so many degrees"""
     f=1 if o=='r' else -1; h=B.J[('right' if f>0 else 'left')+'_foot'][1]; t=B.J[('right' if f>0 else 'left')+'_toe_base'][1]; a=np.radians(out)*f; R=np.array([[np.cos(a),0,-np.sin(a)],[0,1,0],[np.sin(a),0,np.cos(a)]]); T=B.off['toes_'+o]; r={}
@@ -147,8 +148,8 @@ class Reach:
     def __init__(s,B):
         q=ca.SX.sym('q',N2); z=ca.SX.zeros(N2); _,o=laws(B,q,z,z,{}); K=o['K']; s.names=list(B.site); com=sum(m*(K[n]['pos']+ca.mtimes(K[n]['R'],ca.DM(c))) for n,(m,c,I) in B.mci.items())/B.total; s.more=['com','head','shoulder_r','shoulder_l','knee_r','knee_l','ankle_r','ankle_l','elbow_r','elbow_l','wrist_r','wrist_l','hips']; bd=dict(shoulder='upperarm',knee='shank',ankle='foot',elbow='forearm',wrist='hand')
         s.idx={n:i for i,n in enumerate(s.names+s.more+['look'])}; at=[o['at'][n] for n in s.names]+[com]+[K['head']['pos'],*[K[bd[n[:-2]]+n[-2:]]['pos'] for n in s.more[2:12]],K['pelvis']['pos'],K['head']['R'][:,0]]; X=ca.horzcat(*at).T; s.f=ca.Function('k',[q],[X]); s.J=ca.Function('J',[q],[ca.jacobian(ca.vec(X.T),q)]); s.B=B; r=np.array([RANGE[base(n)] for n in DOF2],float); r[3:]=np.radians(r[3:]); s.lo,s.hi=r.T
-    def __call__(s,q0,goals,loose=None,last=None,step=.0,sure=.001,rounds=60):
-        """goals: name -> (x,y,z) with nan = free, or ((x,y,z), how closely in m). loose: angle -> degrees it may stray from q0 (default 15)"""
+    def __call__(s,q0,goals,loose=None,last=None,step=.0,sure=.001,rounds=60,still=False):
+        """goals: name -> (x,y,z) with nan = free, or ((x,y,z), how closely in m). loose: angle -> degrees it may stray from q0 (default 15). still: the hips stay where the guess has them"""
         w=np.full(N2,np.radians(15)); w[:3]=.3
         for k,x in (loose or {}).items(): w[[i for i,n in enumerate(DOF2) if n==k or base(n)==k]]=x if k in('tx','ty','tz') else np.radians(x)
         I=[];T=[];S=[]
@@ -156,7 +157,7 @@ class Reach:
             g,e=(g,sure) if len(g)==3 else g
             for c in range(3):
                 if np.isfinite(g[c]): I.append(3*s.idx[k]+c); T.append(g[c]); S.append(e)
-        I=np.array(I); T=np.array(T); S=np.array(S); q=np.clip(q0,s.lo+1e-6,s.hi-1e-6); last=q0 if last is None else last; at=(np.array(s.f(q)).ravel()[I]-T)/S; ax=I%3; q[:3]-=[np.average((at*S)[ax==c],weights=1/S[ax==c]**2) if (ax==c).any() else 0 for c in range(3)]; q0=q0.copy(); q0[:3]=q[:3]; q=np.clip(q,s.lo,s.hi)          # first the whole body to where most of it belongs
+        I=np.array(I); T=np.array(T); S=np.array(S); q=np.clip(q0,s.lo+1e-6,s.hi-1e-6); last=q0 if last is None else last; at=(np.array(s.f(q)).ravel()[I]-T)/S; ax=I%3; q[:3]-=0 if still else [np.average((at*S)[ax==c],weights=1/S[ax==c]**2) if (ax==c).any() else 0 for c in range(3)]; q0=q0.copy(); q0[:3]=q[:3]; q=np.clip(q,s.lo,s.hi)          # first the whole body to where most of it belongs
         cost=lambda q:.5*(((np.array(s.f(q)).ravel()[I]-T)/S1)**2).sum()+.5*((k*(q-q0)/w)**2).sum()+.5*((step*(q-last)/w)**2).sum()
         for S1,k in((S*10,.03),(S*2,.03),(S,.03)):        # Levenberg and Marquardt, at most 11 degrees at once: scipy's jumped to the ends of the wrist and stayed there
             lam=1e-3; c=cost(q)
@@ -178,17 +179,32 @@ def series(d):
     t=np.r_[0,d['s_t']]; first=lambda k,x0:np.r_[x0[None],d[k]]; loop=bool(d['loop']); q=first('s_q',d['s_q0']); v=first('s_v',d['s_v0']); w=lambda k:np.r_[d[k][-1:] if loop else d[k][:1],d[k]]; return t,q,v,w('s_tau'),w('s_F')
 def save(B,file,out,name,about,fps=60,hands=None,fingers=None,exits=None,smooth=.022,more={},notes=''):
     """solution (npz) -> json. hands: {side: [[from, to]]} in parts of the movement; fingers: 'flat' or 'grip' or None"""
-    from scipy.interpolate import CubicHermiteSpline; from scipy.ndimage import gaussian_filter1d; import static; from export import rigpose, groups, FULL; from muscles import Muscles
-    d=np.load(file,allow_pickle=True); T=float(d['s_T']); loop=bool(d['loop']); t,q,v,tau,F=series(d); n=int(round(T*fps)); g=np.arange(n+1)*T/n; s=CubicHermiteSpline(t,q,v); Q,V=s(g),s(g,1); ip=lambda y:np.stack([np.interp(g,t,c) for c in y.reshape(len(y),-1).T],1).reshape((n+1,)+y.shape[1:]); mode='wrap' if loop else 'nearest'; sm=lambda y,s=smooth:np.concatenate([gaussian_filter1d(y[:-1],s*fps,axis=0,mode='wrap')]*1+[gaussian_filter1d(y[:-1],s*fps,axis=0,mode='wrap')[:1]]) if loop else gaussian_filter1d(y,s*fps,axis=0,mode='nearest'); Tq,F=sm(ip(tau)),sm(ip(F)); names=list(d['sites'])
-    M=Muscles('data/muscles.npz' if not hasattr(B,'mus') else B.mus); Tl=Tq[:,:34].copy()
+    from scipy.interpolate import CubicHermiteSpline; from scipy.ndimage import gaussian_filter1d; import static; from export import rigpose, FULL; from groups import OF; from muscles import Muscles
+    d=np.load(file,allow_pickle=True); T=float(d['s_T']); loop=bool(d['loop']); t,q,v,tau,F=series(d); n=int(round(T*fps)); g=np.arange(n+1)*T/n; s=CubicHermiteSpline(t,q,v); Q,V=s(g),s(g,1); ip=lambda y:np.stack([np.interp(g,t,c) for c in y.reshape(len(y),-1).T],1).reshape((n+1,)+y.shape[1:]); sm=lambda y,s=smooth:(lambda z:np.r_[z,z[:1]])(gaussian_filter1d(y[:-1],s*fps,axis=0,mode='wrap')) if loop else gaussian_filter1d(y,s*fps,axis=0,mode='nearest'); Tq,F=sm(ip(tau)),sm(ip(F)); names=list(d['sites'])
+    M=Muscles(); Tl=Tq[:,:34].copy()
     for o in 'rl': j=D['mtp_'+o]; Tl[:,j]=[float(static.passive('mtp_'+o,a,b)) for a,b in zip(Q[:,j],V[:,j])]       # bent toes are held by the sole and the floor, not by muscles
     A,Fr,Rest=static.solve(M,Q[:,:34],V[:,:34],Tl); A,Fr=np.clip(sm(A,.03),0,1),sm(Fr,.03); r=lambda y,k:np.round(np.asarray(y,float),k).tolist(); pose={}; root=[]
     for q_ in Q: J,rt=rigpose(B,q_); [pose.setdefault(k,[]).append(x) for k,x in J.items()]; root.append(rt)
-    ix={m:i for i,m in enumerate(M.names)}; grp={k:{side:dict(force=r(sum(Fr[:,ix[m+'_'+s]]*M.fmax[ix[m+'_'+s]] for m in ms)/sum(M.fmax[ix[m+'_'+s]] for m in ms),3),activity=r(sum(A[:,ix[m+'_'+s]]*M.vol[ix[m+'_'+s]] for m in ms)/sum(M.vol[ix[m+'_'+s]] for m in ms),3)) for side,s in(('left','l'),('right','r'))} for k,ms in groups(M.names).items()}
+    ix={m:i for i,m in enumerate(M.names)}; grp={k:{side:dict(force=r(sum(Fr[:,ix[m+'_'+s]]*M.fmax[ix[m+'_'+s]] for m in ms)/sum(M.fmax[ix[m+'_'+s]] for m in ms),3),activity=r(sum(A[:,ix[m+'_'+s]]*M.vol[ix[m+'_'+s]] for m in ms)/sum(M.vol[ix[m+'_'+s]] for m in ms),3)) for side,s in(('left','l'),('right','r'))} for k,ms in OF.items()}
     at=np.array([[P[b][0]@c+P[b][1] for b,c,_ in B.site.values()] for P in map(B.fk,Q)])
     def under(o,kinds):
-        k=[names.index(x+'_'+o) for x in kinds]; f=F[:,k].sum(1); w=[None if f_[1]<8 else [round(float((F[i,k,1]*at[i,k,0]).sum()/f_[1]),4),round(float((F[i,k,1]*at[i,k,2]).sum()/f_[1]),4)] for i,f_ in enumerate(f)]; return dict(force=r(f,1),where=w)
+        k=[names.index(x+'_'+o) for x in kinds if x+'_'+o in names]; f=F[:,k].sum(1); w=[None if f_[1]<8 else [round(float((F[i,k,1]*at[i,k,0]).sum()/f_[1]),4),round(float((F[i,k,1]*at[i,k,2]).sum()/f_[1]),4)] for i,f_ in enumerate(f)]; return dict(force=r(f,1),where=w)
     deg=np.degrees(Q); deg[:,:3]=Q[:,:3]; J=dict(name=name,about=about+' Muscle effort is an estimate, not a medical measurement.',person=dict(height_m=round(B.height,3),mass_kg=round(B.mass,1),sliders=json.loads(str(np.load(B.file)['sliders']))),seconds=round(T,4),frames=n+1,frames_per_second=fps,loops=loop,stride_m=0,
       notes=dict(angles='as export.py; more: collar_up + lifts the shoulder, collar_fwd + forwards, turn + palm outwards and up, wrist + bends back, wrist_side + towards the thumb. Zero of these five = the standing pose.',palms='force of the floor on each palm, newton, and where, as floor',how=notes),time=r(g,4),rest={k:round(float(np.degrees(x)),2) for k,x in zip(DOF2,B.rest)},angles={k:r(deg[:,i],4 if i<3 else 2) for i,k in enumerate(DOF2)},pose={k:r(x,5) for k,x in pose.items()},root=r(root,5),
-      muscles={m:dict(name=FULL[m[:-2]],side='left' if m[-1]=='l' else 'right',strength_N=round(float(M.fmax[i])),activity=r(A[:,i],3),force=r(Fr[:,i]*M.fmax[i],1)) for i,m in enumerate(M.names)},groups=grp,floor={side:under(o,('heel','in','out','toe')) for side,o in(('left','l'),('right','r'))},torque={k:r(Tq[:,i],1) for i,k in enumerate(DOF2) if i>2},load=B.load,**({'palms':{side:under(o,('palm','index','little')) for side,o in(('left','l'),('right','r'))},'hands':hands} if hands else {}),**({'fingers':fingers} if fingers else {}),**({'exits':exits} if exits else {}),**more)
+      muscles={m:dict(name=FULL[m[:-2]],side='left' if m[-1]=='l' else 'right',strength_N=round(float(M.fmax[i])),activity=r(A[:,i],3),force=r(Fr[:,i]*M.fmax[i],1)) for i,m in enumerate(M.names)},groups=grp,floor={side:under(o,('heel','in','out','toe')) for side,o in(('left','l'),('right','r'))},torque={k:r(Tq[:,i],1) for i,k in enumerate(DOF2) if i>2},load=B.load,**({'palms':{side:under(o,('palm','index','little','tip')) for side,o in(('left','l'),('right','r'))},'hands':hands} if hands else {}),**({'fingers':fingers} if fingers else {}),**({'exits':exits} if exits else {}),**more)
     json.dump(J,open(out,'w'),separators=(',',':')); print(out,os.path.getsize(out)//1024,'KB',n+1,'frames; torque no muscle could give: most %.1f Nm (%s)'%(abs(Rest).max(),[DOF[j] for j in range(6,34) if j in static.MUS][int(np.unravel_index(abs(Rest).argmax(),Rest.shape)[1])])); return J
+def standing(B,file='stand.npz'):
+    """the standing pose of spot.py with five more angles a side (0: as the app stands), and where its feet are"""
+    from spot import rest0; q=np.r_[rest0(B,file),np.zeros(10)]; q[2]=0; w=(R:=Reach(B)).where(q); return q,{n:w[n] for n in B.site if n[:-2] in('heel','in','out','toe')},R
+def glance(B,t,Q,out,**more):
+    """angles only, for pictures of a guess"""
+    from export import rigpose; pose={}; root=[]
+    for q in Q: J,rt=rigpose(B,q); [pose.setdefault(k,[]).append(np.round(x,4).tolist()) for k,x in J.items()]; root.append(np.round(rt,4).tolist())
+    json.dump(dict(name='guess',person=dict(sliders=json.loads(str(np.load(B.file)['sliders'])),mass_kg=B.mass),seconds=float(t[-1]),frames=len(t),loops=False,time=np.round(t,3).tolist(),pose=pose,root=root,load=B.load,**more),open(out,'w'))
+def carried(B,t,Q,body,push=None):
+    """Moment (Nm, in the room) that the joint at the upper end of `body` holds, worked out by hand for each time: every part further out, its place differenced twice, its turning, and what the floor pushes (push: list of (places n x 3, forces n x 3)). A second way beside laws(), without its equations."""
+    P=[B.fk(q) for q in Q]; h=t[1]-t[0]; out=[n for n in B.order if n==body or B.par[n]==body or B.par.get(B.par[n])==body]; J=np.array([p[body][1] for p in P]); M=np.zeros_like(J); d=lambda x:np.gradient(x,h,axis=0)
+    for n in out:
+        m,c,I=B.mci[n]; R=np.array([p[n][0] for p in P]); X=np.array([p[n][1] for p in P])+R@c; w=np.zeros_like(X); D_=np.gradient(R,h,axis=0)@R.transpose(0,2,1); w=np.stack([D_[:,2,1]-D_[:,1,2],D_[:,0,2]-D_[:,2,0],D_[:,1,0]-D_[:,0,1]],1)/2; L=np.einsum('nij,jk,nlk,nl->ni',R,I,R,w); M+=np.cross(X-J,m*(d(d(X))+[0,9.81,0]))+d(L)
+    for X,F in push or []: M-=np.cross(X-J,F)
+    return M,P

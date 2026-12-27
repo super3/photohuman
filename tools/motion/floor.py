@@ -1,0 +1,63 @@
+"""Down to the floor and up again: down (3.6 s, from standing into the push-up), up (4.3 s, back to where she stood).
+usage: floor.py down|up pieces out.npz [start.npz] [stand=stand.npz] [pushup=pushup.npz] [key=value ...]   |   floor.py save down|up out.npz down.json
+Given: which foot goes when and where, when the palms stand, a dozen poses in between as a loose guide (POSES, set by us after our target, no recording). Found: the path of everything, forces, torques.
+Down: hips back and trunk down over nearly straight knees, squat, palms down, a short rest, right leg back, left leg back. Up: hips up, left leg forward, a hold, right leg forward, legs straighten while the fingers still touch, back rolls up, head last."""
+import sys, numpy as np
+from hands import *
+import pushup
+rad=np.radians; nan=np.nan
+DOWN=dict(T=3.6,palms=(1.66,9.),right=(2.12,2.80),left=(3.02,3.50)); UP=dict(T=4.3,palms=(-9,2.30),tips=(2.30,3.02),left=(.22,.80),right=(1.38,1.72))       # seconds: palms down from .. to; each foot in the air from .. to
+def set_(q,o='rl',**k):
+    """angles in degrees; o: which sides"""
+    q=q.copy(); [q.__setitem__(i,rad(v)) for a,v in k.items() for i,n in enumerate(DOF2) if n==a or (base(n)==a and n!=a and n[-1] in o)]; return q
+def poses(B,q0,feet,top,R):
+    """the poses the way leads through, both ways: name -> angles"""
+    P=pushup.places(B); hand={k:v for k,v in P.items() if k[:-2] in('palm','index','little')}; [hand.update({k:v for k,v in palm(pushup.HANDS['x'],pushup.HANDS['z']*(1 if o=='r' else -1),pushup.HANDS['out'],o).items() if k[:3]=='tip'}) for o in 'rl']; toe={k:v for k,v in P.items() if k not in hand}; foot={k:v for k,v in feet.items()}; r=lambda d:{k:v for k,v in d.items() if k[-1]=='r'}; l=lambda d:{k:v for k,v in d.items() if k[-1]=='l'}; ball=lambda d:{k:v for k,v in d.items() if k[:4]!='heel'}
+    lo=dict(neck_ext=6,neck_bend=3,neck_rot=3,wrist=40,turn=60,wrist_side=8,collar_up=4,collar_fwd=4,elbow=20,arm_flex=40,arm_add=20,arm_rot=20,mtp=30,list=4,rot=4,lumbar_bend=4,lumbar_rot=4,hip_flex=25,knee=25,ankle=20,tilt=12,lumbar_ext=8,hip_add=8,hip_rot=8,subtalar=6); w=lambda x,y,z=0:((x,y,z),.01); K={}; mid=.012
+    K['stand']=q0; q=set_(q0,tilt=-22,lumbar_ext=-10,neck_ext=8,hip_flex=22,knee=9,ankle=3,arm_flex=30,arm_add=-12,elbow=16); K['bow']=R(q,dict(foot,com=((mid,nan,0),.004)),lo)
+    q=set_(q0,tilt=-62,lumbar_ext=-34,neck_ext=16,hip_flex=74,knee=24,ankle=4,arm_flex=104,arm_add=-16,elbow=14,collar_fwd=8,turn=-30,wrist=20); K['fold']=R(q,dict(foot,com=((mid,nan,0),.004)),lo)
+    arms=dict(arm_flex=112,arm_add=-22,arm_rot=16,elbow=14,wrist=72,turn=-58,collar_fwd=12,collar_up=6)
+    q=set_(q0,tilt=-58,lumbar_ext=-32,neck_ext=14,hip_flex=104,knee=98,ankle=24,**arms); K['squat']=R(q,dict(foot,**hand,hips=w(-.23,.46)),lo)
+    q=set_(q0,tilt=-68,lumbar_ext=-24,neck_ext=16,hip_flex=100,knee=88,ankle=24,**dict(arms,arm_flex=98)); K['rest']=R(q,dict(foot,**hand,hips=w(-.17,.51)),lo)
+    q=set_(q0,tilt=-72,lumbar_ext=-16,neck_ext=16,hip_flex=100,knee=88,ankle=22,**dict(arms,arm_flex=88)); q=set_(q,'r',hip_flex=62,knee=72,ankle=8,mtp=20); K['right in the air']=R(q,dict(l(foot),**hand,hips=w(-.19,.57),ankle_r=w(-.50,.20,.115),knee_r=((nan,.16,nan),.01)),lo)
+    q=set_(q0,tilt=-74,lumbar_ext=-12,neck_ext=16,hip_flex=104,knee=100,ankle=24,**dict(arms,arm_flex=82)); q=set_(q,'r',hip_flex=22,knee=14,ankle=8,mtp=62); K['right back']=R(q,dict(l(ball(foot)),**hand,**r(toe),hips=w(-.19,.47)),lo)
+    q=set_(q0,tilt=-74,lumbar_ext=-8,neck_ext=15,hip_flex=74,knee=84,ankle=2,mtp=20,**dict(arms,arm_flex=78)); q=set_(q,'r',hip_flex=12,knee=8,ankle=6,mtp=68); K['left in the air']=R(q,dict(**hand,**r(toe),hips=w(-.14,.50),ankle_l=w(-.52,.19,-.115),knee_l=((nan,.15,nan),.01)),lo)
+    K['plank']=top; return K,dict(hand=hand,toe=toe,foot=foot)
+WAY=dict(down=[(0,'stand'),(.12,'stand'),(.62,'bow'),(1.12,'fold'),(1.68,'squat'),(2.08,'rest'),(2.46,'right in the air'),(2.80,'right back'),(3.0,'right back'),(3.27,'left in the air'),(3.50,'plank'),(3.6,'plank')],
+    up=[(0,'plank'),(.12,'plank'),(.50,'left in the air'),(.80,'right back'),(1.36,'right back'),(1.56,'right in the air'),(1.74,'rest'),(2.05,'squat'),(3.0,'fold'),(3.62,'bow'),(4.15,'stand'),(4.3,'stand')])
+def between(kind,K,t):
+    from scipy.interpolate import PchipInterpolator; w=WAY[kind]; return PchipInterpolator([a for a,_ in w],np.array([K[n] for _,n in w]))(t)
+def contacts(kind,S,t):
+    """who stands where and when"""
+    W=DOWN if kind=='down' else UP; t=np.asarray(t,float); n=len(t); o={}; a,b=W['palms']; on=(t>=a)&(t<=b); tip=(t>b)&(t<=W.get('tips',(0,-1))[1])
+    for k,v in S['hand'].items(): o[k]=(np.tile(v,(n,1)),((on if k[:4]=='palm' else on|tip if k[:3]=='tip' else on|(tip&(t<b+.25)))*1.))
+    for s,name in(('r','right'),('l','left')):
+        a,b=W[name]; first,then=('foot','toe') if kind=='down' else('toe','foot'); m=(a+b)/2
+        for k in('heel','in','out','toe'):
+            k=k+'_'+s; p=np.where((t<m)[:,None],S[first].get(k,S['foot'][k]),S[then].get(k,S['foot'][k])); g=(t<=a)|(t>=b)
+            if k[:4]=='heel': g=(t<=a-.10) if kind=='down' else (t>=b+.12)          # the heel leaves first and comes down last
+            o[k]=(p,g*1.)
+    return o
+def guess(B,kind,K,S,R,n):
+    """the poses joined, then every picture bent so that whatever stands stands"""
+    W=DOWN if kind=='down' else UP; t=np.linspace(0,W['T'],n); Q=between(kind,K,t); C=contacts(kind,S,t); out=[]; last=None
+    for i,q in enumerate(Q):
+        g={k:p[i] for k,(p,on) in C.items() if on[i]>.5}; last=R(q,g,dict(neck_ext=6,collar_up=4,collar_fwd=4,wrist=40,turn=40,wrist_side=8,mtp=30,list=5,rot=5,lumbar_ext=8,lumbar_bend=4,lumbar_rot=4),q if last is None else last,.012,.002,25); out.append(last)
+    from scipy.ndimage import gaussian_filter1d; return t,np.array(out)
+def write(B,kind,npz,out):
+    W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide')
+if __name__=='__main__':
+    if sys.argv[1]=='save': write(Person(),*sys.argv[2:5]); sys.exit()
+    kind,N,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]; rest=sys.argv[4:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d)); W=DOWN if kind=='down' else UP; T=W['T']
+    B=Person(); q0,feet,R=standing(B,kv.get('stand','stand.npz')); d=np.load(kv.get('pushup','pushup.npz')); top,vtop=d['s_q0'],d['s_v0']; K,S=poses(B,q0,feet,top,R)
+    t,Q=guess(B,kind,K,S,R,int(T*20)+1)
+    if 'show' in kv: glance(B,t,Q,kv['show']); [print(n.ljust(18),{a:round(float(np.degrees(q[D2[a]]))) for a in('tilt','lumbar_ext','hip_flex_r','hip_flex_l','knee_r','knee_l','ankle_r','ankle_l','arm_flex_r','elbow_r','wrist_r')},R.where(q)['hips'].round(2),'com',R.where(q)['com'].round(2)) for n,q in K.items()]; sys.exit()
+    from scipy.interpolate import CubicSpline; cs=CubicSpline(t,Q,bc_type='clamped'); sd=dict({n:14. for n in RANGE},neck_ext=7,neck_bend=4,neck_rot=4,list=5,rot=5,lumbar_ext=9,lumbar_bend=5,lumbar_rot=5,hip_rot=8,hip_add=8,subtalar=6,wrist_side=8,collar_up=4,collar_fwd=5,mtp=25,arm_rot=16)
+    wt=np.array([(1/.15 if n in('tx','ty','tz') else 1/rad(sd[base(n)]))**2 for n in DOF2]); m=Move(B,T,N,lambda t:(cs(t),np.tile(wt,(len(t),1))),lambda t:contacts(kind,S,t),W=dict(track=g_('track',.02),acc=g_('acc',.02),stay=g_('stay',1.),headrate=.02),ends=((q0,0*q0),(top,vtop)) if kind=='down' else ((top,vtop),(q0,0*q0)))
+    for i,x in enumerate(m.t):                          # a foot on its way stays clear of the floor
+        for s,name in(('r','right'),('l','left')):
+            a,b=W[name]
+            if a+.13<x<b-.13: m.pr.special+=[(i,2*m.sites.index(k+'_'+s),.25,np.inf) for k in('heel','in','out','toe')]
+    if ini: m.start(ini[0])
+    d=m.solve(out,int(g_('iter',250))); bw=B.mass*9.81; n=list(B.site); up=lambda ks,o:(d['F'][:,[n.index(k+'_'+o) for k in ks],1].sum(1)/bw*100).round().astype(int)[::3].tolist(); print('time',d['t'][::3].round(2).tolist()); [print(a,o,up(k,o)) for a,k in(('hand',('palm','index','little','tip')),('foot',('heel','in','out','toe'))) for o in 'rl']
+    a=np.abs(d['tau']/np.where(d['tau']>0,strength(B)[:,1],strength(B)[:,0])).max(0); print('largest share of strength:',{x:round(float(a[i]),2) for i,x in enumerate(DOF2) if i>5})
