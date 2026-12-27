@@ -4,7 +4,7 @@
 // An estimate, not a medical measurement. Tables and where they come from: src/motion/strength.js.
 import { INDEX, GROUPS, TORQUE, FORCE, ANGLE, SPEED, PARTS, LEG, ARM, TRUNK, NECK, BLADE, AGAINST, TONE } from './strength.js';
 const { sqrt, abs, min, max, exp, acos, atan2, sin, cos, ceil, PI } = Math, DEG = 180 / PI, G = 9.81, SIDES = ['left_', 'right_'];
-const MODEL = 1.7;         // the body that the movements were solved with has the muscles of the leg model, and those at their greatest pull are 1.7 to 4 times as strong as measured women at hip, knee and ankle (LEG against TORQUE; 1.7 is the careful end): its efforts are too small a share of her full power. 1 leaves them as they came
+const LEGS = 1.5, IN_LEGS = /^(hip|knee|plantar|dorsi|sole)/;  // moving legs can do more than a machine finds that holds one joint still at a time: with this the estimate of a walk, a run and a squat is about as high as measured muscle activity (docs/DESIGN.md)
 const LAG = .038;           // seconds by which everything is looked at late, so that the shaking of the pose from picture to picture can be told from its movement
 const RISE = .05, FALL = .1, EVEN = .05, STEEP = 5.4;   // seconds a muscle needs to tense and to let go; how long efforts that came with the movement are evened out, so they are as late as the rest; the most any effort changes in a second (under .1 in a picture at 60 a second)
 const AIM = [.85, 0, .85, .45];    // how much of the way feet and palms on the floor push along their limbs instead of straight up: feet and palms sideways, feet and palms along the body. Feet assumed; palms so that the elbows give what Donkers 1993 measured in push-ups (23 Nm at 75 kg)
@@ -29,7 +29,7 @@ const HIP_AT = [-20, 0, 30, 60, 90, 110], KNEE_AT = [0, 20, 40, 60, 90, 120], AN
 const H = new Float64Array(64), Y = new Float64Array(8), D = new Float64Array(8), L1 = new Float64Array(8);
 const cost = (R, M, l, n, m, soft) => { let f = 0; for (let i = 0; i < n; i++) f += (soft * l[i] / 2 - M[i]) * l[i]; for (let q = 0; q < m; q++) { let x = 0; for (let i = 0; i < n; i++) x += R[i * m + q] * l[i]; if (x > 0) f += x < 1 ? x * x / 2 : x - .5; } return f; };
 export function share(R, M, a, l, n, m, soft = 1 / 30) {
-  let f = cost(R, M, l, n, m, soft); for (let round = 0; round < 14; round++) {
+  let f = cost(R, M, l, n, m, soft); for (let round = 0; round < 40; round++) {
     let e = 0; for (let i = 0; i < n; i++) { Y[i] = M[i] - soft * l[i]; for (let j = 0; j <= i; j++) H[i * n + j] = i === j ? soft : 0; }
     for (let q = 0; q < m; q++) { let x = 0; for (let i = 0; i < n; i++) x += R[i * m + q] * l[i]; if (x <= 0) continue; const c = x < 1 ? x : 1; for (let i = 0; i < n; i++) { const r = R[i * m + q]; if (!r) continue; Y[i] -= r * c; if (x < 1) for (let j = 0; j <= i; j++) H[i * n + j] += r * R[j * m + q]; } }
     for (let i = 0; i < n; i++) e += Y[i] * Y[i]; if (e < 1e-16) break;
@@ -67,8 +67,8 @@ export class Effort {
     const I = Object.fromEntries(rig.names.map((n, i) => [n, i])), R = this.rest = Float64Array.from(rig.joints), at = n => [...R.subarray(I[n] * 3, I[n] * 3 + 3)], far = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])), A = rig.axes || rig.a?.axes, man = min(1, max(0, ((sliders.figure || 0) + 1) / 2));
     const parts = typeof mass === 'number' ? standard(Object.fromEntries(rig.names.map(n => [n, at(n)])), mass, man) : mass.parts, kg = this.mass = typeof mass === 'number' ? mass : mass.mass; this.leg = far(at('left_leg'), at('left_knee')) + far(at('left_knee'), at('left_foot')); const tall = this.height = this.leg / .799 * 1.709;
     // strength goes with the muscle, not with the fat: beyond 22 kg per square metre it grows with the .4th power of the mass; the slider for muscle adds up to a fifth. Assumed
-    const lean = 22 * tall * tall; this.strong = (kg < lean ? kg : lean * (kg / lean) ** .4) * (1 + .2 * (sliders.muscle || 0)); this.cap = {}; for (const [k, [w, m]] of Object.entries({ ...TORQUE, ...FORCE })) this.cap[k] = (w + (m - w) * man) * this.strong;
-    this.scale = MODEL * min(1.6, max(.7, kg * tall * TORQUE.hip_extension[0] / this.cap.hip_extension / SOLVED));   // a leg that was solved for a woman of 65 kg, in this body: effort e becomes 1 - (1 - e)^scale, which never passes 1
+    const lean = 22 * tall * tall; this.strong = (kg < lean ? kg : lean * (kg / lean) ** .4) * (1 + .2 * (sliders.muscle || 0)); this.cap = {}; for (const [k, [w, m]] of Object.entries({ ...TORQUE, ...FORCE })) this.cap[k] = (w + (m - w) * man) * this.strong * (IN_LEGS.test(k) ? LEGS : 1);
+    this.scale = min(1.6, max(.7, kg * tall * TORQUE.hip_extension[0] * LEGS / this.cap.hip_extension / SOLVED));   // a leg that was solved for a woman of 65 kg, in this body: effort e becomes 1 - (1 - e)^scale, which never passes 1
     // every part as four points of equal mass that turn and speed up exactly as the part does; the last two are what the hands hold
     const f = n => new Float64Array(n); this.m = f(P); this.p0 = f(POINTS * 3); this.inv = f(P * 9);
     parts.forEach(({ joint, mass: m, at: c, spread: s }, k) => {

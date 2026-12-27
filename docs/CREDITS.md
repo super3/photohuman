@@ -98,6 +98,7 @@ Numbers in `src/motion/strength.js` and where they were read. "Assumed" in that 
 | Donkers MJ et al. (1993) J Biomech 26:625 | publisher | elbow in the push-up |
 | Muyor JM et al. (2020) PLoS One 15(4):e0230841 | CC BY 4.0 | way down against way up |
 | de Leva P (1996) J Biomech 29:1223 | publisher | weights of the parts of a body (only for bodies without a shape) |
+| Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) Sci Data 10:924, [data](https://doi.org/10.35090/gatech/70296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | how active leg muscles are in walking, running and squatting, averaged by us: only to set how high the estimate for the legs is (`LEGS`), no curve is stored |
 | Deering RE et al. (2017), PMC5393031 | CC BY 4.0 | for comparison |
 
 ## OpenSim leg model
