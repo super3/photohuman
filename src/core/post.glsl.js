@@ -24,6 +24,9 @@ void main(){vec4 c=textureLod(tDiff,vUV,0.);if(c.a<=0.||uScatter.r<=0.){o=c;retu
  vec3 res=mix(c.rgb,s/max(w,1e-4),step(1e-3,w));o=vec4(res,c.a);}`;
 export const COMPOSITE = `in vec2 vUV; layout(location=0) out vec4 o; layout(location=1) out vec4 oV; uniform sampler2D tDiff,tSpec,tAlb,tVel,tHair,tHairV,tDepth,tRoom,tRoomD,tFloor,tSole; uniform vec4 uBg,uFloor; /* turn and scale of the floor picture, height of the panorama's camera, how much of the picture is there */ uniform vec4 uRay[4]; /* right, up, ahead, eye */ uniform float uGnd; /* height of the floor */ uniform vec3 uLensF; /* aperture radius, 1 / focus distance, pixels per radian */ uniform float uWhite;/* brighter than this is white anyway, and would only make hard edges against it */
 uniform vec4 uSole[2]; /* window of each foot's picture in tSole */ uniform vec4 uBody[8]; /* legs, trunk, head as capsules: end and radius, other end */ uniform vec4 uKeyD[3],uKeyC[3]; /* main lights of the room: direction, softness | light on a level floor */ uniform vec3 uAmb,uGndE; /* the rest of the light on the floor; all of it */ ${DECODE}
+#ifdef STAGE
+uniform vec4 uGrid;uniform vec3 uLine; /* a plain floor with lines one metre apart: how far the person has come, and since the last frame | their colour */
+#endif
 /* user lamps: a wide, soft shadow on the floor from the shadow map: first how far away the blockers are, then a blur to match */
 float fallen(int i,vec3 F,float n){vec3 q=shadowUV(i,F);if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 0.;float z=min(q.z-.004/uLInfo[i].y,.9995),s=0.,b=0.,c=0.,m=uLInfo[i].x,r=max(uLDir[i].w,.09),w=min(r*1.1,.35)/m;
  for(int k=0;k<10;k++){float a=(n+float(k)*.381966)*6.2831853,d=textureLod(tShadow,vec3(q.xy+w*sqrt((float(k)+.5)/10.)*vec2(cos(a),sin(a)),float(i)),0.).r;if(d<z){b+=d;c+=1.;}}
@@ -42,6 +45,10 @@ void main(){float z=textureLod(tDepth,vUV,0.).r;vec4 alb=textureLod(tAlb,vUV,0.)
  if(z>=1.){float v=length((vUV-vec2(.5,.55))*vec2(uRes.x/uRes.y,1.));vec4 b=textureLod(tRoom,vUV,0.);/* everything but the level floor, and how much of that there is */vec3 S=low?floorLight(F):vec3(1);c=min(b.rgb*uEnvRot.z,vec3(uWhite));vd=1e3;
   if(low&&b.a>0.){vec3 f=textureLod(tEnvSpec,envRot(normalize(F-vec3(0,uGnd+uFloor.z,0))),0.).rgb;/* until the picture of the floor is there */if(uFloor.w>0.){mat2 M=mat2(uFloor.x,uFloor.y,-uFloor.y,uFloor.x);float k=max(1.,uLensF.x*abs(uLensF.y-1./h)*uLensF.z*1.6);f=mix(f,dec(textureGrad(tFloor,M*g+.5,M*gx*k,M*gy*k).rgb),uFloor.w);}c+=min(f*uEnvRot.z,vec3(uWhite))*b.a*S;}
   c=mix(uBg.rgb*mix(1.25,.45,smoothstep(.0,1.1,v))*S,c,uBg.a);vec3 p=low&&(b.a>.5||uBg.a<.5)?F:e+d/max(textureLod(tRoomD,vUV,0.).r,2e-3);
+  
+#ifdef STAGE
+  c=uBg.rgb*mix(vec3(1),S,.75);if(low){vec2 q=g+uGrid.xy,w=abs(gx)+abs(gy)+1e-5,m=saturate(1.25-abs(fract(q-.5)-.5)/w)*(1.-smoothstep(.12,.45,w));float r=length(g);c=mix(c,uLine*mix(vec3(1),S,.75),max(m.x,m.y)*smoothstep(5.,2.,r));p.xz+=uGrid.zw;}
+#endif
   vec4 a=uPrevVP*vec4(p,1),q=uVPnj*vec4(p,1);vel=(q.xy/q.w-a.xy/a.w)*.5;}
  else{c=textureLod(tDiff,vUV,0.).rgb*alb.rgb+textureLod(tSpec,vUV,0.).rgb;vd=alb.a;vel=textureLod(tVel,vUV,0.).xy;
   float y=max(e.y+d.y*vd/dot(d,normalize(uRay[2].xyz))-uGnd,0.);c*=1.-.42*exp(-y/.016)-.16*exp(-y/.09)-.3*exp(-y/.003);if(y<.06)c*=1.-.75*saturate(-octDec(textureLod(tVel,vUV,0.).zw).y*1.5)*exp(-y/.02);} /* little light gets in between sole and floor, least of all to what faces down */

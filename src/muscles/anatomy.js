@@ -16,7 +16,7 @@ export function* decode(meta, buf) {
   const T = meta.arrays.tri, m = T.n, tri = o.tri = new Uint32Array(m * 2); let top = 0; for (let i = 0; i < m; i++) { const c = u8[T.off + i] | u8[T.off + i + m] << 8; tri[i] = top - c; if (!c) top++; }
   for (let i = 0; i < m; i += 3) { tri[m + i] = tri[i + 2] + n; tri[m + i + 1] = tri[i + 1] + n; tri[m + i + 2] = tri[i] + n; }                     // the mirror image runs the other way round
   // per vertex: effort of which group (2 * group + 0 left / 1 right, 255 none), and of the muscle under it where it is a tendon sheet
-  o.group = new Uint8Array(N).fill(255); o.under = new Uint8Array(N).fill(255); o.kind = new Uint8Array(N); const K = o.kinds = ['muscle', 'tendon', 'bone', 'cartilage'];
+  o.group = new Uint8Array(N).fill(255); o.under = new Uint8Array(N).fill(255); o.kind = new Uint8Array(N); const K = o.kinds = ['muscle', 'tendon', 'bone', 'cartilage', 'tooth'];
   for (const p of meta.parts) for (let h = 0; h < 2; h++) { const a = p.v[0] + h * n, b = a + p.v[1]; o.kind.fill(K.indexOf(p.kind), a, b); if (p.group >= 0) o.group.fill(p.group * 2 + h, a, b); if (p.under >= 0) o.under.fill(p.under * 2 + h, a, b); }
   o.rest = o.base.slice(); o.normal = new Float32Array(N * 3); return o;
 }

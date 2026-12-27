@@ -99,7 +99,7 @@ export class Cloth {
     if (this.seen) now.forEach((p, i) => { const q = this.seen[i]; d = max(d, hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }); this.seen = now; return d;
   }
   /** Called by human.update() once the body stands in its new pose, before the garments follow. */
-  update(dt) { this._more(dt); try { this._update(dt); } catch (e) { this._fail(e); } }
+  update(dt) { if (!this.worn_) return; this._more(dt); try { this._update(dt); } catch (e) { this._fail(e); } }
   _update(dt) {
     if (!this.sheet) { if (this.top && this.wanted && !this.busy) this.wear(this.top, this.low); return; } if (this.state === 'leaving' && (this.amount -= dt * 4) <= 0) this.rest(); if (!this.wanted) { this._leave(); return; } const h = this.h, d = this._travel(); if (this.fit !== h.shapeVersion) { this.fit = h.shapeVersion; this._old(); this.quiet = 0; this._leave(); return; } const hair = this.engine.hair?.layers?.scalp?.sim; const cut = this._fabric(); if (hair !== this.hair || cut !== this.fabric) { this.hair = hair; this.fabric = cut; this._old(); this._leave(); } // while a slider moves the resting drape follows by itself
     if (dt < 2e-3) return; this.quiet = (this.quiet || 0) + dt; if (d > max(.04, 5 * dt)) { this.rest(); return; } // jumped
@@ -121,6 +121,8 @@ export class Cloth {
     fullscreen(gl, p.offset, rt.off, { ...this._uni(), tX: nedo.tex, tT: now.tex[0], tSkin: collider.planes[0], uThick: THICK }, vp);
   }
   /** Lets human.js skin the top once more, with what that pass needs to add the movement. */
-  carry(draw) { if (this.on) try { draw(this._carried()); } catch (e) { this._fail(e); } }
+  /** Muscles and bones wear nothing: the cloth stands still, and goes on from where it is or, if the body has moved on meanwhile, from the resting drape (_update: jumped). */
+  get worn_() { const { view, inside } = this.engine; return view === 'skin' || !!inside?.fading; }
+  carry(draw) { if (this.on && this.worn_) try { draw(this._carried()); } catch (e) { this._fail(e); } }
   _carried() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0] }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
 }
