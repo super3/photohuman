@@ -86,6 +86,11 @@ claude-share:not(:defined){display:none}
 .working>:not(h2,.work,.quiet){visibility:hidden}
 .pstate{font-variant-numeric:tabular-nums}
 .framing.solo:not(.sheet) #stage{right:var(--panel)}
+/* look inside: two switches at the right edge, above the bar */
+#inside{position:absolute;right:14px;bottom:calc(var(--sheet) + 66px);display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;z-index:1}#inside[hidden]{display:none}
+#inside .plate{position:static;display:flex;gap:2px;padding:4px}#inside button{display:flex;align-items:center;gap:6px;border-color:transparent;background:none;padding-inline:10px 12px;border-radius:8px}#inside button:hover{background:#ffffff1f}#inside button[aria-pressed=true]{background:var(--on)}#inside .icon{width:18px;height:18px}
+#inside .say:not(:empty){padding:6px 11px;border-radius:9px;background:#0f0f0fe6;font-size:12.5px}#inside button[aria-busy=true] .icon{animation:beat 1s infinite alternate}@keyframes beat{to{opacity:.35}}
+.narrow #inside{bottom:calc(var(--sheet) + 72px)}.narrow #inside button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.narrow #inside button{padding:0;width:max(38px,var(--row));justify-content:center}.narrow #inside .plate{flex-direction:column}.demo #inside,.tall #inside,.shooting #inside,.framing #inside{display:none}
 #menu{left:50%;transform:translateX(-50%);bottom:calc(var(--sheet) + 64px);width:250px;padding:5px;max-height:min(var(--cut,100%),calc(100% - var(--sheet) - 80px));overflow:auto;z-index:5}
 #menu.on:after{content:"";display:block;position:sticky;bottom:-5px;grid-column:1/-1;height:26px;margin:-26px -5px -5px;background:linear-gradient(transparent,#111);pointer-events:none}
 #menu button{display:block;width:100%;text-align:start;border-color:transparent;background:none;min-height:max(34px,var(--row))}

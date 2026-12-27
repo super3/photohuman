@@ -59,7 +59,7 @@ class Hair {
   constructor(engine) {
     this.engine = engine; const gl = this.gl = engine.gl; this.layers = {}; this.keys = {}; this.busy = null; this.waiting = []; this.dt = 0; this.jobId = 0; this.frame = 0; this.fresh = false; this.dens = 0;
     this.pStrand = new Program(gl, 'hair strands', FULL_VS, engine.prefix + VERTEX + STRANDS); this.pRibbon = new Program(gl, 'hair ribbons', engine.prefix + RIBBON_VS, engine.prefix + RIBBON_FS); this.pEdge = new Program(gl, 'hair edges', EDGE_VS, engine.prefix + EDGE_FS); this.pUnder = new Program(gl, 'hair under', FULL_VS, UNDER_FS); this.under = null; this.underMap = null; this.underRT = null; this.vao = gl.createVertexArray(); this.zero = texture(gl, 1, 1, 'RGBA16F', new Uint16Array(4)); this.vol = null;
-    this.material = { name: 'hair', kind: 'hair', visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine).map(c => fitted(engine, c));
+    this.material = { name: 'hair', kind: 'hair', views: ['skin', 'muscles'], visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine).map(c => fitted(engine, c));
   }
   // ---- worker ----
   async start() {

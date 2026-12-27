@@ -38,6 +38,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
 | `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
+| `anatomy/build.sh` | `assets/anatomy/`: bones and muscles, from [Écorché](https://github.com/Charleeh/ecorche) (CC BY-SA 4.0, about 14 MB) into our resting body. The first lines of the script say what it needs. `test_anatomy.mjs` checks the result: do bones stay straight, does anything come through the skin, also in movements and on people the muscles were not fitted to |
 | `bake_voice.mjs` | `assets/voice/`: the voice model in parts, the voices, the recorded speeches |
 | `bake_voice.py` | `assets/voice/words_*`, `guess_*`: how words are pronounced |
 | `bake_sounds.mjs`, `bake_sounds.py` | `assets/voice/sounds.bin`: how to find each speech sound, for the lips |
