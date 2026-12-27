@@ -54,9 +54,13 @@ def guess(B,kind,K,S,R,n):
     W=DOWN if kind=='down' else UP; t=np.linspace(0,W['T'],n); Q=gaussian_filter1d(between(kind,K,t),.06/t[1],axis=0,mode='nearest'); C=contacts(kind,S,t); out=[]; last=None; pa,pb=W['palms']; alone=t<pa-.05 if kind=='down' else t>pb+.05; c0,c1=R.where(K['stand'])['com'][0],OVER; free=dict(neck_ext=6,collar_up=4,collar_fwd=4,wrist=40,turn=40,wrist_side=8,mtp=30,list=5,rot=5,lumbar_ext=8,lumbar_bend=4,lumbar_rot=4,hip_flex=22,knee=22,ankle=20,hip_rot=8,hip_add=8)
     for i,q in enumerate(Q):
         g={k:p[i] for k,(p,on) in C.items() if on[i]>.5}; g.update(way(B,kind,K,S,R,t[i])); e=float(ease(t[i],.1,1.) if kind=='down' else 1-ease(t[i],3.3,4.2))
+        x=(pa-t[i] if kind=='down' else t[i]-W['tips'][1])/.45
+        if 0<x<1: g.update({k:((v[0]-.06*x,v[1]+.30*x*x*(3-2*x)*(1 if k[:4]=='palm' else 1.15),v[2]),.002+.12*x*x) for k,v in S['hand'].items() if kind=='down' or k[:3]=='tip'})          # hands come down to their place, or leave it, steeply
         if alone[i]: g['com']=((c0*(1-e)+c1*e,nan,nan),.003)
         last=R(q,g,free,q if last is None else last,.03,.002,25); out.append(last)
-    Q=gaussian_filter1d(np.array(out),.05/t[1],axis=0,mode='nearest'); Q[0],Q[-1]=K[WAY[kind][0][1]],K[WAY[kind][-1][1]]; return t,Q
+    Q=gaussian_filter1d(np.array(out),.05/t[1],axis=0,mode='nearest')
+    for i in range(n): g={k:p[i] for k,(p,on) in C.items() if on[i]>.5}; Q[i]=R(Q[i],g,free,None,0,.0005,15)          # smoothed; what stands is put back in its place
+    Q[0],Q[-1]=K[WAY[kind][0][1]],K[WAY[kind][-1][1]]; return t,Q
 OVER=.045                                                # m before the ankles: where the weight is while she bends down
 def write(B,kind,npz,out):
     W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide')
@@ -72,6 +76,8 @@ if __name__=='__main__':
         for s,name in(('r','right'),('l','left')):
             a,b=W[name]
             if a+.13<x<b-.13: m.pr.special+=[(i,2*m.sites.index(k+'_'+s),.25,np.inf) for k in('heel','in','out','toe')]
+    j=m.pr.oZ+(np.arange(m.pr.P)[:,None]*m.pt.nz+np.arange(3,N2)).ravel(); m.lb[j]-=rad(6); m.ub[j]+=rad(6)          # a little more room than the poses take: from the very edge the solver cannot start
+    m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
     if ini: m.start(ini[0])
     m.opt.update({k.replace('_','.',1):(v if v[0].isalpha() else float(v)) for k,v in kv.items() if k[:6]=='ipopt_'}); d=m.solve(out,int(g_('iter',250))); bw=B.mass*9.81; n=list(B.site); up=lambda ks,o:(d['F'][:,[n.index(k+'_'+o) for k in ks],1].sum(1)/bw*100).round().astype(int)[::3].tolist(); print('time',d['t'][::3].round(2).tolist()); [print(a,o,up(k,o)) for a,k in(('hand',('palm','index','little','tip')),('foot',('heel','in','out','toe'))) for o in 'rl']
     a=np.abs(d['tau']/np.where(d['tau']>0,strength(B)[:,1],strength(B)[:,0])).max(0); print('largest share of strength:',{x:round(float(a[i]),2) for i,x in enumerate(DOF2) if i>5})
