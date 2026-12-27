@@ -7,7 +7,7 @@ import { keepSkin } from '../muscles/anatomy.js';
 
 /** Colours of effort: [square root of the effort, colour], the same for everybody and every movement. Our own scale: lightness rises all the way, so it also works without colour vision. */
 export const SCALE = [[0, '#3a1f1d'], [.05, '#4a2320'], [.15, '#6d2a1c'], [.25, '#9a3416'], [.35, '#c84412'], [.45, '#e65f10'], [.55, '#f77f12'], [.7, '#fda31c'], [.85, '#fdc53a'], [1, '#f9e27a']];
-const REST = .03, TENDON = '#b9b3a4', BONE = '#d8d2c2', GRISTLE = '#bdb8a8', TOOTH = '#e4e0d4', luma = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+const REST = .03, TENDON = '#b9b3a4', BONE = '#d8d2c2', GRISTLE = '#bdb8a8', TOOTH = '#e6e7e6', luma = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
 const lin = hex => [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, pale = l => .89 * (1 - .8 * smooth((l - .5) / .4));
 /** The film curve of the last pass (post.glsl.js, TONEMAP) at the usual settings, and the same backwards: the light it turns into colour c. */
 const film = c => { c = c.map(x => x + .0045); let l = luma(c); c = c.map(x => { x = l + (x - l) * .91; return Math.min(1, x * (1.2236 * x + .0298) / (x * (1.1879 * x + .0492) + .0999)); }); l = luma(c); return c.map(x => l + (x - l) * pale(l)); };
