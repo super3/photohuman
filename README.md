@@ -55,6 +55,8 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 **More → Save as 3D model** makes one `.glb` file (glTF 2.0) of the person on screen: head, hands, clothes, hair, a skeleton with 24 joints and all 52 ARKit face shapes. It is made on the device and has about 20 to 30 MB. Tried in Blender 4.5, Godot 4.3 and three.js; reports from Unity and Unreal are welcome.
 
+**You can use these models in your own work, also in games and other things you sell.** What we made for them is under the [MIT License](LICENSE), what comes from others under Apache 2.0 or MIT. Leave the licence notes inside the file. If the person was made from a photo, they also have to agree.
+
 Good to know before you put somebody into a game:
 
 - There is no skin under the clothes. Taking them off, or putting on others, shows holes.
@@ -62,7 +64,6 @@ Good to know before you put somebody into a game:
 - Somebody with a lot of hair has up to 420,000 triangles, most of them in the hair.
 - The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
 - Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
-- What comes from others in the file is under Apache 2.0 or MIT. Both allow use in work you sell, as long as the licence notes inside the file stay. The model of somebody made from a photo also needs that person's yes.
 
 ## How it works
 
@@ -95,4 +96,4 @@ node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 
 ## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code, and the clothes, hair and pictures we made for it, are under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
