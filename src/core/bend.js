@@ -96,6 +96,11 @@ export class Bend {
   angles() {
     const q = this.h.pose; return this.joints.map(([leg, knee]) => { const go = ({ at, length: L, bend: b, side: s }) => { const x = q[at], y = q[at + 1], z = q[at + 2], a = Math.hypot(x, y, z); if (a < 1e-6) return [0, 0]; const S = Math.sin(a) / a, C = (1 - Math.cos(a)) / (a * a), c = Math.cos(a), p = x * L[0] + y * L[1] + z * L[2], d = [L[0] * c + S * (y * L[2] - z * L[1]) + C * p * x, L[1] * c + S * (z * L[0] - x * L[2]) + C * p * y, L[2] * c + S * (x * L[1] - y * L[0]) + C * p * z], on = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return [Math.atan2(on(b), on(L)) * DEG, Math.asin(Math.max(-1, Math.min(1, on(s)))) * DEG]; }; const [hip, out] = go(leg); return { hip, out, knee: go(knee)[0] }; });
   }
+  /** The same for a top. It hangs on the trunk, so what counts is how near thigh and belly are: whoever bends the back over the lap closes that angle as well, and without this the lap came through the front of the hem. */
+  lap(angles) {
+    const I = this.h.jointIndex, q = this.h.pose, X = this.h.a.axes, lean = Math.max(0, ['spine_1', 'spine_2'].reduce((s, n) => { const j = I[n]; return s + q[j * 3] * X[j * 9] + q[j * 3 + 1] * X[j * 9 + 1] + q[j * 3 + 2] * X[j * 9 + 2]; }, 0)) * DEG;
+    return lean ? angles.map(a => ({ ...a, hip: a.hip + lean * Math.max(0, Math.min(1, (a.hip - 45) / 45)) })) : angles;
+  }
   straight(angles) { return angles.every(a => Math.abs(a.hip) < .1 && Math.abs(a.out) < .1 && Math.abs(a.knee) < .1); }
   /** Weight of every layer: how near its angles are, for both legs together their product. */
   weights(item, angles) {
@@ -103,9 +108,9 @@ export class Bend {
   }
   /** What has to be skinned once more in this frame, with the values for the shader. Nothing while the legs are straight. */
   frame(dt) {
-    const angles = this.angles(), out = []; this.frames++; if (this.straight(angles)) { this.settle(); return out; }
+    const angles = this.angles(), lap = this.lap(angles), out = []; this.frames++; if (this.straight(angles)) { this.settle(); return out; }
     this._fitted(); for (const g of [null, ...this.h.extras]) {
-      const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, angles), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
+      const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, g?.def?.kind === 'top' ? lap : angles), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
       it.amount = Math.min(1, it.amount + dt / FADE); L.forEach((l, k) => { U[k * 2] = w[l] * it.amount * it.layers[l].scale; U[k * 2 + 1] = l; }); it.g = g; it.U = { tBend: it.tex, uBend: U, uN: it.uN, uRow: (it.off >> 9) + it.y0 }; it.vp = [0, it.U.uRow, W, it.rows]; out.push(it);
     } return out;
   }
