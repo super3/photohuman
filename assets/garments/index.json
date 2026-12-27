@@ -215,7 +215,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "sneakers": {
 "kind": "shoes",
@@ -714,7 +715,8 @@
 }
 }
 },
-"rig": 1
+"rig": 1,
+"bend": 1
 },
 "turtleneck": {
 "kind": "top",

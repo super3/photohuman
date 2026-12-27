@@ -57,9 +57,9 @@ export async function create(engine) {
       return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit, bends: m.bend && (() => lies(`${base}${id}_bend.bin`, m)) /* how it lies at bent legs, asked for by src/core/bend.js when it is needed */ };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
-  /** The file of tools/bake_folds.py: length of the description, description, numbers. One that the browser still holds from before an update is fetched again. */
+  /** The file of tools/bake_folds.py: length of the description, description, numbers. Which points take part is a bit for each; bend.js wants their numbers. A file that the browser still holds from before an update is fetched again. */
   async function lies(url, m) {
-    const read = b => { const k = new Uint32Array(b, 0, 1)[0], meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, k))); return { meta, buf: b.slice(4 + k) }; }, fits = f => f.meta.n === m.n && f.meta.stance === m.stance; let f = read(await fetchBytes(url));
+    const read = b => { const k = new Uint32Array(b, 0, 1)[0], meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, k))), d = new Uint8Array(b, 4 + k), who = meta.lists.map(a => { const o = []; for (let i = 0; i < meta.n; i++) if (d[a + (i >> 3)] >> (i & 7) & 1) o.push(i); return o; }), at = []; let s = 0; for (const o of who) { at.push(s); s += o.length * 2; } const buf = new Uint8Array(s + d.length); new Uint16Array(buf.buffer, 0, s / 2).set(who.flat()); buf.set(d, s); for (const L of meta.layers) { L.n = who[L.list].length; L.at = at[L.list]; L.d += s; } return { meta, buf: buf.buffer }; }, fits = f => f.meta.n === m.n && f.meta.stance === m.stance; let f = read(await fetchBytes(url));
     if (!fits(f)) { f = read(await (await fetch(url, { cache: 'reload' })).arrayBuffer()); if (!fits(f)) throw new Error('made for another version of this garment'); } return f;
   }
   /** Frees what has not been worn for longest, except the last few pieces. */
@@ -78,8 +78,8 @@ export async function create(engine) {
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
   function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
-  /** What trousers hide once legs move: all skin from the thighs to the belt, also the few points between the legs that no cloth lies on (they would hang out of a long stride), but none within a hand's breadth of the hem, which rises when a knee bends. */
-  function legs(hid) { const { skinIdx: I, skinWgt: V } = human.a, T = human.template; return hid.map((h, i) => { const y = T[i * 3 + 1]; if (y < .25) return 0; if (h || y < .45 || y > .95 || i < human.nHead) return h; let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (human.isArm[I[k]]) w += V[k]; return +(w < 80); }); }
+  /** What trousers hide once legs move: all skin from the thighs to the belt, also the few points between the legs that no cloth lies on (they would hang out of a long stride), but none within a hand's breadth of the hem, which rises when a knee bends (with shoes on they hide it there) */
+  function legs(hid) { const { skinIdx: I, skinWgt: V } = human.a, T = human.template; return hid.map((h, i) => { const y = T[i * 3 + 1]; if (y < .15) return 0; if (h || y < .45 || y > .95 || i < human.nHead) return h; let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (human.isArm[I[k]]) w += V[k]; return +(w < 80); }); }
   /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up; on the side towards the trunk nearly down to its edge, or it shows when they swing. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. Without a top nothing moves, and the skin stays hidden as far as the waistband covers it: a raised thigh would push it through. */
   function open(hid, top) {
     if (!top) return [hid, hid];

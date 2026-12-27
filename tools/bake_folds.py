@@ -1,11 +1,11 @@
 """How clothes lie when the legs bend: assets/garments/<id>_bend.bin (`bend` in index.json says that there is one), blended in the browser by src/core/bend.js.
-   python3 tools/bake_folds.py [ids] [--cache DIR] [--again]   (trousers first, tops are laid over them; about 25 minutes of processor time for everything; what is in the cache is taken from there, --again works it out anew)
+   python3 tools/bake_folds.py [ids] [--cache DIR] [--again]   (trousers first, tops are laid over them; about 15 minutes of processor time for everything; what is in the cache is taken from there, --again works it out anew)
 The finished garment itself is the cloth. It is led from standing to the pose step by step and lies on the skin as src/core/bend.js bends it and on the shoes. Its own shape at rest is where nothing pulls: edges, folds and distances are those of the resting drape and gravity counts only as far as it has turned
 against the cloth, so standing stays exactly what it was. For each angle of the hip the knee closes in one run and the shape is kept on the way: neighbouring angles have the same folds, and blending lets them grow instead of travel. What a point lies away from plain skinning, turned back into the rest pose, is the correction.
   Creases. Skin that bends folds deep into itself at groin and knee. Cloth would be drawn in there and come out through itself. So it lies on a body whose creases are closed (Filled): what a ball of RADIUS cannot get into counts as body.
   Lap. Above LAP the front of trousers does not fold but gives way like a stretch fabric: a top lies there, and no top can hide a fold of 3 cm.
   Tops are laid over trousers and folds, over jeans and chinos at once, wherever either lies further out; only what lies below BELOW moves.
-One leg's corrections fade out across the middle of the body. What both legs raised need besides (`both`) comes from a run of its own. Worked out on the body halfway between man and woman; every build takes the same. After a change of body, trousers, tops or bend.*: run this again."""
+One leg's corrections fade out across the middle of the body. What both legs raised need besides (`both`) comes from a run of its own. Worked out on the body halfway between man and woman; every build takes the same, and src/clothes.js lifts a top where the trousers of another build would come through. After a change of body, trousers, tops or bend.*: run this again."""
 import os, sys, json, time, argparse, numpy as np, numba as nb, scipy.sparse as sp
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig, bake_rig, bake_bend as flesh
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates; from scipy.spatial import cKDTree; from scipy.sparse.linalg import splu; from scipy.spatial.transform import Rotation as Ro
@@ -16,7 +16,7 @@ SUB, FPS, RATE, HOLD = 20, 60, 90., .5                                      # st
 STRETCH, SHEAR, BEND, FRICTION, THICK = 2e-4, 2e-3, 3e-4, .3, .0035          # give of an edge along or across the cloth and slanting to it (m/N), stiffness against folding (Nm; more than denim has: with corners 16 mm apart a real fold would come out as a spike), layers of cloth stay this far apart (m)
 LAP, RADIUS, PRESS, BULGE = .76, .013, .006, (.016, .035)                   # metres: above LAP trousers lie flat, at most PRESS off the skin unless they already stood off further; how far folds beside a knee may stand out, up to 90 and at 140 degrees
 BELOW, WAIST, CLEAR = 1.04, .985, .0045                                     # tops hang freely below this; trousers go with the hips above that; room between top and trousers
-FADE, KNEES, LEAST, MOST = .02, (.50, .58), 5e-4, .1                                  # one leg's share runs out within +-FADE of the middle; `both` counts above the knees; smaller offsets are left out, larger ones do not occur (metres)
+FADE, KNEES, LEAST, MOST = .02, (.50, .58), (5e-4, 1.5e-3), (.1, .25)                                  # one leg's share runs out within +-FADE of the middle; `both` counts above the knees; smaller offsets are left out, larger ones do not occur (metres, for trousers and tops)
 r3 = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 
 # ---------- body and garments ----------
@@ -172,9 +172,9 @@ class Filled:
         """Distance (negative inside), direction outwards, and whether there is one."""
         q = ((x - s.lo) / s.h - .5).T; f = lambda *o: map_coordinates(s.f, q + np.array(o, float)[:, None], order=1, mode='nearest'); g = np.stack([f(*(.7 * e)) - f(*(-.7 * e)) for e in np.eye(3)], 1); l = np.linalg.norm(g, axis=1); return f(0, 0, 0), g / (l[:, None] + 1e-9), l > .56 * s.h
 
-def turned_back(A, e):
+def turned_back(A, e, top=False):
     """The offset at rest that comes nearest to e after skinning. Behind a closed knee thigh and shin nearly cancel each other and it would grow without end; it stays below MOST there, and nobody sees into that fold."""
-    d = np.linalg.solve(np.einsum('vki,vkj->vij', A, A) + .02 * np.eye(3), np.einsum('vki,vk->vi', A, e)[..., None])[..., 0] * 1.02; return d * np.minimum(1, MOST / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9))
+    q = .002 if top else .02; d = np.linalg.solve(np.einsum('vki,vkj->vij', A, A) + q * np.eye(3), np.einsum('vki,vk->vi', A, e)[..., None])[..., 0] * (1 + q); return d * np.minimum(1, MOST[top] / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9))
 def lining(G, y):
     """The turned-in side of hems goes with the outside as if glued to it: it turns with it as well."""
     X, i = G.x, np.where(G.inner)[0]; o = y.copy()
@@ -184,9 +184,11 @@ def lining(G, y):
     k, w, j, near = G.glue; a = X[near] - X[j][:, None]; b = y[near] - y[j][:, None]; a, b = (e - e.mean(1, keepdims=True) for e in (a, b)); U, S, Vt = np.linalg.svd(np.einsum('nqi,nqj->nij', b, a)); f = np.sign(np.linalg.det(U @ Vt)); U[:, :, 2] *= f[:, None]; R = np.zeros((G.n, 3, 3)); R[j] = U @ Vt
     o[i] = ((y[k] + np.einsum('nqij,nqj->nqi', R[k], X[i][:, None] - X[k])) * w[..., None]).sum(1); return o
 class Drape:
-    """One garment that is led through poses. under: the trousers a top lies on."""
-    def __init__(s, id, under=()):
-        G = s.G = Garment(id); X, n, T = G.x, G.n, G.outer; s.under = under; s.top = top = G.kind == 'top'; e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); r = np.random.default_rng(3)
+    """One garment that is led through poses."""
+    def __init__(s, id):
+        G = s.G = Garment(id); X, n, T = G.x, G.n, G.outer; s.top = top = G.kind == 'top'; s.under = [Garment(k) for k in ('jeans', 'chinos')] if top else []; 
+        for g in s.under: g.bend = read(g.id)
+        e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); r = np.random.default_rng(3)
         area = np.linalg.norm(np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]), axis=1) / 2; m = np.zeros(n); [np.add.at(m, T[:, k], area / 3 * .42) for k in range(3)]; s.w = 1 / np.maximum(m, np.median(m) * .15); s.w[(X[:, 1] > (BELOW if top else WAIST)) | G.inner | G.arm] = 0; s.held = s.w == 0
         # the front of trousers above LAP gives way instead of folding, between the legs from further down
         s.soft = np.zeros(n) if top else r3(0, .06, X[:, 1] - LAP + .06 * (1 - r3(.03, .07, abs(X[:, 0])))) * r3(-.06, -.01, X[:, 2]) * ~G.inner; q = {}
@@ -208,7 +210,7 @@ class Drape:
         B = bones(pose); s.A, s.go = s.G.at(pose, B); s.bent = max([k for _, k in pose.values()] or [0]); s.up = min(1, max(0, max([h for h, _ in pose.values()] or [0]) / 35))
         s.turned = pose; s.V = carry(np.einsum('vk,kij->vij', WB[s.u], B), P[s.u] + FLESH(pose)[s.u]); s.N = normals(s.V, s.skin)
         if not s.top: s.sx = carry(np.einsum('vk,kij->vij', SHOES.w, B), SHOES.x); s.sn = normals(s.sx, SHOES.T)
-    def body(s): T = [s.V[s.skin]] + [(lambda x: x[g.outer])(g.at(s.turned)[1]) for g in s.under]; return Filled(np.concatenate(T), .03, .006, .66, 1.12) if s.top else Filled(T[0], RADIUS)
+    def body(s): T = [s.V[s.skin]] + [g.at(s.turned)[1][g.outer] for g in s.under]; return Filled(np.concatenate(T), .03, .006, .66, 1.12) if s.top else Filled(T[0], RADIUS)
     def touch(s, first=False, fill=True):
         """Where the cloth touches skin, filled body and shoe now. The first time: at rest, to keep the distances it has."""
         x, W = s.x, s.walls
@@ -235,13 +237,13 @@ class Drape:
                 if k % 2: pairs = touching(s.x, G.outer, G.x, s.soft, *s.near, *pairs, 300000)
                 up = s.A[:, :3, 1]; up = up / np.linalg.norm(up, axis=1, keepdims=True); step(s.x, s.v, s.w, s.soft * s.up, s.mean.indptr.astype(np.int64), s.mean.indices.astype(np.int64), s.mean.data, s.E, s.L, s.give, s.H, s.rest, s.stiff, s.walls, s.on, s.room, *pairs, G.outer, 9.8 * (up - [0, 1, 0]), 1 / FPS / SUB, SUB, float(np.exp(-(6 if f < n else 20) / FPS / SUB)))
                 if f >= n + hold - 20: total += s.x / 20
-            now = goal; out[i] = s.offsets(total); l = np.linalg.norm(total[s.e[:, 0]] - total[s.e[:, 1]], axis=1) / np.linalg.norm(G.x[s.e[:, 0]] - G.x[s.e[:, 1]], axis=1); print(f'  {G.id}', goal, f'largest offset {np.linalg.norm(out[i], axis=1).max() * 1e3:.0f} mm, stretched by {100 * np.maximum(l - 1, 0).mean():.1f} %, still moving {np.linalg.norm(s.v, axis=1).mean() * 1e3:.1f} mm/s', flush=True)
+            now = goal; out[i] = s.offsets(total); l = np.linalg.norm(total[s.e[:, 0]] - total[s.e[:, 1]], axis=1) / np.linalg.norm(G.x[s.e[:, 0]] - G.x[s.e[:, 1]], axis=1); print(f'  {G.id}', goal, f'largest offset {np.linalg.norm(out[i], axis=1).max() * 1e3:.0f} mm, stretched by {100 * np.maximum(l - 1, 0).mean():.1f} %, still moving {np.linalg.norm(s.v, axis=1).mean() * 1e3:.1f} mm/s, at most {(s.keep1 + s.lift - s.filled(total)[0])[~s.held].max() * 1e3:.1f} mm too deep', flush=True)
         return out
     def offsets(s, x):
         """From places in the pose to offsets at rest. Corners as small as the mesh are rounded off, larger shapes stay; the turned-in side of hems goes with the outside."""
         y = x.copy(); free = ~s.held
         for k in (.5, -.45) * 2: y[free] += k * ((s.mean @ y) - y)[free]
-        return turned_back(s.A[:, :3, :3], lining(s.G, y) - carry(s.A, s.G.x))
+        return turned_back(s.A[:, :3, :3], lining(s.G, y) - carry(s.A, s.G.x), s.top)
 
 # ---------- what is worked out, and what the browser gets ----------
 def runs(kind):
@@ -262,26 +264,28 @@ def layers(kind, x, R):
         o.append(('both', a[0], None, d * r3(*KNEES, x[:, 1])[:, None] if kind == 'bottom' else d))      # it lies above the knees and hardly changes with them, so the hips alone say how much it counts
     return o
 def write(id, L, folder=A + '/garments'):
-    """The file: length of the description (Uint32), the description as JSON, the numbers. Layers of the same leg share one list of points unless few of them take part."""
-    kind, n = INDEX[id]['kind'], INDEX[id]['n']; H, K = (HIP, KNEE) if kind == 'bottom' else (TOP_HIP, (0,)); b = bytearray(); out = []; made = {}; far = [np.linalg.norm(l[3], axis=1) > LEAST for l in L]; lists = {}
+    """The file: length of the description (Uint32), the description as JSON, the numbers. Layers of the same leg share one list of points unless few of them take part; a list is a bit for every point of the garment."""
+    kind, n = INDEX[id]['kind'], INDEX[id]['n']; H, K = (HIP, KNEE) if kind == 'bottom' else (TOP_HIP, (0,)); b = bytearray(); out = []; made = {}; where = []; least = LEAST[kind == 'top']; L = [(*l[:3], l[3] * r3(least, 3 * least, np.linalg.norm(l[3], axis=1))[:, None]) for l in L] if kind == 'top' else L; far = [np.linalg.norm(l[3], axis=1) > least for l in L]; lists = {}
     for (leg, h, k, d), f in zip(L, far):
         if d.tobytes() in made: out.append(dict(made[d.tobytes()], hip=H.index(h))); continue      # a top does not change any more beyond 90 degrees of one leg
         u = np.where(np.any([g for l, g in zip(L, far) if l[0] == leg], 0))[0]; own = np.where(f)[0]; few = 3 * len(u) > 5 * len(own); u = own if few else u; at = None if few else lists.get(leg)
-        if at is None: b += b'\0' * (len(b) % 2); at = len(b); b += u.astype(np.uint16).tobytes()
+        if at is None: at = len(where); where.append(len(b)); b += np.packbits(np.isin(np.arange(n), u), bitorder='little').tobytes()
         if not few: lists[leg] = at
-        scale = float(f'{np.abs(d[u]).max() / 127:.4g}'); out.append(dict(leg=leg, hip=H.index(h), knee=None if k is None else K.index(k), out=None, scale=scale, n=len(u), at=at, d=len(b))); b += np.clip(np.round(d[u] / scale), -127, 127).astype(np.int8).tobytes(); made[d.tobytes()] = out[-1]
-    m = dict(format=1, stance=INDEX[id]['stance'], n=n, hip=[*H], knee=[*K], out=[0], layers=out); j = json.dumps(m, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(f'{folder}/{id}_bend.bin', 'wb').write(np.uint32(len(j)).tobytes() + j + b); print(f'{id}_bend.bin: {(4 + len(j) + len(b)) / 1e3:.0f} KB, {len(out)} layers of {min(l["n"] for l in out)} to {max(l["n"] for l in out)} points', flush=True)
-def read(id, folder=A + '/garments'): b = open(f'{folder}/{id}_bend.bin', 'rb').read(); k = int(np.frombuffer(b, np.uint32, 1)[0]); return Layers(json.loads(b[4:4 + k]), b[4 + k:], INDEX[id]['n'])
+        scale = float(f'{np.abs(d[u]).max() / 127:.4g}'); out.append(dict(leg=leg, hip=H.index(h), knee=None if k is None else K.index(k), out=None, scale=scale, list=at, d=len(b))); b += np.clip(np.round(d[u] / scale), -127, 127).astype(np.int8).tobytes(); made[d.tobytes()] = out[-1]
+    m = dict(format=1, stance=INDEX[id]['stance'], n=n, hip=[*H], knee=[*K], out=[0], lists=where, layers=out); j = json.dumps(m, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(f'{folder}/{id}_bend.bin', 'wb').write(np.uint32(len(j)).tobytes() + j + b); print(f'{id}_bend.bin: {(4 + len(j) + len(b)) / 1e3:.0f} KB, {len(out)} layers of {min(f.sum() for f in far)} to {max(f.sum() for f in far)} points', flush=True)
+def read(id, folder=A + '/garments'):
+    """As lies() in src/clothes.js does it: lists of bits become lists of numbers."""
+    b = open(f'{folder}/{id}_bend.bin', 'rb').read(); k = int(np.frombuffer(b, np.uint32, 1)[0]); m, b = json.loads(b[4:4 + k]), b[4 + k:]; u = [np.where(np.unpackbits(np.frombuffer(b, np.uint8, (m['n'] + 7) // 8, a), bitorder='little'))[0].astype(np.uint16).tobytes() for a in m['lists']]; at = np.cumsum([0] + [len(x) for x in u]).tolist()
+    for l in m['layers']: l.update(n=len(u[l['list']]) // 2, at=at[l['list']], d=l['d'] + at[-1])
+    return Layers(m, b''.join(u) + b, m['n'])
 def solve(id, cache, again=False, only=None):
     """All runs of a garment, from the cache where they are."""
-    g = INDEX[id]; under = []; R = {}; D = None
-    if g['kind'] == 'top':
-        for t in ('jeans', 'chinos'): q = Garment(t); q.bend = read(t); under.append(q)
+    g = INDEX[id]; R = {}; D = None
     for name, path in runs(g['kind']).items():
         if only and name not in only: continue
         f = f'{cache}/{id}_{name}.npy'
         if os.path.exists(f) and not again: R[name] = np.load(f); continue
-        D = D or Drape(id, under); t = time.process_time(); q = D.run(path); R[name] = np.array([q[i] for i in range(len(path))]); np.save(f, R[name].astype(np.float32)); print(f'  {id} {name}: {time.process_time() - t:.0f} s', flush=True)
+        D = D or Drape(id); t = time.process_time(); q = D.run(path); R[name] = np.array([q[i] for i in range(len(path))]); np.save(f, R[name].astype(np.float32)); print(f'  {id} {name}: {time.process_time() - t:.0f} s', flush=True)
     return R
 if __name__ == '__main__':
     q = argparse.ArgumentParser(); q.add_argument('ids', nargs='*'); q.add_argument('--cache', default='/tmp/folds'); q.add_argument('--again', action='store_true'); q.add_argument('--only', help='runs to do now, e.g. left90,both; nothing is written'); a = q.parse_args(); os.makedirs(a.cache, exist_ok=True); order = {'bottom': 0, 'top': 1}

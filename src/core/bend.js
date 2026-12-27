@@ -3,7 +3,7 @@
 import { W, SKIN, fetchBytes } from './human.js';
 import { texture, freeTex, Program, FULL_VS, download } from './gl.js';
 export const MOST = 12;                      // layers that can add to one vertex at a time
-const DEG = 180 / Math.PI, FADE = .3, LEAST = .002, SIDES = ['left', 'right'], NEXT = 2e-3;   // seconds until corrections that have just arrived count in full; weight below which a layer is left out; metres below which a garment does not take part
+const DEG = 180 / Math.PI, FADE = .3, LEAST = .002, SIDES = ['left', 'right'], NEXT = 2e-3, WIDE = 15;   // seconds until corrections that have just arrived count in full; weight below which a layer is left out; metres below which a garment does not take part; degrees that a thigh goes outwards in the poses for which tops are lifted
 
 /** How much each angle of the list counts at x: 1 at the angle itself, 0 at its neighbours, straight in between; beyond the ends the last one stays. */
 export function hats(list, x) { const o = new Float32Array(list.length); if (x <= list[0]) o[0] = 1; else { let i = 1; while (i < list.length && x > list[i]) i++; if (i === list.length) o[i - 1] = 1; else { const t = (x - list[i - 1]) / (list[i] - list[i - 1]); o[i - 1] = 1 - t; o[i] = t; } } return o; }
@@ -45,7 +45,49 @@ export class Bend {
   /** The corrections of a garment: from its own file, which is asked for now (`bends` comes from clothes.js), or from the skin. Until they are there it follows the joints alone. */
   of(g) {
     if (g.bend) { g.bend.off = g.off; return g.bend; } if (!g.bends) return g.bend = this._bound(g);
-    if (!g.bending) { if (g.meta?.kind === 'top') this.both; /* its shader is built while the file is on its way */ g.bending = g.bends().then(({ meta, buf }) => { g.bend = this._item(meta, this._layers(meta, buf, g.n), g.off, g.n); }).catch(e => { console.warn(`bends: ${g.id}: ${e.message}`); g.bend = this._bound(g); /* better the skin's than none */ }); } return null;
+    if (!g.bending) { if (g.meta?.kind === 'top') this.both; /* its shader is built while the file is on its way */ g.bending = g.bends().then(({ meta, buf }) => { const L = this._layers(meta, buf, g.n); g.bend = this._item(meta, L, g.off, g.n); g.bend.made = L; }).catch(e => { console.warn(`bends: ${g.id}: ${e.message}`); g.bend = this._bound(g); /* better the skin's than none */ }); } return null;
+  }
+  /** A top is laid over trousers on one body (tools/bake_folds.py); on another it hangs higher or lower, and thighs would come through. Here it is lifted off the trousers of this build, for each pose it has a layer for: every point keeps the distance it has at rest, up to 3 mm, and what lies around goes along like a soft sheet. One pose at each next(), some milliseconds, so that no frame waits. */
+  *_lift(g, low) {
+    const { h } = this, a = g.bend, b = low.bend, X = h.a.axes, P = h.joints, I = h.jointIndex, n = g.n, C = .025, FAR = 1.08, R = g.ring, part = this.part ||= Uint8Array.from(h.main, j => { let k = 0; for (; j >= 0 && !k; j = h.parents[j]) k = { left_leg: 1, left_knee: 2, right_leg: 3, right_knee: 4 }[h.names[j]] || 0; return k; });
+    const five = g => { const w = new Float32Array(g.n * 5); for (let i = 0; i < g.n * 4; i++) w[(i >> 2) * 5 + part[g.skinIdx[i]]] += g.skinWgt[i] / 255; return w; }, wa = five(g), wb = five(low), near = [], some = []; for (let i = 0; i < n; i++) { let arm = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (h.isArm[g.skinIdx[k]]) arm += g.skinWgt[k]; if (arm < 50 && g.base[i * 3 + 1] < FAR) near.push(i); } for (let i = 0; i < low.n; i++) if (low.base[i * 3 + 1] > .6) some.push(i);
+    const T = []; for (let t = 0; t < low.idx.length; t += 3) { const v = [0, 1, 2].map(k => low.rGeo[low.idx[t + k]] * 3); if (v.every(o => low.base[o + 1] > .6)) T.push(...v); }
+    const turn = (j, d, v) => { if (v) d = Math.hypot(...v) * DEG; const [x, y, z] = v ? v.map(c => c / d * DEG) : X.subarray(j * 9, j * 9 + 3), s = Math.sin(d / DEG), c = Math.cos(d / DEG), t = 1 - c, m = [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c], p = P.subarray(j * 3, j * 3 + 3); return [...m, ...[0, 1, 2].map(k => p[k] - m[k * 3] * p[0] - m[k * 3 + 1] * p[1] - m[k * 3 + 2] * p[2])]; };
+    const after = (a, b) => { const o = []; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) o.push(a[i * 3] * b[k] + a[i * 3 + 1] * b[3 + k] + a[i * 3 + 2] * b[6 + k]); for (let i = 0; i < 3; i++) o.push(a[i * 3] * b[9] + a[i * 3 + 1] * b[10] + a[i * 3 + 2] * b[11] + a[9 + i]); return o; }, still = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+    /* places of the listed points with these layers and bones, and their matrices */
+    const put = (g, w, list, layers, on, bones) => {
+      const o = new Float32Array(g.n * 3), M = new Float32Array(g.n * 9), S = h.rest, q = g.off * 3, m = new Float64Array(12); for (const i of list) { const v = i * 3; o[v] = S[q + v]; o[v + 1] = S[q + v + 1]; o[v + 2] = S[q + v + 2]; } for (const [l, f] of on) { const { d, scale } = layers[l], e = f * scale; for (const i of list) { const v = i * 3; o[v] += e * d[v]; o[v + 1] += e * d[v + 1]; o[v + 2] += e * d[v + 2]; } }
+      for (const i of list) { const v = i * 3, x = o[v], y = o[v + 1], z = o[v + 2]; m.fill(0); for (let b = 0; b < 5; b++) { const f = w[i * 5 + b], B = bones[b]; if (f) for (let k = 0; k < 12; k++) m[k] += f * B[k]; } for (let k = 0; k < 3; k++) o[v + k] = m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] * z + m[9 + k]; for (let k = 0; k < 9; k++) M[i * 9 + k] = m[k]; } return [o, M];
+    };
+    let inner = null; const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512, L = new Int32Array(4096), Q = new Float64Array(4096);
+    /* how far each point x of the top is off the trousers y, and which way that is */
+    const off = (x, y) => {
+      const N = new Float32Array(low.n * 3), H = new Map(), D = new Float32Array(n).fill(1), O = new Float32Array(n * 3); for (let t = 0; t < T.length; t += 3) { const a = T[t], b = T[t + 1], c = T[t + 2], p = y[b] - y[a], q = y[b + 1] - y[a + 1], r = y[b + 2] - y[a + 2], u = y[c] - y[a], v = y[c + 1] - y[a + 1], w = y[c + 2] - y[a + 2], A = q * w - r * v, B = r * u - p * w, E = p * v - q * u; N[a] += A; N[a + 1] += B; N[a + 2] += E; N[b] += A; N[b + 1] += B; N[b + 2] += E; N[c] += A; N[c + 1] += B; N[c + 2] += E; }
+      inner ||= Uint8Array.from({ length: low.n }, (_, i) => { let s = 0; for (let k = 0; k < 3; k++) { let p = y[i * 3 + k]; for (let c = i * 4; c < i * 4 + 4; c++) p -= low.bindWgt[c] * h.rest[low.bindIdx[c] * 3 + k]; s += p * N[i * 3 + k]; } return +(s < 0); });   // the turned-in side of the waistband looks at the skin
+      for (const i of some) { if (inner[i]) continue; const o = i * 3, l = Math.hypot(N[o], N[o + 1], N[o + 2]) || 1; for (let k = 0; k < 3; k++) N[o + k] /= l; const c = key(Math.floor(y[o] / C), Math.floor(y[o + 1] / C), Math.floor(y[o + 2] / C)); let L = H.get(c); if (!L) H.set(c, L = []); L.push(o); }
+      for (const i of near) {
+        const o = i * 3, px = x[o], py = x[o + 1], pz = x[o + 2], u = Math.floor(px / C), v = Math.floor(py / C), w = Math.floor(pz / C); let e = 0, m = 9; for (let a = u - 1; a <= u + 1; a++) for (let b = v - 1; b <= v + 1; b++) for (let c = w - 1; c <= w + 1; c++) { const c1 = H.get(key(a, b, c)); if (c1) for (let k = 0; k < c1.length; k++) { const p = c1[k], d = (y[p] - px) ** 2 + (y[p + 1] - py) ** 2 + (y[p + 2] - pz) ** 2; L[e] = p; Q[e++] = d; if (d < m) m = d; } }
+        if (!e) continue; let s = 0, f = 0, nx = 0, ny = 0, nz = 0; for (let k = 0; k < e; k++) { if (Q[k] > m + 5e-4) continue; const p = L[k], q = Math.exp((m - Q[k]) / 1.2e-4), a = N[p], b = N[p + 1], c = N[p + 2]; s += q; f += q * ((px - y[p]) * a + (py - y[p + 1]) * b + (pz - y[p + 2]) * c); nx += q * a; ny += q * b; nz += q * c; } const l = Math.hypot(nx, ny, nz) || 1; D[i] = f / s; O[o] = nx / l; O[o + 1] = ny / l; O[o + 2] = nz / l;
+      } return [D, O];
+    };
+    const bones0 = Array(5).fill(still), keep = off(put(g, wa, near, [], [], bones0)[0], put(low, wb, some, [], [], bones0)[0])[0].map(d => Math.max(.001, Math.min(d, .003))), layers = a.made.map(L => ({ ...L })), m = { ...a.m, out: [0, WIDE] }; yield;
+    for (const out of [0, 1]) for (const legs of [[1, 0], [0, 1], [1, 1]]) for (const [at, hip] of m.hip.entries()) {   // knees apart: only what has to be lifted besides, as a layer of its own
+      let L = layers.find(l => l.hip === at && l.leg === (legs[0] ? legs[1] ? 'both' : 'left' : 'right')); if (!L || hip <= 0) continue; if (out) layers.push(L = { ...L, out, scale: 0, d: new Int8Array(n * 3) }); const angles = legs.map(l => ({ hip: hip * l, out: WIDE * out * l, knee: hip * l })), bones = [still]; SIDES.forEach((s, k) => { const j = I[s + '_leg'], w = angles[k].out, t = w ? turn(j, 0, this.h.turnOf(s + '_leg', [angles[k].hip / DEG, w / DEG, 0])) : turn(j, angles[k].hip); bones.push(t, after(t, turn(I[s + '_knee'], angles[k].knee))); });
+      for (let round = 0; round < 3; round++) {   // again if something is still inside: where thighs meet the belly what is moved can meet the next thing
+      const on = (m, layers) => Array.from(this.weights({ m, layers, w: new Float32Array(layers.length) }, angles), (f, l) => [l, f]).filter(([, f]) => f > LEAST), [x, M] = put(g, wa, near, layers, on(m, layers), bones), [y] = put(low, wb, some, b.made, on(b.m, b.made), bones), [D, O] = off(x, y), u = new Float32Array(n * 3), need = near.filter(i => D[i] < keep[i] - 1e-4); if (!need.some(i => !round || D[i] < 0)) { yield; break; }
+
+        let far = need, box = new Uint8Array(n); for (const i of need) box[i] = 1; for (let r = 0; r < 12 && far.length; r++) { const next = []; for (const i of far) for (let k = i * 8; k < i * 8 + 8; k++) if (!box[R[k]]) { box[R[k]] = 1; next.push(R[k]); } far = next; } const around = near.filter(i => box[i]);
+        for (let r = 0; r < 40; r++) { for (const i of around) { let p = 0, q = 0, s = 0; for (let k = i * 8; k < i * 8 + 8; k++) { const j = R[k] * 3; p += u[j]; q += u[j + 1]; s += u[j + 2]; } const v = i * 3; u[v] = p * .122; u[v + 1] = q * .122; u[v + 2] = s * .122; } for (const i of need) { const o = i * 3, f = keep[i] - D[i] - u[o] * O[o] - u[o + 1] * O[o + 1] - u[o + 2] * O[o + 2]; if (f > 0) { u[o] += f * O[o]; u[o + 1] += f * O[o + 1]; u[o + 2] += f * O[o + 2]; } } }
+        const e = Float32Array.from(L.d, v => v * L.scale); let most = 0; for (const i of around) { const o = i * 3, k = i * 9, p = u[o], q = u[o + 1], r = u[o + 2], a = M[k], b = M[k + 1], c = M[k + 2], d = M[k + 3], f = M[k + 4], m = M[k + 5], s = M[k + 6], t = M[k + 7], v = M[k + 8], A = f * v - m * t, B = m * s - d * v, E = d * t - f * s, z = a * A + b * B + c * E; if (z < .05) continue; e[o] += (A * p + (c * t - b * v) * q + (b * m - c * f) * r) / z; e[o + 1] += (B * p + (a * v - c * s) * q + (c * d - a * m) * r) / z; e[o + 2] += (E * p + (b * s - a * t) * q + (a * f - b * d) * r) / z; }
+        for (const v of e) if (v > most) most = v; else if (-v > most) most = -v; L.scale = most / 127; L.d = Int8Array.from(e, v => Math.round(v / L.scale)); yield;
+      }
+    }
+    const it = this._item(m, layers.filter(l => l.scale), g.off, n); it.made = a.made; it.amount = a.amount; a.free(); g.bend = it;
+  }
+  /** Has the top lifted once clothes and shape have not changed for a frame; `all`: now and to the end. */
+  _fitted(all) {
+    const worn = k => this.h.extras.find(g => g.bend?.made && g.def?.kind === k), top = worn('top'), low = worn('bottom'), now = top && low && this.h.shapeVersion + low.id; if (!now || top.lifted === now) return; if (this.last !== now) { this.last = now; this.job = null; if (!all) return; }
+    this.job ||= this._lift(top, low); let r; do r = this.job.next(); while (all && !r.done); if (r.done) { this.job = null; top.lifted = now; }
   }
   /** Angles of both legs in degrees, as Human.move() means them: how far the thigh goes forwards and outwards from where it stands, how far the knee closes. */
   angles() {
@@ -59,7 +101,7 @@ export class Bend {
   /** What has to be skinned once more in this frame, with the values for the shader. Nothing while the legs are straight. */
   frame(dt) {
     const angles = this.angles(), out = []; this.frames++; if (this.straight(angles)) { this.settle(); return out; }
-    for (const g of [null, ...this.h.extras]) {
+    this._fitted(); for (const g of [null, ...this.h.extras]) {
       const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, angles), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
       it.amount = Math.min(1, it.amount + dt / FADE); L.forEach((l, k) => { U[k * 2] = w[l] * it.amount * it.layers[l].scale; U[k * 2 + 1] = l; }); it.g = g; it.U = { tBend: it.tex, uBend: U, uN: it.uN, uRow: (it.off >> 9) + it.y0 }; it.vp = [0, it.U.uRow, W, it.rows]; out.push(it);
     } return out;
@@ -72,7 +114,7 @@ export class Bend {
   /** What is there counts in full from now on: nobody sees the change, or a finished picture is wanted. */
   settle() { this.body.amount = 1; for (const g of this.h.extras) if (g.bend) g.bend.amount = 1; }
   /** Resolves when everything the present clothes need has arrived. */
-  async ready() { if (this.straight(this.angles())) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); this.settle(); }
+  async ready() { if (this.straight(this.angles())) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); this._fitted(true); this.settle(); }
   /** Skinning of a top that moves (src/cloth) and has corrections as well. */
   get both() { return this.pBoth ||= new Program(this.h.gl, 'skinning of moving cloth at bent legs', FULL_VS, SKIN, { BEND: MOST, CLOTH: 1 }); }
 }
