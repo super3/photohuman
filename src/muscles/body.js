@@ -36,7 +36,7 @@ export class Body {
   async _slices(it) { let t = performance.now(), s; while (!(s = it.next()).done) if (performance.now() - t > 12) { await new Promise(r => setTimeout(r, 4)); t = performance.now(); } return s.value; }
   // ---- on the graphics chip ----
   async _make() {
-    const { gl, an } = this, h = this.rows = Math.ceil(an.n / W), bufs = this.bufs = [], tex = (k, fmt, d) => { this[k] = texture(gl, W, h, fmt, d); return new Promise(r => setTimeout(r)); /* one after the other, so that the picture goes on */ }, buf = (t, d) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); bufs.push(b); };
+    let t = performance.now(); const { gl, an } = this, h = this.rows = Math.ceil(an.n / W), bufs = this.bufs = [], tex = async (k, fmt, d) => { this[k] = texture(gl, W, h, fmt, d); if (performance.now() - t > 6) { await new Promise(r => setTimeout(r)); t = performance.now(); } /* the picture goes on in between */ }, buf = (t, d) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); bufs.push(b); };
     await tex('tIdx', 'RGBA8UI', an.idx); await tex('tWgt', 'RGBA8', an.wgt); await tex('tDir', 'RG8', an.dir); await tex('tRest', 'RGBA32F', this.places); this.rt = [0, 1].map(() => target(gl, W, h, ['RGBA32F', 'RGBA16F']));
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); buf(gl.ARRAY_BUFFER, an.look); for (const [l, n, t, o] of [[0, 2, 'SHORT', 0], [1, 4, 'UNSIGNED_BYTE', 4], [2, 4, 'UNSIGNED_BYTE', 8]]) { gl.enableVertexAttribArray(l); l === 2 ? gl.vertexAttribIPointer(l, n, gl[t], 12, o) : gl.vertexAttribPointer(l, n, gl[t], l === 1, 12, o); }
     buf(gl.ELEMENT_ARRAY_BUFFER, an.tri); gl.bindVertexArray(null); this.set = this.fresh = true;

@@ -16,8 +16,8 @@ export class Look {
   get weak() { return this.e.params.hairSamples < 4; }
   /** Resolves when the next frame can show it without waiting. */
   async ready() {
-    await this.body.ready(); if (this.done) return; const gl = this.e.gl, X = gl.getExtension('KHR_parallel_shader_compile'), nap = ms => new Promise(r => setTimeout(r, ms));
-    for (const p of this.programs) { while (X && !gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR)) { if (gl.isContextLost()) throw new Error('graphics context lost'); await nap(20); } p.finish(); await nap(0); } this.done = true;
+    await this.body.ready(); if (this.done) return; const gl = this.e.gl, X = gl.getExtension('KHR_parallel_shader_compile'), nap = ms => new Promise(r => setTimeout(r, ms)); let t = performance.now();
+    for (const p of this.programs) { while (X && !gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR)) { if (gl.isContextLost()) throw new Error('graphics context lost'); await nap(20); } p.finish(); if (performance.now() - t > 8) { await nap(0); t = performance.now(); } } this.done = true; // the picture goes on in between
   }
   show(view, now) {
     const { e } = this, from = this.view; if (view === from) return; clearTimeout(this.timer); if (!e.inside) { this.mats.forEach(m => e.addMaterial(m)); e.inside = this; this.body.fresh = true; this.was = null; } this.view = e.view = view; if (e.frameNo) this.body.pose(view === 'skin' ? from : view);
