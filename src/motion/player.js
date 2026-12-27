@@ -26,7 +26,7 @@ export class Player {
   /** At rest, facing the front, no way gone. */
   reset() {
     this.mode = 'stand'; this.id = 'stand'; this.phase = this.speed = this.weight = this.yaw = 0; this.ended = false; this.aim = null; this.queue = []; this.clip = null; this.leaving = false; this.free = false; this.fresh = this.offOn = false; this.wantUp = 0; for (const a of [this.pose, this.root, this.out, this.last, this.vel, this.off, this.offV, this.went, this.place, this.arm, this.look, this.up, this.effort]) a.fill(0);
-    this.g = { phi: 0, from: 0, to: 0, a: 0, s: 0, prep: -1, first: 0, k: 0, last: false, A: { a: 0, d: 0, s: 0, r: 1, yaw: 0, b: 0 }, B: null }; this._rest();
+    this.g = { phi: 0, from: 0, to: 0, a: 0, s: 0, prep: -1, first: 0, k: 0, last: false, A: { a: 0, d: 0, s: 0, r: 1, yaw: 0, b: 0 }, B: null, M: null }; this._rest();
   }
   _rest() { for (const f of this.feet) { f.down = f.heel = f.ball = f.toe = true; f.flat = f.set = 1; f.u = f.tip = 0; } }
   /** Movements to choose from: loops of one family are one entry, with their speeds. */
@@ -57,29 +57,32 @@ export class Player {
   /** Where in the half turn that belongs to a side its foot leaves the floor. */
   _leave(side) { let x = 0; this._mix(this.g.s); for (const n of this.nodes) if (n.w) x += n.w * (n.on[side][4] - 1 - side * .5); /* the left one lands at .5 and is up again by 1.09 */ return clamp(x, .01, .3); }
   /** Reads the plan for the step that begins now. */
-  _begin() { const g = this.g; this.queue = this.plan?.() || []; g.B = this._full(g.A, this.queue.shift()); g.last = g.B.a <= 0 && !this.queue.length; this.stepNo++; }
+  _begin(keep = false) { const g = this.g; this.queue = this.plan?.() || []; g.B = this._full(g.A, this.queue.shift()); g.M = keep ? g.M : null; g.last = g.B.a <= 0 && !this.queue.length; this.stepNo++; }
   _full(A, B) { return B ? { x: 0, z: 0, in: true, out: true, b: B.a > 0 ? 1 : 0, ...B } : { ...A, x: 0, z: 0, in: false, out: false }; }
-  /** The step that is on the way is planned again from here. */
-  replan() { const g = this.g, q = this._now; g.A = { a: q.a, d: q.d, s: q.s, r: q.r, yaw: q.yaw, b: q.b }; g.from = g.phi; this._begin(); }
+  /** The step that is on the way is planned again from here; what is changing goes on from the speed it has. */
+  replan() { const g = this.g, q = this._now, M = {}, h = .004, l = (g.to - g.phi) / h, a = this._at(g.phi - h, {}), k = this._part(g.phi, g.B, g.from, g.to) - this._part(g.phi - h, g.B, g.from, g.to), j = this._slope(g.phi, g.from, g.to) - this._slope(g.phi - h, g.from, g.to); this._at(g.phi, q); for (const n of CH) M[n] = (q[n] - a[n]) * l; for (const n of ['x', 'z']) M[n] = (g.B[n] * k + (g.M ? g.M[n] * j : 0)) * l; g.M = M; g.A = { a: q.a, d: q.d, s: q.s, r: q.r, yaw: q.yaw, b: q.b }; g.from = g.phi; this._begin(true); }
+  _slope(phi, from, to) { const u = clamp((phi - from) / (to - from), 0, 1); return u * (1 - u) * (1 - u); }
   /** How far a step has come at a phase, 0 to 1: it begins and ends softly, or passes on what it has to the next one. */
   _part(phi, B, from, to) { const u = clamp((phi - from) / (to - from), 0, 1), u2 = u * u, u3 = u2 * u; return 3 * u2 - 2 * u3 + (B.in ? 0 : u3 - 2 * u2 + u) + (B.out ? 0 : u3 - u2); }
-  _at(phi, o, A = this.g.A, B = this.g.B, from = this.g.from, to = this.g.to) { const k = this._part(phi, B, from, to); for (const n of CH) o[n] = A[n] + (B[n] - A[n]) * k; return o; }
+  _at(phi, o, A = this.g.A, B = this.g.B, from = this.g.from, to = this.g.to) { const k = this._part(phi, B, from, to), M = B === this.g.B ? this.g.M : null; for (const n of CH) o[n] = A[n] + (B[n] - A[n]) * k; if (M) { const h = this._slope(phi, from, to); for (const n of CH) o[n] += M[n] * h; } return o; }
   /** Metres that one turn of the loop leads on at this speed. */
   length(s) { this._mix(s); return this.stride * this.leg; }
   /** Follows steps in thought: from A at phase phi over B and the first n of the list L. Into o: way in metres, and all amounts at the end. */
   _follow(o, phi, A, B, from, to, L, n) {
-    const q = this._q ||= {}; let x = 0, z = 0; for (let k = 0; ; k++) { const N = 6, h = (to - phi) / N, p = 1 - this._part(phi, B, from, to); for (let i = 0; i < N; i++) { this._at(phi + h * (i + .5), q, A, B, from, to); const l = q.d * this.length(q.s) * h; x += l * sin(q.yaw); z += l * cos(q.yaw); } x += B.x * p; z += B.z * p; A = B; if (k >= n || A.a <= 0) break; B = this._full(A, L[k]); phi = from = to; to += .5; }
+    const q = this._q ||= {}; let x = 0, z = 0; for (let k = 0; ; k++) { const N = 6, h = (to - phi) / N, p = 1 - this._part(phi, B, from, to), M = B === this.g.B ? this.g.M : null, m = M ? this._slope(phi, from, to) : 0; for (let i = 0; i < N; i++) { this._at(phi + h * (i + .5), q, A, B, from, to); const l = q.d * this.length(q.s) * h; x += l * sin(q.yaw); z += l * cos(q.yaw); } x += B.x * p; z += B.z * p; if (M) { x -= M.x * m; z -= M.z * m; } A = B; if (k >= n || A.a <= 0) break; B = this._full(A, L[k]); phi = from = to; to += .5; }
     for (const n of CH) o[n] = A[n]; o.x = x; o.z = z; if (this.g.prep === 0) { const l = this.g.A.d * this.length(this.g.A.s) * this.rate * PREP * .325; o.x += l * sin(this.g.A.yaw); o.z += l * cos(this.g.A.yaw); } return o;
   }
   /** Where the body will be at the end of this step, or n steps later. */
   ahead(n = 0, o = this._ah ||= {}) { const g = this.g; return this._follow(o, g.phi, g.A, g.B, g.from, g.to, this.queue, n); }
+  /** One step from A to B in thought; first: the one that begins now. */
+  walk(A, B, first, o = this._wk ||= {}) { const g = this.g; return first ? this._follow(o, g.from, A, B, g.from, g.to, [], 0) : this._follow(o, 0, A, B, 0, .5, [], 0); }
   /** The same for a list of steps that begins now. */
   trace(L, o = this._tr ||= {}) { const g = this.g; return this._follow(o, g.from, g.A, this._full(g.A, L[0]), g.from, g.to, L.slice(1), L.length - 1); }
   _gait(dt) {
     const g = this.g, q = this._now; let mx = 0, mz = 0; if (g.prep >= 0) { if (!g.B) this._begin(); g.prep += dt; if (g.prep >= PREP) { dt = g.prep - PREP; g.prep = -1; } }
     if (g.prep >= 0) { this._at(g.from, q); const l = q.d * this.length(q.s) * this.rate * soft((g.prep / PREP - .35) / .65) * dt; mx = l * sin(q.yaw); mz = l * cos(q.yaw); }
     else for (let left = dt, n = 0; n < 4; n++) { // the phase goes on, over the end of a step if need be
-      this._at(g.phi, q); this._mix(q.s); const w = this.rate * q.r, d = min(left * w, g.to - g.phi), k = this._part(g.phi, g.B, g.from, g.to); this._at(g.phi + d / 2, q); const l = q.d * this.length(q.s) * d, m = this._part(g.phi + d, g.B, g.from, g.to) - k; mx += l * sin(q.yaw) + g.B.x * m; mz += l * cos(q.yaw) + g.B.z * m; g.phi += d; left -= d / w; if (g.phi < g.to - 1e-9) break;
+      this._at(g.phi, q); this._mix(q.s); const w = this.rate * q.r, d = min(left * w, g.to - g.phi), k = this._part(g.phi, g.B, g.from, g.to), M = g.M, h = M ? this._slope(g.phi + d, g.from, g.to) - this._slope(g.phi, g.from, g.to) : 0; this._at(g.phi + d / 2, q); const l = q.d * this.length(q.s) * d, m = this._part(g.phi + d, g.B, g.from, g.to) - k; mx += l * sin(q.yaw) + g.B.x * m; mz += l * cos(q.yaw) + g.B.z * m; if (M) { mx += M.x * h; mz += M.z * h; } g.phi += d; left -= d / w; if (g.phi < g.to - 1e-9) break;
       if (g.last) { this._at(g.to, q); g.A = g.B; this.mode = 'stand'; this.ended = true; break; } this._at(g.to, q); g.A = g.B; g.from = g.to; g.to += .5; g.k ^= 1; this._begin(); if (left <= 1e-9) break;
     }
     this._at(g.prep >= 0 ? g.from : g.phi, q); const { a, s, yaw, b } = q; this.yaw = yaw; this._mix(s); this.speed = this.stride * this.rate * this.leg * q.d * q.r; this.went[0] = mx; this.went[1] = mz; g.s = s; const arm = follow(this.arm, 0, a, LAG, SWING, dt); this._sample(g.phi, a, arm);
@@ -102,7 +105,7 @@ export class Player {
   _contacts(g) {
     for (const f of this.feet) { // times of the landing that began this contact, or of the one that ends this way through the air
       let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0; for (const n of this.nodes) if (n.w) { const o = n.on[f.i]; c0 += n.w * o[0]; c1 += n.w * o[1]; c2 += n.w * o[2]; c3 += n.w * o[3]; c4 += n.w * o[4]; } const len = c4 - c0, shift = c0 - (f.i ? 0 : .5); // a run lands a little after the half
-      if (f.down) { const land = f.next - 1 + shift, p = g.phi - land; if (g.prep < 0 && p >= len && !(g.last && g.k !== f.i)) { f.down = false; f.from = land + len; f.n++; } else { const q = c1 - c0, r = c2 - c0, e = .05; f.ball = p >= q - 1e-6 && p < c3 - c0; f.heel = p < r; f.toe = p >= q - 1e-6; f.tip = soft((p - r) / .06); f.flat = soft((p - q + e) / e); f.set = f.toe ? 1 - soft((p - r) / .1) : 1; f.u = 0; if (f.rest) { f.heel = f.ball = f.toe = true; f.flat = 1; f.tip = soft((p - len + .12) / .12); f.set = 1 - f.tip; } } }
+      if (f.down) { const land = f.next - 1 + shift, p = g.phi - land; if (g.prep < 0 && p >= len && !(g.last && g.k !== f.i)) { f.down = false; f.from = land + len; f.n++; } else { const q = c1 - c0, r = c2 - c0, e = .05; f.ball = p >= q - 1e-6 && p < c3 - c0; f.heel = p < r; f.toe = p >= q - 1e-6; f.tip = soft((p - r) / .06); f.flat = soft((p - q + e) / e); f.set = f.toe ? 1 - soft((p - r) / .1) : 1; f.u = 0; if (f.rest) { f.ball = f.toe = true; f.flat = 1; if (g.prep >= 0) { f.heel = true; f.tip = 0; f.set = 1; } } } }
       if (!f.down) { const to = f.next + (g.last ? 0 : shift); f.u = clamp((g.phi - f.from) / max(.05, to - f.from), 0, 1); f.heel = f.ball = f.toe = false; const e = .16; f.flat = 1 - soft(f.u / e); f.set = 0; f.to = to; if (f.u >= 1) { f.down = f.heel = true; f.ball = f.toe = false; f.flat = f.tip = 0; f.set = 1; f.next += 1; f.n++; f.rest = false; } }
     }
   }
@@ -110,7 +113,7 @@ export class Player {
   /** Begins a movement on the spot, from standing. */
   start(id) { this.clip = this.clips[id]; this.mode = 'move'; this.id = id; this.t = 0; this.way = this.rate1 = 1; this.leaving = false; this.fresh = true; this.load = this.clip.meta.load || 0; }
   /** Ends it: what has begun is finished, or taken back if that is shorter and nothing has left the floor. */
-  leave() { if (this.leaving || this.mode !== 'move') return; this.leaving = true; const c = this.clip, u = this.t / c.seconds; if (c.loop && u < .5 && this._stood(c, u)) this.way = -1.15; else if (c.loop) this.way = 1.2; }
+  leave() { if (this.leaving || this.mode !== 'move') return; this.leaving = true; const c = this.clip, u = this.t / c.seconds; if (c.loop && u < .5 && this._stood(c, u)) this.way = -clamp(u * c.seconds / 1.25, 1, 1.5); else if (c.loop) this.way = clamp((1 - u) * c.seconds / 1.25, 1, 1.5); }
   _stood(c, u) { return Object.values(c.meta.planted).every(P => P.some(([a, b]) => a <= .001 && b >= u)); }
   _pick(c, u, P, R, E) { const o = c.buf; c.sample(clamp(u, 0, c.loop ? 9 : 1) * c.seconds, o); for (let k = 0; k < 3; k++) R[k] = o[k]; R[1] += c.rise || 0; if (c.stride) R[2] -= c.stride * u; for (let i = 0; i < this.nP; i++) P[i] = o[3 + i]; if (E) { E.fill(.03); for (let i = 0; i < c.map.length; i++) for (let k = 0; k < 2; k++) E[c.map[i] * 2 + k] = o[c.a + i * 2 + k]; } }
   _move(dt) {
@@ -130,7 +133,7 @@ export class Player {
   }
   /** Between two movements nothing is faded: how the body differs from the new one, and how fast that changes, is kept and dies away. */
   _settle(dt) {
-    const { pose: P, root: R, last: L, off: F, offV: V, vel, nP } = this; if (this.fresh) { this.fresh = false; this.offOn = true; for (let i = 0; i < nP; i += 3) { between(L, i, P, i, F, i); const l = hypot(F[i], F[i + 1], F[i + 2]), w = 4.7 / (this.isArm[i / 3] ? max(ARMS, l * .55) : max(SETTLE, l * .4)); for (let k = i; k < i + 3; k++) { V[k] = vel[k]; this.w[k] = w; } } for (let k = 0; k < 3; k++) { F[nP + k] = L[nP + k] - R[k]; V[nP + k] = vel[nP + k]; this.w[nP + k] = 4.7 / .35; } }
+    const { pose: P, root: R, last: L, off: F, offV: V, vel, nP } = this; if (this.fresh) { this.fresh = false; this.offOn = true; const N = this._N ||= new Float32Array(nP + 3), h = .01; if (this.mode === 'move') { const c = this.clip; this._pick(c, this.t / c.seconds + h / c.seconds, N, N.subarray(nP), null); for (let i = 0; i < nP + 3; i++) N[i] = (N[i] - (i < nP ? P[i] : R[i - nP])) / h; } else N.fill(0); /* how fast the new one moves */ for (let i = 0; i < nP; i += 3) { between(L, i, P, i, F, i); const l = hypot(F[i], F[i + 1], F[i + 2]), w = 4.7 / (this.isArm[i / 3] ? max(ARMS, l * .55) : max(SETTLE, l * .4)); for (let k = i; k < i + 3; k++) { V[k] = vel[k] - N[k]; this.w[k] = w; } } for (let k = 0; k < 3; k++) { F[nP + k] = L[nP + k] - R[k]; V[nP + k] = vel[nP + k] - N[nP + k]; this.w[nP + k] = 4.7 / .35; } }
     if (this.offOn) { let m = 0; for (let i = 0; i < nP + 3; i++) { const e = exp(-this.w[i] * dt), c = V[i] + this.w[i] * F[i]; F[i] = (F[i] + c * dt) * e; V[i] = (V[i] - this.w[i] * c * dt) * e; m = max(m, abs(F[i])); } for (let i = 0; i < nP; i += 3) then(P, i, F, i, P, i); for (let k = 0; k < 3; k++) R[k] += F[nP + k]; if (m < 2e-4) { this.offOn = false; F.fill(0); V.fill(0); } }
     if (dt > 0) { for (let i = 0; i < nP; i++) { vel[i] = (P[i] - L[i]) / dt; L[i] = P[i]; } for (let k = 0; k < 3; k++) { vel[nP + k] = (R[k] - L[nP + k]) / dt; L[nP + k] = R[k]; } }
   }

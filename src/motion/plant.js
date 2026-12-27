@@ -17,7 +17,7 @@ export class Plant {
     this.legs = this.ids.map((id, k) => { const [leg, knee, ankle, toe] = id.map(at), d = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), way = k ? -1 : 1, P = []; for (let i = h.nHead; i < h.nGeo; i++) if (r[i * 3 + 1] < y0 + .05 && r[i * 3] * way > 0) P.push([r[i * 3] - toe[0], r[i * 3 + 1] - toe[1], r[i * 3 + 2] - toe[2]]);
       // the few points of the sole that can touch first, whichever way the foot is tilted
       const ends = new Set(); for (let a = 0; a < 16; a++) for (const e of [.02, .12, .3, .6, 1]) { const x = cos(a * PI / 8) * e, z = sin(a * PI / 8) * e; let m = 9, q = null; for (const p of P) { const v = p[1] + x * p[0] + z * p[2]; if (v < m) { m = v; q = p; } } if (q) ends.add(q); } const sole = [...ends]; let heel = [0, 0, 9], tip = [0, 0, -9]; for (const p of P) if (p[1] < y0 - toe[1] + .012) { if (p[2] < heel[2]) heel = p; if (p[2] > tip[2]) tip = p; }
-      return { leg, knee, ankle, toe, sole: Float64Array.from(sole.flat()), heel, tip, most: max(d(leg, ankle), (d(leg, knee) + d(knee, ankle)) * STRETCH), long: d(leg, knee) + d(knee, ankle), roll: [0, 1, 2].map(c => -A[id[3] * 9 + c]) }; }); this.leg = (this.legs[0].long + this.legs[1].long) / 2;
+      return { leg, knee, ankle, toe, sole: Float64Array.from(sole.flat()), heel, tip, rest: d(leg, ankle), long: d(leg, knee) + d(knee, ankle), roll: [0, 1, 2].map(c => -A[id[3] * 9 + c]) }; }); this.leg = (this.legs[0].long + this.legs[1].long) / 2;
   }
   /** Ball of the foot, heading, pitch (toes up), roll and lift of the heel as the movement's own joints have them, seen from the origin: into o. y: height of the lowest point of the sole over the floor. */
   _own(k, P, root, yaw, o, x0 = 0, z0 = 0) {
@@ -55,20 +55,27 @@ export class Plant {
   level(c, p) { if (c.fits === this.seen) return; c.fits = this.seen; c.rise = 0; const P = this._P ||= new Float32Array(p.nP), R = this._R ||= new Float32Array(3), o = this._o; let s = 0, n = 0; this.down = 0; for (let i = 0; i < 24; i++) { p._pick(c, i / 24, P, R, null); for (let k = 0; k < 2; k++) { const w = max(0, c.buf[c.a - 9 + k * 5]); if (w < .2) continue; this._own(k, P, R, 0, o); o.lift = max(0, o.lift); this._set(k, o); s += w * (o.y - this._over(k)); n += w; } } c.rise = n ? clamp(-.7 * s / n / this.leg, -.02, .02) : 0; }
   /** One picture. p: the player, after its update. Leaves `goals` for human.feet.hold(), seen from where the person is drawn (the world has gone back by p.place), and `down`, how far the pelvis has to come down. */
   update(p, dt) {
-    this.bind(); const { T, v } = this, X = p.place[0], Z = p.place[1]; if (!this.src) { this.srcHips = p.at.hips; this.src = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(n => p.at[s + '_' + n])); } for (const n of p.nodes) this.level(n.c, p); if (p.clip) this.level(p.clip, p); this.down = 0; let need = 0;
+    this.bind(); const { T, v } = this, X = p.place[0], Z = p.place[1]; if (!this.src) { this.srcHips = p.at.hips; this.src = SIDES.map(s => ['leg', 'knee', 'foot', 'toe_base'].map(n => p.at[s + '_' + n])); } for (const n of p.nodes) this.level(n.c, p); if (p.clip) this.level(p.clip, p); this.down = 0; let need = 0; const live = p.mode === 'gait' ? min(1, p._now.a * 1.5) : p.mode === 'move' ? p.weight : 0; // standing people have straight legs; on the way they keep a little bend
     for (let k = 0; k < 2; k++) {
       const f = this.feet[k], c = p.feet[k], own = this._own(k, p.pose, p.root, p.yaw, f.own, X, Z), n = f.now, L = this.legs[k];
       if (c.down) { if (!f.down) { this._flies(k, f, own, 1, c); this._lock(k, f); f.down = true; } this._stands(k, f, own, c.flat, c.tip, c.set, c.toe); }
       else { if (f.down || f.n !== c.n) { if (f.down) this._stands(k, f, own, 1, 1, 0, true); f.down = false; const g = f.from; g.x = n.x - own.x; g.y = n.y - own.y; g.z = n.z - own.z; g.yaw = wrap(n.yaw - own.yaw); g.pitch = n.pitch - own.pitch; g.roll = n.roll - own.roll; g.lift = n.lift - max(0, own.lift); f.stamp = -1; } if (f.stamp !== p.stepNo) { f.stamp = p.stepNo; this._landing(k, p, f); } this._flies(k, f, own, c.u, c); }
-      f.n = c.n;
+      if (n.pitch < -.1) c.ball = false; // it rolls off over the toes
+      f.n = c.n; const D = max(L.long * STRETCH, L.rest + (L.long * STRETCH - L.rest) * live); if (c.down && c.set < 1) this._heels(k, f, own, D, 1 - c.set, c.toe);
       const G = this.goals[SIDES[k]]; G.ball[0] = n.x - X; G.ball[1] = n.y; G.ball[2] = n.z - Z; for (let i = 0; i < 4; i++) G.q[i] = T[8 + i]; G.lift = n.lift;
       // is the leg long enough for this?
-      rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); const ax = n.x + v[0] - own.hx, ay = n.y + v[1] - own.hy, az = n.z + v[2] - own.hz, D = L.most, flat = ax * ax + az * az, miss = -ay - sqrt(max(0, D * D - flat)); f.short = miss; need = this._most(need, miss - (c.down ? .06 * (1 - c.set) : .03)); // a heel that is coming up anyway comes up a little more instead
+      rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); const ax = n.x + v[0] - own.hx, ay = n.y + v[1] - own.hy, az = n.z + v[2] - own.hz, flat = ax * ax + az * az, miss = -ay - sqrt(max(0, D * D - flat)); f.short = miss; need = this._most(need, miss - (c.down ? 0 : .03));
     }
     this.down = follow(this.sink, 0, min(LOW, need), 22, 1, dt); return this;
   }
+  /** A heel that is coming up anyway comes up a little more where the leg would be too short. D: how long it may be. */
+  _heels(k, f, own, D, share, toe) {
+    const { T, v } = this, n = f.now, L = this.legs[k], hy = own.hy - this.sink[0], far = () => { rot(T, 12, L.ankle[0] - L.toe[0], L.ankle[1] - L.toe[1], L.ankle[2] - L.toe[2], v); return hypot(n.x + v[0] - own.hx, n.y + v[1] - hy, n.z + v[2] - own.hz); }; let d = far(); const to = D - .0005, over = this._most(0, d - to, .003); if (over <= 0) return; const goal = d - over * share, from = n.lift;
+    for (let i = 0; i < 5; i++) { const a = n.lift, h = .02; n.lift = a + h; this._set(k, n); const s = (far() - d) / h; n.lift = clamp(a + (s < -1e-3 ? (goal - d) / s : .05), from, from + .7); this._set(k, n); d = far(); if (abs(d - goal) < 1e-4) break; }
+    if (!toe) this._heel(k, f); n.y = this._over(k);
+  }
   /** The larger of two, without a corner where they meet; never under a. */
-  _most(a, b) { const d = b - a, e = .004; return d < -e ? a : d > e ? b : a + (d + e) ** 2 / (4 * e); }
+  _most(a, b, e = .004) { const d = b - a; return d < -e ? a : d > e ? b : a + (d + e) ** 2 / (4 * e); }
   /** Where the foot that is in the air comes down, as a difference to where the movement itself would put it. */
   _landing(k, p, f) {
     const c = p.feet[k], A = this._A, o = this._o, g = f.to, L = p.lands(k, this.leg); // body and pose at that moment
