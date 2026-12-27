@@ -2463,5 +2463,312 @@
 }
 },
 "rig": 1
+},
+"tank": {
+"kind": "top",
+"hem": 0.895,
+"map": "tank.jpg",
+"snug": 1,
+"stance": 3,
+"main": 5286,
+"n": 6454,
+"nr": 7714,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0219288339244397,
+"arrays": {
+"pos": {
+"shape": [
+6454,
+3
+],
+"scale": 1.6789520668496116e-05,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+6454,
+8
+],
+"dtype": "uint16",
+"off": 38724
+},
+"bindIdx": {
+"shape": [
+6454,
+4
+],
+"dtype": "uint16",
+"off": 141988
+},
+"bindWgt": {
+"shape": [
+6454,
+4
+],
+"dtype": "uint16",
+"off": 193620
+},
+"least": {
+"shape": [
+5286
+],
+"scale": 1.2817773522883785e-07,
+"dtype": "int16",
+"off": 245252
+},
+"mateIdx": {
+"shape": [
+1168,
+3
+],
+"dtype": "uint16",
+"off": 255824
+},
+"mateWgt": {
+"shape": [
+1168,
+3
+],
+"dtype": "uint16",
+"off": 262832
+},
+"turn": {
+"shape": [
+1168,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 269840
+},
+"rims": {
+"shape": [
+476
+],
+"dtype": "uint16",
+"off": 274512
+},
+"rGeo": {
+"shape": [
+7714
+],
+"dtype": "uint16",
+"off": 275464
+},
+"rUV": {
+"shape": [
+7714,
+2
+],
+"dtype": "float32",
+"off": 290892
+},
+"rTan": {
+"shape": [
+7714
+],
+"dtype": "uint16",
+"off": 352604
+},
+"rAng": {
+"shape": [
+7714,
+2
+],
+"scale": 9.587642471553325e-05,
+"dtype": "int16",
+"off": 368032
+},
+"rSeam": {
+"shape": [
+7714,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 398888
+},
+"rInfo": {
+"shape": [
+7714,
+2
+],
+"dtype": "uint8",
+"off": 429744
+},
+"idx": {
+"shape": [
+11496,
+3
+],
+"dtype": "uint16",
+"off": 445172
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 514148
+}
+}
+},
+"trunks": {
+"kind": "bottom",
+"map": "trunks.jpg",
+"snug": 1,
+"stance": 3,
+"main": 3328,
+"n": 4068,
+"nr": 5241,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 0.8420969682429859,
+"arrays": {
+"pos": {
+"shape": [
+4068,
+3
+],
+"scale": 7.793019490553373e-06,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+4068,
+8
+],
+"dtype": "uint16",
+"off": 24408
+},
+"bindIdx": {
+"shape": [
+4068,
+4
+],
+"dtype": "uint16",
+"off": 89496
+},
+"bindWgt": {
+"shape": [
+4068,
+4
+],
+"dtype": "uint16",
+"off": 122040
+},
+"least": {
+"shape": [
+3328
+],
+"scale": 1.5259254396927675e-07,
+"dtype": "int16",
+"off": 154584
+},
+"mateIdx": {
+"shape": [
+740,
+3
+],
+"dtype": "uint16",
+"off": 161240
+},
+"mateWgt": {
+"shape": [
+740,
+3
+],
+"dtype": "uint16",
+"off": 165680
+},
+"turn": {
+"shape": [
+740,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 170120
+},
+"rims": {
+"shape": [
+202
+],
+"dtype": "uint16",
+"off": 173080
+},
+"rGeo": {
+"shape": [
+5241
+],
+"dtype": "uint16",
+"off": 173484
+},
+"rUV": {
+"shape": [
+5241,
+2
+],
+"dtype": "float32",
+"off": 183968
+},
+"rTan": {
+"shape": [
+5241
+],
+"dtype": "uint16",
+"off": 225896
+},
+"rAng": {
+"shape": [
+5241,
+2
+],
+"scale": 9.58763161067557e-05,
+"dtype": "int16",
+"off": 236380
+},
+"rSeam": {
+"shape": [
+5241,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 257344
+},
+"rInfo": {
+"shape": [
+5241,
+2
+],
+"dtype": "uint8",
+"off": 278308
+},
+"idx": {
+"shape": [
+7541,
+3
+],
+"dtype": "uint16",
+"off": 288792
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 334040
+}
+}
 }
 }
