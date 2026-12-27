@@ -32,7 +32,7 @@ def check(folder,name):
         if os.path.exists(f'{folder}/{a}.json') and os.path.exists(f'{folder}/{b}.json'): x,y=at(a,fa),at(b,fb); e=np.degrees(np.abs(x[0]-y[0]).max()); q=np.abs(x[1]-y[1]).max()*1e3; say.append('%s joins %s within %.2f degrees, %.2f mm%s%s'%(a,b,e,q,ok(e,LIMIT['angle']*wide),ok(q,LIMIT['place_mm']*wide)))
     m=moves.get(name,{})
     if 'then' in m: join(name,-1,m['then'],0)
-    if 'leave' in m: E=[float(x) for x in d.get('exits',m.get('exits',[0.]))]; L=m['leave'] if isinstance(m['leave'],list) else [m['leave']]*len(E); [join(name,e,l,0,1 if l not in L[:i] else 15) for i,(e,l) in enumerate(zip(E,L))]          # exits after the first into the same way out: nearly the same pose (4 degrees), the player smooths the rest
+    if 'leave' in m: E=[float(x) for x in d.get('exits',m.get('exits',[0.]))]; L=m['leave'] if isinstance(m['leave'],list) else [m['leave']]*len(E); [join(name,e,l,0,1 if l not in L[:i] else 15) for i,(e,l) in enumerate(zip(E,L))]          # further exits into the same way out: nearly the same pose (4 degrees), the player smooths the rest
     if name in('squat_in','side_in','jump'): join(name,0,'stand',0)
     def leg(f): x=places(TT[f],J); v=x[IX['right_knee']]-x[IX['right_leg']]; return np.degrees(np.arctan2(v[2],-v[1])) # thigh against the vertical, forwards
     i=int(np.argmin(r[:,1])); have=dict(speed=d.get('speed'),step=d['stride_m']/2,floor=100*np.mean(fl['right'][:-1]>.03),seconds=d['seconds'],air=np.mean((fl['right']+fl['left'])<.03)*d['seconds'],knee=ang['knee_r'].max(),thigh=leg(i))
