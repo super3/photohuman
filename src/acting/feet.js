@@ -6,6 +6,7 @@ import { spring } from './idle.js';
 export const SIDES = ['left', 'right'], PARTS = ['leg', 'knee', 'foot', 'toe_base'];
 const FAR = .07, ROUND = 30 * DEG, AGAIN = .35, WAIT = .8;    // how far a foot may be from where it belongs under the body (metres, radians); share of that which is enough while the other foot has only just stepped, and for how many seconds
 const STEP = .35, HIGH = .04, HEEL = .3, OVER = .03, AHEAD = .1, LEAP = .6; // a step: seconds, metres up, how far the heel leaves first (radians), how far the body leans over the foot that stands, how many seconds it aims ahead of a body that moves on; farther than LEAP nobody steps
+const TIGHT = 40 * DEG, GIVE = 6 * DEG;                       // how far an ankle bends with the heel on the floor, and how much farther before the heel has to follow
 const UP = [0, 1, 0], wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 export class Feet {
   /** From now on human.update() bends the legs. */
@@ -17,7 +18,7 @@ export class Feet {
   /** Both feet at once to where they belong under the body, side by side as at rest. */
   stand() { SIDES.forEach((s, i) => { this[s] = { ...this._home(i, this.wish), lift: 0, up: 0, down: true }; }); this.step = null; this.since = 9; this.pace.fill(0); }
   /** Ends a step that is on the way: for photos, where everybody stands still. */
-  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; for (const k of [0, 1]) this.sway[k].x = this.sway[k].v = this.lean[k] = 0; }
+  land() { const s = this.step; if (!s) return; Object.assign(this[SIDES[s.i]], s.to, { lift: 0, up: 0, down: true }); this.step = null; this.since = 0; }
   /** Somebody else says where the feet are (a movement, live capture): { left, right }, each a goal as for solveLeg() of core/legs.js, { ball, q, lift, follow }, or null for a foot that goes on standing. hold() ends it: a foot in the air comes down where it is. */
   hold(goals = null) {
     const was = this.goals; this.goals = goals; if (goals || !was) return; this.step = null; let air = null;
@@ -65,8 +66,13 @@ export class Feet {
     for (const k of [i, 1 - i]) if (far[k] > (this.since < WAIT && this.last !== k ? AGAIN : 1)) { this._start(k); return; }
   }
   _start(i) { this.last = i; const f = this[SIDES[i]]; this.step = { i, t: 0, from: { ...f }, to: this._home(i, this.wish) }; f.down = false; }
+  /** One leg over its foot. An ankle does not bend for ever: who goes down deep with the hips over the feet comes up on the balls of the feet. Not where somebody else says how the foot stands. */
+  _solve(i, q) {
+    const R = this._rest(i), P = { q, p: this._hip(i, q) }, g = this._goal(i), toesUp = r => -(r.foot[0] * R.roll[0] + r.foot[1] * R.roll[1] + r.foot[2] * R.roll[2]), r = solveLeg(R, P, g), a = toesUp(r); if (a <= TIGHT || this.goals?.[SIDES[i]]) return r;
+    const want = TIGHT + GIVE * (1 - Math.exp((TIGHT - a) / GIVE)); let lo = r.lift, hi = lo + 1, s = r; for (let k = 0; k < 16; k++) { g.lift = (lo + hi) / 2; s = solveLeg(R, P, g); if (toesUp(s) > want) lo = g.lift; else hi = g.lift; } return s;
+  }
   /** Bends both legs so that the feet are where they should be, whatever pose and root say about the hips. human.update() calls it. A leg that is held by one joint hangs from the hips with the others as at rest. */
   apply() {
-    const { h } = this; if (this.free) return; const q = qvec(this._hips()); for (const i of [0, 1]) if (!this._ours(i)) this.names[i].forEach((n, k) => { if (!h.held.has(n)) h.pose.fill(0, this.ids[i][k] * 3, this.ids[i][k] * 3 + 3); }); else { const r = solveLeg(this._rest(i), { q, p: this._hip(i, q) }, this._goal(i)), d = this.ids[i], p = h.pose; p.set(r.leg, d[0] * 3); p.set(r.knee, d[1] * 3); p.set(r.foot, d[2] * 3); p.set(r.toe, d[3] * 3); }
+    const { h } = this; if (this.free) return; const q = qvec(this._hips()); for (const i of [0, 1]) if (!this._ours(i)) this.names[i].forEach((n, k) => { if (!h.held.has(n)) h.pose.fill(0, this.ids[i][k] * 3, this.ids[i][k] * 3 + 3); }); else { const r = this._solve(i, q), d = this.ids[i], p = h.pose; p.set(r.leg, d[0] * 3); p.set(r.knee, d[1] * 3); p.set(r.foot, d[2] * 3); p.set(r.toe, d[3] * 3); }
   }
 }
