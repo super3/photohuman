@@ -3,12 +3,13 @@ import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
 import { feet, spoken, parseHeight, heights, BUILDS, WORDS as BODY } from './body.js';
-export const TABS = ['People', 'Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes', 'Acting', 'Light'];
+const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
+export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
 const FACE = { Head: { masculine: 'Masculine', faceWidth: 'Width', faceLength: 'Length', foreheadHeight: 'Forehead height', foreheadSlope: 'Forehead slope', cheekbones: 'Cheekbones', cheeks: 'Cheeks' }, Brow: { browHeight: 'Height', browRidge: 'Ridge' }, Eyes: { eyeSize: 'Size', eyeSpacing: 'Spacing', eyeTilt: 'Tilt' }, Nose: { noseLength: 'Length', noseWidth: 'Width', noseBridge: 'Bridge', noseTip: 'Tip', noseTurn: 'Turned up' }, Mouth: { mouthWidth: 'Width', upperLip: 'Upper lip', lowerLip: 'Lower lip', lipForward: 'Lips forward' }, 'Jaw and chin': { jawWidth: 'Jaw width', chinHeight: 'Chin height', chinWidth: 'Chin width', chinForward: 'Chin forward' }, Ears: { earSize: 'Size', earAngle: 'Stick out' } };
 const words = s => { s = s.replace(/([A-Z_])/g, ' $1').replace(/_/g, '').toLowerCase().trim(); return s[0].toUpperCase() + s.slice(1); };
 
 export function createPanel({ engine: E, store: S, rig, quality, app }) {
-  const el = document.getElementById('panel'), bar = document.getElementById('tabs'), body = document.getElementById('tabbody'), tabs = {}, btn = {}; let cur = null, pct = 0;
+  const el = document.getElementById('panel'), top = document.getElementById('toptabs'), look = document.getElementById('looktabs'), body = document.getElementById('tabbody'), tabs = {}, btn = {}; let cur = null, seen = LOOK[0];
   const ctl = (tab, group_) => (E.controls || []).filter(c => c.tab?.toLowerCase() === tab.toLowerCase() && (!group_ || c.group === group_)), used = new Set();
   /** Groups the controls that modules registered for a tab, in the order they appear. */
   const auto = tab => { const by = new Map(); for (const c of ctl(tab)) { if (used.has(c) || (c.type === 'choice' && c.options?.length < 2)) continue; const x = /^clothes\.(top|bottom)$/.test(c.key || '') ? { ...c, off: v => v === 'none' && !!E.people?.current?.local } : c, w = fromControl(S, E, c.type === 'choice' && c.label === c.group ? { ...x, label: '', name: c.label } : x); const g = (c.group || '').replace(/\bColor/, 'Color'); if (w) (by.get(g) || by.set(g, []).get(g)).push(w); } return [...by].map(([g, w]) => group(g, w)); };
@@ -60,13 +61,16 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const keysOf = t => ({ Face: E.human.meta.faceSliders.map(n => 'face:' + n), Body: E.human.meta.bodySliders.map(n => 'body:' + n), Light: [...Object.keys(S.scene), 'lens'] })[t] || []; const resetKeys = t => [...keysOf(t), ...ctl(t).map(c => c.key).filter(Boolean)];
   const undo = h('button.plain', { 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)', onclick: () => S.undo() }, icon('undo')), redo = h('button.plain', { 'aria-label': 'Redo', title: 'Redo (Shift+Ctrl+Z)', onclick: () => S.redo() }, icon('redo')), reset = h('button.plain.text', { onclick: () => { S.reset(resetKeys(cur)); toast(`${cur} settings are back to where they started. Undo brings yours back.`); btn[cur].focus({ preventScroll: true }); } }, 'Reset all');
   document.getElementById('panelfoot').append(undo, redo, h('span.gap'), reset);
-  for (const t of TABS) { const b = btn[t] = h('button', { role: 'tab', id: 'tab-' + t.toLowerCase(), 'aria-controls': 'tabbody', 'aria-selected': 'false', tabIndex: -1, onclick: () => { show(t); app.sheet?.nudge(); } }, t); bar.append(b); }
-  bar.addEventListener('keydown', e => { const i = TABS.indexOf(cur), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); const t = TABS[(n + TABS.length) % TABS.length]; show(t); btn[t].focus(); });
+  const of = t => LOOK.includes(t) ? 'Look' : t, mark = (t, on) => { const b = btn[t]; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; };
+  for (const [row, names] of [[top, TOP], [look, LOOK]]) {
+    for (const t of names) row.append(btn[t] = h('button', { role: 'tab', id: 'tab-' + t.toLowerCase(), 'aria-controls': t === 'Look' ? 'looktabs' : 'tabbody', 'aria-selected': 'false', tabIndex: -1, onclick: () => { show(t); app.sheet?.nudge(); } }, t));
+    row.addEventListener('keydown', e => { const i = names.indexOf(row === top ? of(cur) : cur), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: names.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); const t = names[(n + names.length) % names.length]; show(t); btn[t].focus(); });
+  }
   function show(t) {
-    if (!TABS.includes(t)) t = TABS[0]; if (cur) { tabs[cur].top = body.scrollTop; btn[cur].setAttribute('aria-selected', false); btn[cur].tabIndex = -1; tabs[cur].el.hidden = true; }
-    cur = t; const b = btn[t]; b.setAttribute('aria-selected', true); b.tabIndex = 0; body.setAttribute('aria-labelledby', b.id);
+    if (t === 'Look') t = seen; if (!TABS.includes(t)) t = TABS[0]; if (cur) { tabs[cur].top = body.scrollTop; mark(cur, false); mark(of(cur), false); tabs[cur].el.hidden = true; }
+    cur = t; const b = btn[t]; mark(of(t), true); mark(t, true); look.hidden = of(t) !== 'Look'; if (!look.hidden) seen = t; body.setAttribute('aria-labelledby', b.id);
     if (!tabs[t]) { let g; try { g = (BUILD[t] || (() => auto(t)))(); } catch (e) { console.warn(`tab ${t}:`, e); g = []; } g = g.filter(Boolean); tabs[t] = { groups: g, el: h('div', null, g.length ? g.map(x => x.el || x) : empty(E.failed?.[t.toLowerCase()] ? `${t} could not be loaded. Reload the page to try again.` : `There is nothing to change here for this person.`)) }; body.append(tabs[t].el); }
-    tabs[t].el.hidden = false; body.scrollTop = tabs[t].top || 0; if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - bar.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); sync(); app.tabChanged?.(t); S.save();
+    tabs[t].el.hidden = false; body.scrollTop = tabs[t].top || 0; if (look.scrollWidth > look.clientWidth) look.scrollTo({ left: b.offsetLeft - look.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); sync(); app.tabChanged?.(t); S.save();
   }
   function sync() { for (const g of tabs[cur]?.groups || []) g.sync?.(); undo.disabled = !S.past.length; redo.disabled = !S.future.length; const ks = cur ? resetKeys(cur) : []; reset.hidden = !ks.length; reset.disabled = !ks.some(k => S.changed(k)); }
   S.on(sync); return { el, show, sync, get tab() { return cur; } };

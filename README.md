@@ -8,7 +8,7 @@ Photoreal people in your browser, and any photo of a face can become one of them
 
 - **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture. It all happens on the device; the photo is never uploaded.
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
-- **Somebody new with every press.** Random makes up a person with their own face, build, hair, eyes and clothes.
+- **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
@@ -52,7 +52,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 ## How it works
 
 1. **Shape.** The base mesh is Google's GNM head-and-body model. `tools/bake_geometry.py` packs it with 68 facial expressions, 27 face sliders and 12 body sliders. The browser morphs it on the CPU and bends it on the GPU.
-2. **People.** The five built-in people are invented, and Random (`src/random.js`) makes up more: the skin of one of them, a shape between two of them, and everything else drawn to go with it. `tools/people/` makes flat-lit portraits with an image model, fits the mesh to them, and writes the shape and the skin maps with the photo's light and shine removed. Photos that visitors add go through the same skin code.
+2. **People.** The five built-in people are invented, and so are the fourteen behind the Random button. `tools/people/` makes flat-lit portraits with an image model, fits the mesh to them, and writes the shape and the skin maps with the photo's light and shine removed. Photos that visitors add go through the same skin code.
 3. **Places.** Each place starts as a photographed panorama. `tools/bake_env.py` pulls out the windows and lamps as soft shadow-casting lights; the rest lights the person from every direction. For the camera, `tools/bake_rooms.py` turns the same panorama into a small solid room, so walls and furniture stay put when the view turns.
 4. **Clothes.** Tops are draped once with a cloth simulation. While somebody moves, a small network ([NeDO](https://zhoujingyu.com/nedo/)) works out on the graphics chip how the cloth follows.
 5. **Voice.** [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small speech model, runs on the device. The lips follow the sounds found in the finished audio.

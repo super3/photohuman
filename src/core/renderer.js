@@ -28,14 +28,14 @@ const FRAME_FIELDS = [
 ];
 export const DEFAULTS = {
   env: 'office', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
-  aperture: 14, backdrop: 'room', backdropColor: [.032, .036, .042],
+  aperture: 11, backdrop: 'room', backdropColor: [.032, .036, .042],
   key: { on: false, yaw: 40, pitch: 35, power: 2, size: 8, warm: .3 }, rim: { on: false, yaw: 205, pitch: 25, power: 3, size: 6, warm: 0 },
   scale: 1, strands: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
   layers: { relief: -9, skin: -9, eyes: -9, cloth: -9, wire: 0, hair: 1, room: 1 },
 };
 const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; return a; };
 
-const LENS = .35;  // the person is blurred by this share of the aperture, the room by all of it: a portrait stays sharp from nose to ear
+const LENS = .06;  // the person is blurred by this share of the aperture, the room by all of it: at the usual opening a face is sharp from nose to ear, on dense screens too
 const SOFT = .13; // smallest lamp radius in radians: tiny ceiling spots would otherwise cut hard shadow edges across the chest
 const FLOOR = 25000; // ms a photo waits for the picture of the floor; without it the panorama shows a softer one
 /** Lets the page do something else for a moment. The timers of a hidden tab fire once a second, later once a minute; messages always arrive at once. */
@@ -196,7 +196,7 @@ export class Engine {
   /** One realtime frame at the canvas size times params.scale. */
   render(dt = 1 / 60) {
     const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];
-    if (this.apertureR > 3e-4) { const uLens = [this.apertureR, this.focusDist, this.pxPerM, Math.min(18, h * .02)]; fullscreen(gl, this.post.COCMAX, R.coc, { tVel: R.c.tex[1], uLens }); fullscreen(gl, this.post.DOF, R.dof, { tIn: src, tVel: R.c.tex[1], tMax: R.coc.tex[0], uLens }); src = R.dof.tex[0]; }
+    if (this.apertureR > 7e-4) { /* below that, with the usual lens, nothing on the person is out of focus by even half a pixel */ const uLens = [this.apertureR, this.focusDist, this.pxPerM, Math.min(18, h * .02)]; fullscreen(gl, this.post.COCMAX, R.coc, { tVel: R.c.tex[1], uLens }); fullscreen(gl, this.post.DOF, R.dof, { tIn: src, tVel: R.c.tex[1], tMax: R.coc.tex[0], uLens }); src = R.dof.tex[0]; }
     const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1) });
     this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
   }

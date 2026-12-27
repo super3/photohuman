@@ -69,6 +69,8 @@ To check a description, `bake_rooms.py <id> --look <folder>` draws it over the p
 python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
 ```
 
+The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand.
+
 Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Three faces were touched up afterwards: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 
 `people/retouch.py --mend <in> <out> [ids]` is a second, separate job and already done: it took leftovers of brows, lashes, stubble and shadows out of the present pictures, at places written down in `mend()`. A fresh bake has few of them, so look before you use any of it there; keep the pictures of before, because a second run on finished ones changes them again.

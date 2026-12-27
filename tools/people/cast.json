@@ -281,5 +281,712 @@
     "legs": 0.09
    }
   }
+ },
+ {
+  "id": "joel",
+  "name": "Joel",
+  "age": 36,
+  "more": true,
+  "voice": "preston",
+  "params": {
+   "hair": {
+    "style": "buzz",
+    "melanin": 1,
+    "redness": 0.1,
+    "grey": 0,
+    "hairline": 0.4
+   },
+   "beard": {
+    "style": "stubble"
+   },
+   "brows": {
+    "thickness": 0.82,
+    "density": 0.27,
+    "shade": -0.1,
+    "height": 0,
+    "arch": 0.28,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.2,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#415071"
+   },
+   "body": {
+    "height": 0.3,
+    "weight": 0.05,
+    "muscle": 0.35,
+    "figure": 1.0
+   }
+  }
+ },
+ {
+  "id": "ellen",
+  "name": "Ellen",
+  "age": 66,
+  "more": true,
+  "voice": "maeve",
+  "params": {
+   "hair": {
+    "style": "sidebob",
+    "melanin": 0.5,
+    "redness": 0.1,
+    "grey": 0.88,
+    "length": 0.7
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.25,
+    "density": 0.14,
+    "shade": -0.3,
+    "height": -0.17,
+    "arch": 0.42,
+    "grey": 0.53
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "greyblue"
+   },
+   "skin": {
+    "wrinkles": 0.7,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#cfd6d9"
+   },
+   "body": {
+    "height": -0.2,
+    "weight": 0.12,
+    "muscle": 0,
+    "figure": -1.0,
+    "bust": 0.15
+   },
+   "earrings": {
+    "style": "pearl",
+    "metal": "silver"
+   }
+  }
+ },
+ {
+  "id": "walter",
+  "name": "Walter",
+  "age": 71,
+  "more": true,
+  "voice": "hugh",
+  "params": {
+   "hair": {
+    "style": "coils",
+    "melanin": 0.95,
+    "redness": 0,
+    "grey": 0.84,
+    "hairline": 0.6,
+    "length": 0.8
+   },
+   "beard": {
+    "style": "stubble",
+    "grey": 0.8
+   },
+   "brows": {
+    "thickness": 0.33,
+    "density": 0.13,
+    "shade": -0.3,
+    "height": 0.02,
+    "arch": 0.24,
+    "grey": 0.5
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "brown"
+   },
+   "skin": {
+    "wrinkles": 0.85,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "shirt",
+    "topColor": "#3d5a6c"
+   },
+   "body": {
+    "height": 0.2,
+    "weight": 0.3,
+    "muscle": -0.1,
+    "figure": 1.0,
+    "waist": 0.4
+   }
+  }
+ },
+ {
+  "id": "anjali",
+  "name": "Anjali",
+  "age": 34,
+  "more": true,
+  "voice": "delia",
+  "params": {
+   "hair": {
+    "style": "longwavy",
+    "melanin": 0.99,
+    "redness": 0.1,
+    "grey": 0
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.42,
+    "density": 0.27,
+    "shade": -0.02,
+    "height": -0.49,
+    "arch": 0.4,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.81,
+    "length": 0.87,
+    "thickness": 0.83
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.15,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "shirt",
+    "topColor": "#7c5a6b"
+   },
+   "body": {
+    "height": -0.3,
+    "weight": 0.05,
+    "muscle": 0,
+    "figure": -1.0,
+    "bust": 0.15
+   },
+   "earrings": {
+    "style": "stone",
+    "metal": "gold"
+   }
+  }
+ },
+ {
+  "id": "nico",
+  "name": "Nico",
+  "age": 30,
+  "more": true,
+  "voice": "easton",
+  "params": {
+   "hair": {
+    "style": "curls",
+    "melanin": 0.97,
+    "redness": 0.1,
+    "grey": 0,
+    "length": 0.75
+   },
+   "beard": {
+    "style": "short"
+   },
+   "brows": {
+    "thickness": 1,
+    "density": 0.3,
+    "shade": 0,
+    "height": 0.08,
+    "arch": 0.06,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.88,
+    "length": 0.9,
+    "thickness": 0.87
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.1,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#e9e6df"
+   },
+   "body": {
+    "height": 0.15,
+    "weight": -0.15,
+    "muscle": 0.15,
+    "figure": 1.0
+   }
+  }
+ },
+ {
+  "id": "kenji",
+  "name": "Kenji",
+  "age": 73,
+  "more": true,
+  "voice": "hugh",
+  "params": {
+   "hair": {
+    "style": "slick",
+    "melanin": 0.85,
+    "grey": 0.93,
+    "hairline": 0.8,
+    "thinning": 0.12
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "grey": 0.6,
+    "thickness": 0.15,
+    "density": 0.13,
+    "length": 1.3,
+    "arch": -0.09,
+    "height": 0.61
+   },
+   "lashes": {
+    "length": 0.45,
+    "density": 0.5,
+    "thickness": 0.8
+   },
+   "eyes": {
+    "color": "brown"
+   },
+   "skin": {
+    "wrinkles": 1
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#3c4045"
+   },
+   "body": {
+    "height": -0.212,
+    "weight": -0.29,
+    "muscle": -0.65,
+    "figure": 0.85,
+    "bust": -0.15,
+    "shoulders": -0.29,
+    "chest": -0.03,
+    "waist": 0.17,
+    "hips": -0.18,
+    "arms": 0.02,
+    "legs": -0.05
+   }
+  }
+ },
+ {
+  "id": "clara",
+  "name": "Clara",
+  "age": 26,
+  "more": true,
+  "voice": "zoey",
+  "params": {
+   "hair": {
+    "style": "long",
+    "melanin": 0.4,
+    "redness": 0.3,
+    "grey": 0
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.42,
+    "density": 0.25,
+    "shade": 1,
+    "height": 0.05,
+    "arch": 0.21,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.81,
+    "length": 0.87,
+    "thickness": 0.83
+   },
+   "eyes": {
+    "color": "blue"
+   },
+   "skin": {
+    "wrinkles": 0.05,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#26282b"
+   },
+   "body": {
+    "height": 0.05,
+    "weight": -0.3,
+    "muscle": 0,
+    "figure": -1.0,
+    "bust": 0.15
+   }
+  }
+ },
+ {
+  "id": "paul",
+  "name": "Paul",
+  "age": 57,
+  "more": true,
+  "voice": "hugh",
+  "params": {
+   "hair": {
+    "style": "buzz",
+    "melanin": 0.6,
+    "redness": 0.2,
+    "grey": 0.55,
+    "hairline": 0.85
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.74,
+    "density": 0.15,
+    "shade": -0.3,
+    "height": -0.87,
+    "arch": 0.63,
+    "grey": 0.33
+   },
+   "lashes": {
+    "density": 0.77,
+    "length": 0.85,
+    "thickness": 0.82
+   },
+   "eyes": {
+    "color": "blue"
+   },
+   "skin": {
+    "wrinkles": 0.6,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "sweatshirt",
+    "topColor": "#4d6b57"
+   },
+   "body": {
+    "height": 0.1,
+    "weight": 0.45,
+    "muscle": 0.15,
+    "figure": 1.0,
+    "waist": 0.4
+   }
+  }
+ },
+ {
+  "id": "helen",
+  "name": "Helen",
+  "age": 42,
+  "more": true,
+  "voice": "harper",
+  "params": {
+   "hair": {
+    "style": "longwavy",
+    "melanin": 0.7,
+    "redness": 0.3,
+    "grey": 0.04
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.33,
+    "density": 0.23,
+    "shade": -0.3,
+    "height": -0.3,
+    "arch": 0.6,
+    "grey": 0.02
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "hazel"
+   },
+   "skin": {
+    "wrinkles": 0.35,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "tee",
+    "topColor": "#8a8f94"
+   },
+   "body": {
+    "height": 0,
+    "weight": 0.15,
+    "muscle": 0,
+    "figure": -1.0,
+    "bust": 0.35
+   }
+  }
+ },
+ {
+  "id": "isaac",
+  "name": "Isaac",
+  "age": 29,
+  "more": true,
+  "voice": "preston",
+  "params": {
+   "hair": {
+    "style": "buzz",
+    "melanin": 1,
+    "redness": 0.1,
+    "grey": 0,
+    "hairline": 0.35,
+    "length": 0.7
+   },
+   "beard": {
+    "style": "stubble"
+   },
+   "brows": {
+    "thickness": 0.82,
+    "density": 0.29,
+    "shade": -0.06,
+    "height": -0.27,
+    "arch": 0.23,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "darkbrown"
+   },
+   "skin": {
+    "wrinkles": 0.1,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "hoodie",
+    "topColor": "#686c55"
+   },
+   "body": {
+    "height": 0.4,
+    "weight": 0.1,
+    "muscle": 0.55,
+    "figure": 1.0
+   }
+  }
+ },
+ {
+  "id": "ruth",
+  "name": "Ruth",
+  "age": 72,
+  "more": true,
+  "voice": "delia",
+  "params": {
+   "hair": {
+    "style": "bob",
+    "melanin": 0.5,
+    "redness": 0.1,
+    "grey": 0.88,
+    "length": 1
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.42,
+    "density": 0.15,
+    "shade": -0.3,
+    "height": -0.98,
+    "arch": 1,
+    "grey": 0.53
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "greyblue"
+   },
+   "skin": {
+    "wrinkles": 0.85,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "shirt",
+    "topColor": "#3d5a6c"
+   },
+   "body": {
+    "height": -0.35,
+    "weight": 0.2,
+    "muscle": 0,
+    "figure": -1.0,
+    "bust": 0.15
+   }
+  }
+ },
+ {
+  "id": "marco",
+  "name": "Marco",
+  "age": 43,
+  "more": true,
+  "voice": "easton",
+  "params": {
+   "hair": {
+    "style": "short",
+    "melanin": 0.93,
+    "redness": 0.15,
+    "grey": 0.05
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.82,
+    "density": 0.3,
+    "shade": 0.12,
+    "height": -0.55,
+    "arch": 0.23,
+    "grey": 0.03
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "brown"
+   },
+   "skin": {
+    "wrinkles": 0.45,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "shirt",
+    "topColor": "#26282b"
+   },
+   "body": {
+    "height": 0.25,
+    "weight": 0.0,
+    "muscle": 0.2,
+    "figure": 1.0
+   }
+  }
+ },
+ {
+  "id": "freya",
+  "name": "Freya",
+  "age": 28,
+  "more": true,
+  "voice": "zoey",
+  "params": {
+   "hair": {
+    "style": "medium",
+    "melanin": 0.5,
+    "redness": 0.35,
+    "grey": 0
+   },
+   "beard": {
+    "style": "none"
+   },
+   "brows": {
+    "thickness": 0.33,
+    "density": 0.24,
+    "shade": 1,
+    "height": -0.17,
+    "arch": 0.36,
+    "grey": 0.0
+   },
+   "lashes": {
+    "density": 0.81,
+    "length": 0.87,
+    "thickness": 0.83
+   },
+   "eyes": {
+    "color": "greyblue"
+   },
+   "skin": {
+    "wrinkles": 0.05,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "hoodie",
+    "topColor": "#3d5a6c"
+   },
+   "body": {
+    "height": 0.3,
+    "weight": -0.1,
+    "muscle": 0.35,
+    "figure": -1.0,
+    "bust": 0.15
+   }
+  }
+ },
+ {
+  "id": "frank",
+  "name": "Frank",
+  "age": 68,
+  "more": true,
+  "voice": "spencer",
+  "params": {
+   "hair": {
+    "style": "bald",
+    "melanin": 0.5,
+    "redness": 0,
+    "grey": 1
+   },
+   "beard": {
+    "style": "stubble",
+    "grey": 0.95
+   },
+   "brows": {
+    "thickness": 0.17,
+    "density": 0.13,
+    "shade": -0.3,
+    "height": -1,
+    "arch": 0.7,
+    "grey": 0.6
+   },
+   "lashes": {
+    "density": 0.9,
+    "length": 0.9,
+    "thickness": 0.9
+   },
+   "eyes": {
+    "color": "greyblue"
+   },
+   "skin": {
+    "wrinkles": 0.9,
+    "shine": 0.65
+   },
+   "clothes": {
+    "top": "shirt",
+    "topColor": "#8a8f94"
+   },
+   "body": {
+    "height": 0,
+    "weight": 0.25,
+    "muscle": -0.1,
+    "figure": 1.0,
+    "waist": 0.35
+   }
+  }
  }
 ]
