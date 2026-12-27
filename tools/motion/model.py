@@ -86,7 +86,7 @@ class Body:
             a=Ro.from_matrix(s.R['upperarm_'+sd]).as_euler('ZXY'); i=[D[n+'_'+sd] for n in ARM]; q[i[:3]]=a*[1,f,f]; q[i[3]]=Ro.from_matrix(s.R['upperarm_'+sd].T@s.R['forearm_'+sd]).as_euler('ZXY')[0]
         return q
 SINK=-.0005                                             # how deep the points sit under the skin, so that the skin rests on the floor when somebody stands
-class Contact: mu=.8; vt=.10; soft=.0015; damp=1.2; heel=1.          # heel: softness of the heel pad, share of the stiffness of the other points
+class Contact: mu=.8; vt=.10; soft=.0015; damp=1.2; heel=1.; near=.004          # heel: softness of the heel pad, share of the stiffness of the other points
 def dynamics(B,q,v,a,C=Contact,g=9.81,force=None,stick=None):
     """What the joints must do for this movement (inverse dynamics with the floor under the feet). Returns torque per dof and a dict. force: dict r, l of 3 x 8 forces at the points, instead of the law of contact.
     stick: dict r, l of 4 numbers for feet that are held in place by conditions: sideways force over weight on the heel (x, z) and on the ball (x, z). The law of sliding friction needs a creep to give any force at all; this does not."""
@@ -102,13 +102,13 @@ def dynamics(B,q,v,a,C=Contact,g=9.81,force=None,stick=None):
         if nm in B.fix: R=ca.DM(B.fix[nm]); w,al,ac,vel=[ca.mtimes(R.T,x) for x in(w,al,ac,vel)]; Rw=ca.mtimes(Rw,R); steps.append((R,None,0,0))
         K[nm]=dict(w=w,al=al,ac=ac,R=Rw,pos=pos,vel=vel,steps=steps)
         m,c,I=B.mci[nm]; c=ca.DM(c); I=ca.DM(I); F=m*(ac+ca.cross(al,c)+ca.cross(w,ca.cross(w,c))); f[nm]=F; n[nm]=ca.cross(c,F)+ca.mtimes(I,al)+ca.cross(w,ca.mtimes(I,w))
-    grf={}; mom={}; pts={}; deep={}
+    grf={}; mom={}; pts={}; deep={}; skid={}
     for sd in 'rl':
-        G=ca.SX.zeros(3); M=ca.SX.zeros(3); pts[sd]=[]; deep[sd]=[]
+        G=ca.SX.zeros(3); M=ca.SX.zeros(3); pts[sd]=[]; deep[sd]=[]; skid[sd]=0
         for i,(pn,bd,c,r,k) in enumerate(B.touch[sd]):
             b=K[bd]; c=ca.DM(c); P=b['pos']+ca.mtimes(b['R'],c); V=ca.mtimes(b['R'],b['vel']+ca.cross(b['w'],c)); ww=ca.mtimes(b['R'],b['w']); V=V+ca.cross(ww,ca.DM([0,-r,0])); dep=r-P[1]
             s=C.soft; pen=s*ca.log(1+ca.exp(dep/s)); N=k*(C.heel if pn[:4]=='heel' else 1.)*(pen+1e-8)**1.5; dv=-V[1]; N=N*(.5*(1+C.damp*dv+ca.sqrt((1+C.damp*dv)**2+.01)))
-            T=C.mu*N/ca.sqrt(V[0]**2+V[2]**2+C.vt**2); Fw=ca.vertcat(-T*V[0],N,-T*V[2]); Fw=Fw if stick is None else ca.vertcat(N*stick[sd][0 if pn[:4] in('heel','side') else 2],N,N*stick[sd][1 if pn[:4] in('heel','side') else 3]); Pc=ca.vertcat(P[0],0,P[2]); Fw=Fw if force is None else force[sd][:,i]; G+=Fw; M+=ca.cross(Pc,Fw); pts[sd].append(N); deep[sd].append(dep)
+            T=C.mu*N/ca.sqrt(V[0]**2+V[2]**2+C.vt**2); Fw=ca.vertcat(-T*V[0],N,-T*V[2]); Fw=Fw if stick is None else ca.vertcat(N*stick[sd][0 if pn[:4] in('heel','side') else 2],N,N*stick[sd][1 if pn[:4] in('heel','side') else 3]); Pc=ca.vertcat(P[0],0,P[2]); Fw=Fw if force is None else force[sd][:,i]; G+=Fw; M+=ca.cross(Pc,Fw); pts[sd].append(N); deep[sd].append(dep); skid[sd]+=(V[0]**2+V[2]**2)*.5*(1+ca.tanh((dep+C.near)/.002))/len(B.touch[sd])          # speed squared of what is on the floor or less than 4 mm above it
             Fb=ca.mtimes(b['R'].T,Fw); arm=c+ca.mtimes(b['R'].T,ca.DM([0,-r,0])); f[bd]=f[bd]-Fb; n[bd]=n[bd]-ca.cross(arm,Fb)
         grf[sd]=G; mom[sd]=M
     tau=[ca.SX(0) for _ in range(ND)]
@@ -120,4 +120,4 @@ def dynamics(B,q,v,a,C=Contact,g=9.81,force=None,stick=None):
         p=B.par[nm]
         if p is None: tau[0]+=F[0]; tau[1]+=F[1]; tau[2]+=F[2]
         else: f[p]=f[p]+F; n[p]=n[p]+N+ca.cross(ca.DM(B.off[nm]),F)
-    out.update(grf=grf,mom=mom,pts=pts,deep=deep,K=K); return ca.vertcat(*tau),out
+    out.update(grf=grf,mom=mom,pts=pts,deep=deep,skid=skid,K=K); return ca.vertcat(*tau),out

@@ -51,17 +51,18 @@ def settle(B,v,off):
     r=least_squares(res,[0,0,0,0],diff_step=1e-3,x_scale=[.01,1,1,1]); print('guide for running moved by',{k:round(float(y),3) for k,y in zip(K,r.x)}); return g(r.x)
 def extra(W,B,M):
     def f(s,q,v,a,o,tau,p):
-        """feet near the middle line, no force far above body weight, muscles at the back of the thigh near their average; the last six entries (depth in cm of heel, ball, toes, right and left) let single moments be told whether a foot touches"""
+        """feet near the middle line, no skating over the floor, no force far above body weight, muscles at the back of the thigh near their average; the last six entries (depth in cm of heel, ball, toes, right and left) let single moments be told whether a foot touches"""
         l=0; w=B.mass*9.81
         for sd,sg in(('r',1),('l',-1)):
             z=o['K']['foot_'+sd]['pos'][2]*sg; l=l+W['width']*((z-W['half'])/.02)**2; g=o['grf'][sd][1]/w-W['cap']; l=l+W['land']*(.5*(g+ca.sqrt(g*g+.0025)))**2
+        l=l+W['skid']*(o['skid']['r']+o['skid']['l'])
         h=[M.names.index(n+'_'+sd) for sd in 'rl' for n in HAM]
         for i,k in enumerate(h): l=l+W['ham']*(s.act[k]-s.px[i//len(HAM)])**2
         d=[(n[i]+n[j])*50 for n in(o['deep']['r'],o['deep']['l']) for i,j in((0,1),(3,5),(6,7))]; return l,d,[-np.inf]*6
     return f
 if __name__=='__main__':
     f,kv,g=args(); N=int(f[0]); run='run' in kv; v=g('speed',2.64 if run else 1.13); B=Body(); M=Muscles(); T=g('T',RUN['T'](v) if run else av.step(v)/v); off=g('off',RUN['off'](v) if run else av.toe_off(v))
-    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05))
+    W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.05,pas=g('pas',.05),track=g('track',.05),head=.05,headrate=.01,width=g('width',.003 if run else .005),half=g('half',.025 if run else .045),land=g('land',0. if run else .3),cap=g('cap',2.4 if run else 1.),jerk=g('jerk',.0),ham=g('ham',.05),skid=g('skid',.2 if run else .05))
     Contact.vt=g('vt',.1); Contact.heel=g('heel',1.); pt=Point(B,M,'mirror',None,W,extra=extra(W,B,M),npx=2)
     d=Drive(pt,N,T,low=g('low',.03),rate=g('rate',6.)); x=d.tau/2; fit=settle(B,v,off) if run else None; gd=(lambda x:guide_run(B,x,v,fit)) if run else (lambda x:guide_walk(B,x,v)); Q,Wt=gd(x); W0=Wt.copy(); W0[:,[0,2]]=0
     # muscles at the back of the thigh: average share of their largest activity (11 walkers, 7 runners; Scherpereel et al. 2023)
@@ -81,9 +82,10 @@ if __name__=='__main__':
             if z>off+late: S+=[(k,i,NO,0) for i in(3,4,5)]
             if .05<z<off-.06: S.append((k,4,0.,ANY))
             if .03<z<off-late: S.append((k,5,0.,ANY))
-            if z<.492: S+=[(k,i,NO,-.1) for i in(6,7,8)]
+            if z<.485: S+=[(k,i,NO,-.1 if z>.46 else -.9 if z>.42 else -1.5) for i in(6,7,8)]          # the coming foot stays clear of the floor until it lands
         else:
             if .02<z<.12: S.append((k,3,g('press',.2),ANY))
+            if .12<=z<g('heelup',.36): S.append((k,3,g('rest',.06),ANY))          # the heel stays down until the other foot has passed
             if .10<z<.42: S.append((k,4,0.,ANY))
             if .5+z<off-late: S.append((k,8,0.,ANY))
             if .5+z>off+late: S+=[(k,i,NO,0) for i in(6,7,8)]

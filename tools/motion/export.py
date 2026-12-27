@@ -47,5 +47,6 @@ def save(file,out,name,fps=60,loop=False):
       time=r(g,4),rest={k:round(float(np.degrees(x)),2) for k,x in zip(DOF,B.rest)},angles={k:r(deg[:,i],4 if i<3 else 2) for i,k in enumerate(DOF)},pose={k:r(x,4) for k,x in pose.items()},root=r(root,4),
       muscles={m:dict(name=FULL[m[:-2]],side='left' if m[-1]=='l' else 'right',strength_N=round(float(M.fmax[i])),activity=r(A[:,i],3),force=r(Fr[:,i]*M.fmax[i],1)) for i,m in enumerate(M.names)},groups=grp,
       floor={side:dict(force=r(G[:,s:s+3],1),where=[None if np.isnan(x[0]) else [round(float(y),3) for y in x] for x in cop(s)]) for side,s in(('left',6),('right',0))},torque={k:r(tau[:,i],1) for i,k in enumerate(DOF) if i>2})
+    if cut: J['exits']=[round(1-cut/T,4)]          # the moment of the loop at which the way out begins
     json.dump(J,open(out,'w'),separators=(',',':')); import os; print(out,os.path.getsize(out)//1024,'KB',n+1,'frames')
 if __name__=='__main__': save(sys.argv[1],sys.argv[2],sys.argv[3],float(sys.argv[4]) if len(sys.argv)>4 else 60,sys.argv[-1]=='loop')

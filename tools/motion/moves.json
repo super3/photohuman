@@ -11,7 +11,7 @@
  "squat_out": {"then": "stand"},
  "jump": {"then": "stand"},
  "side_in": {"then": "side"},
- "side": {"enter": "side_in", "leave": ["side_out_right", "side_out_left"]},
+ "side": {"enter": "side_in", "exits": [0, 0.5], "leave": ["side_out_right", "side_out_left"]},
  "side_out_right": {"then": "stand"},
  "side_out_left": {"then": "stand"},
  "down": {"then": "pushup"},
