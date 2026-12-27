@@ -14,8 +14,8 @@ def passive(n,q,v):
 STRONG=dict(hip_flex=150,hip_add=110,hip_rot=50,knee=170,ankle=140,subtalar=35,mtp=20,lumbar_ext=180,lumbar_bend=120,lumbar_rot=80)      # Nm, what the joints can roughly do; weighs the effort of the torque stage (own estimate)
 class Point:
     """What must hold and what it costs at one moment."""
-    def __init__(s,B,M,mode,track,W,contact=Contact,extra=None,torque=False,stick=False,npx=0):
-        s.mode=mode; s.B,s.M=B,M; s.torque=torque         # torque=True: joints move by plain torques, no muscles (first stage of the two-stage way)
+    def __init__(s,B,M,mode,track,W,contact=Contact,extra=None,torque=False,stick=False,npx=0,skid=0.):
+        s.mode=mode; s.B,s.M=B,M; s.skid=skid; s.torque=torque         # torque=True: joints move by plain torques, no muscles (first stage of the two-stage way)
         if mode=='sym':
             s.fd=np.array([0,1,3,6,9]+LEG['r']+list(range(26,30))); SQm=np.zeros((ND,len(s.fd))); SQm[s.fd,range(len(s.fd))]=1
             for k in range(7): SQm[LEG['l'][k],5+k]=1

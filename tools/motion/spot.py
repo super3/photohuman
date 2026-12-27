@@ -12,10 +12,11 @@ def extra(s,q,v,a,o,tau,p):
     """feet that stay: toe joint and heading; heel and ball on the floor; the arm against the room, the trunk against the vertical"""
     x=dict(zip(PX,ca.vertsplit(s.px))); t=o['K']['toes_r']['pos']; f=o['K']['foot_r']['R']; n=o['deep']['r']; up=q[D['tilt']]+q[D['lumbar_ext']]
     l=.05*x['hold']*(((t[0]-x['x'])/.002)**2+((t[2]-x['z'])/.002)**2+((f[2,0]-x['head'])/.01)**2)+.02*x['flat']*sum(((n[i]-.0015)/.004)**2 for i in(0,1,3,5))+x['armw']*((q[D['arm_flex_r']]+up-x['arm'])/rad(3))**2+x['leanw']*((-up-x['lean'])/rad(3))**2
+    if s.skid: l=l+s.skid*o['skid']['r']          # nor skates while it lifts or lands
     return l,[(n[0]+n[1])*50,(n[3]+n[5])*50,(n[6]+n[7])*50],[-np.inf]*3
 def path(t,k): k=np.array(k,float); return PchipInterpolator(k[:,0],k[:,1])(np.clip(t,k[0,0],k[-1,0]))
-# (seconds, degrees) ... ; thigh: further forwards than when standing, where it leans 4.4 back (so 82.4 is 78 against the vertical); lean: of the trunk; the hip follows from thigh and trunk, the ankle from the shin and the foot
-def squat_keys(d,u,T): dn=lambda a,b:[(-9,a),(d[0],a),(d[0]+.5*(d[1]-d[0]),(a+b)/2),(d[1],b),(u[0]+.5*(u[1]-u[0]),(a+b)/2),(u[1],a),(T+9,a)]; return dict(thigh=dn(0,82.4),knee=dn(3,115),lean=dn(0,34),neck=dn(0,23),foot=[(0,0),(T,0)],share=.95)
+# (seconds, degrees) ... ; thigh: further forwards than when standing, where it leans 4.4 back (so 82.4 is 78 against the vertical); knee: 5 more than our target, because on our body the shins lean further and the thighs would not come down as far; lean: of the trunk; the hip follows from thigh and trunk, the ankle from the shin and the foot
+def squat_keys(d,u,T): dn=lambda a,b:[(-9,a),(d[0],a),(d[0]+.5*(d[1]-d[0]),(a+b)/2),(d[1],b),(u[0]+.5*(u[1]-u[0]),(a+b)/2),(u[1],a),(T+9,a)]; return dict(thigh=dn(0,84),knee=dn(3,120),lean=dn(0,31),neck=dn(0,21),foot=[(0,0),(T,0)],share=.95)
 JUMP=dict(knee=[(0,3),(.33,5),(.93,95),(1.13,62),(1.33,10),(1.5,17),(1.70,32),(1.77,60),(2.13,88),(2.5,45),(2.85,8),(3.21,3)],thigh=[(0,0),(.33,2),(.93,65),(1.13,42),(1.33,3),(1.5,-1),(1.70,20),(1.77,34),(2.13,61),(2.5,30),(2.85,4),(3.21,0)],
     lean=[(0,0),(.33,-1),(.93,37),(1.13,24),(1.33,1),(1.5,-3),(1.70,4),(2.13,14),(2.85,2),(3.21,0)],neck=[(0,0),(.93,22),(1.33,2),(1.5,-2),(2.13,8),(3.21,0)],foot=[(0,0),(1.13,-8),(1.33,-58),(1.5,-48),(1.70,-22),(1.76,0),(3.21,0)],
     arm=[(0,-3),(.33,62),(.62,5),(.93,-60),(1.05,-20),(1.17,75),(1.33,135),(1.5,155),(1.70,120),(2.13,32),(2.75,4),(3.21,-3)],elbow=[(0,15),(.33,85),(.62,25),(.93,10),(1.17,20),(1.5,28),(1.70,40),(2.13,50),(2.75,20),(3.21,15)],share=.95)
@@ -46,7 +47,7 @@ if __name__=='__main__':
     f,kv,g=args(); kind,N,out=f[0],int(f[1]),f[2]; old=f[3] if len(f)>3 else None; B=Body(); M=Muscles(); x,z,h=stance(B); st=g('stand',''); mesh=None; T=dict(stand=1.,squat=3.8,squat_in=.7667,squat_out=1.7,jump=3.21)[kind]
     rest=turned(B,B.rest) if kind=='stand' else rest0(B,st); W=dict(act=1.,vol=g('vol',1.),dF=.002,acc=g('acc',.05),e=1.,arm=.1,pas=.05,track=g('track',.02),head=.05,headrate=.01,jerk=g('jerk',.002 if kind=='jump' else 0.)); Contact.heel=g('heel',1.)
     if kind=='jump': mesh=np.r_[[.115]*3,[.1]*6,[.05]*7,[.0367]*1,[.06]*6,[.0225]*8,[.06]*5,[.1]*5,[.1286]*3]; N=len(mesh)
-    pt=Point(B,M,'sym',None,W,extra=extra,stick=True,npx=len(PX)); jump=kind=='jump'; dr=Drive(pt,N,T,mesh,low=g('low',.03),rate=g('rate',6. if jump else 3.),vmax=25. if jump else 10.,amax=900. if jump else 200.,help=g('help',60.),lim=dict(tx=(-.4,.4),ankle=rad(np.array([-62,40])) if jump else None)); fd=list(pt.fd); fi=lambda n:fd.index(D[n]); t=dr.tau*T; fine=np.linspace(0,T,500)
+    pt=Point(B,M,'sym',None,W,extra=extra,stick=True,npx=len(PX),skid=.3*(kind=='jump')); jump=kind=='jump'; dr=Drive(pt,N,T,mesh,low=g('low',.03),rate=g('rate',6. if jump else 3.),vmax=25. if jump else 10.,amax=900. if jump else 200.,help=g('help',60.),lim=dict(tx=(-.4,.4),ankle=rad(np.array([-62,40])) if jump else None)); fd=list(pt.fd); fi=lambda n:fd.index(D[n]); t=dr.tau*T; fine=np.linspace(0,T,500)
     LOOP=np.load(g('squat','squat.npz'),allow_pickle=True) if kind in('squat_in','squat_out') else None; CUT=int(LOOP['cut']) if LOOP is not None else int(g('cut',2))          # border of the loop at which the way in ends: the knees have just begun to bend
     KEYS=dict(stand={},squat=squat_keys((.3,1.9),(1.9,3.5),3.8),jump=JUMP,squat_out={},squat_in={})[kind]
     if kind=='squat_in': tc=float(LOOP['s_T'])*(LOOP['tau'][3*CUT-1]); KEYS=squat_keys((.3+T-tc,1.9+T-tc),(9,10),9)
@@ -78,6 +79,8 @@ if __name__=='__main__':
         if jump:
             for k,y in enumerate(t):
                 if OFF<y<LAND: pr.special+=[(k,i,-np.inf,-.05) for i in(0,1,2)]
-                if y<OFF-.02: pr.special.append((k,2,0.,.9))
-                if LAND+.03<y: pr.special.append((k,1,0.,.9))
+                if y<OFF-.02: pr.special+=[(k,2,0.,.45),(k,1,-np.inf,.45)]
+                if LAND+.03<y: pr.special+=[(k,1,0.,.45),(k,2,-np.inf,.45)]
+                for a,b in((.93,91.),(2.13,83.)):          # this deep at least: dip and landing
+                    if abs(y-a)<.05: dr.lb[pr.iz(k,fi('knee_r'))]=rad(b)
     dr.solve(Q,Wt,P,iter=g('iter',300),polish=bool(old) and 'obj' not in kv,mu=g('mu',1e-3),obj=g('obj',0.) or None,out=out,kind=kind,cut=CUT,stride=0.,weights=str(W),keys=str(kv))
