@@ -30,7 +30,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   }
   const up = on => { arms = on; M.layer('arms_up', on).catch(() => { }); room(now()); }, pause = on => { M.set({ paused: on }); }, slow = on => { M.set({ slow: on }); };
   /** Steps the camera back for what needs more room than a standing body, and looks at somebody on the floor from the side. */
-  function room(id) { const [high, long] = arms ? NEED.up : NEED[id] || [0, 0]; rig.need = [high, long]; if (long && rig.view === 'body' && Math.abs(Math.sin(rig.goal.yaw * Math.PI / 180 - (M.r?.p.yaw || 0))) < .5) rig.go({ yaw: 58 + (M.r?.p.yaw || 0) * 180 / Math.PI }, 1.4); }
+  function room(id) { const [high, long] = arms ? NEED.up : NEED[id] || [0, 0]; rig.need = [high, long]; if (long && rig.view === 'body' && Math.abs(Math.sin(rig.goal.yaw * Math.PI / 180 - (M.r?.p.yaw || 0))) < .5) rig.go({ yaw: rig.ahead('body') }, 1.4); }
 
   // a click: on the body a closer look, on the floor she walks there
   const free = () => (open || st.moving) && rig.enabled && !rig.crop && !app.build?.active && !app.add?.active;
