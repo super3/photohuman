@@ -101,7 +101,7 @@ export class CameraRig {
   }
   /** Where the floor is under a canvas point: [x, z] in metres from where the person is drawn, or null above the horizon. */
   floorAt(x, y) {
-    const w = this.view3; if (!w) return null; const { eye, d2, fpx } = w, c = Math.hypot(d2[0], d2[2]) || 1, X = [d2[2] / c, 0, -d2[0] / c], Y = [d2[1] * X[2], d2[2] * X[0] - d2[0] * X[2], -d2[1] * X[0]], a = x - this.size.w / 2, b = this.size.h / 2 - y, d = [0, 1, 2].map(i => d2[i] * fpx + X[i] * a + Y[i] * b), low = (this.e.ground?.y || 0) - eye[1]; if (d[1] > -1e-3 * fpx || low > 0) return null; const t = low / d[1]; return [eye[0] + d[0] * t, eye[2] + d[2] * t];
+    const w = this.view3; if (!w) return null; const { eye, d2, fpx } = w, c = Math.hypot(d2[0], d2[2]) || 1, X = [d2[2] / c, 0, -d2[0] / c], Y = [d2[1] * X[2], d2[2] * X[0] - d2[0] * X[2], -d2[1] * X[0]], a = x - this.size.w / 2, b = this.size.h / 2 - y, d = [0, 1, 2].map(i => X[i] * a + Y[i] * b - d2[i] * fpx), low = (this.e.ground?.y || 0) - eye[1]; if (d[1] > -1e-3 * fpx || low > 0) return null; const t = low / d[1]; return [eye[0] + d[0] * t, eye[2] + d[2] * t];
   }
   /** A closer look at a part of the body, p in world space, `span` metres of it; direction and lens stay, and so does the height, whatever the body does. mid: the middle of the body, for limbs that swing. */
   look(p, span, mid = false) { const G = this.side, o = G ? [G.at[0] + G.hip[0], 0, G.at[1] + G.hip[1]] : [0, 0, 0]; this._free(); this.looked = true; this.sharp = null; this.go({ f: p.map((v, i) => mid && i !== 1 ? 0 : v - o[i]), span }, .75); }
