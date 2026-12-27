@@ -102,7 +102,7 @@ def tight(kind,t):
 def over_feet(kind,t): return 1-ease(t,.9,1.3) if kind=='down' else ease(t,3.1,3.5)          # the knees stay nearly straight while the trunk folds or comes up
 OVER=.045                                                # m before the ankles: where the weight is while she bends down
 def write(B,kind,npz,out):
-    W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide')
+    W=DOWN if kind=='down' else UP; T=W['T']; h=[[round(max(0,W['palms'][0])/T,4),round(min(T,W['palms'][1])/T,4)]]; return save(B,npz,out,dict(down='Down to the floor',up='Up from the floor')[kind],'Solved by our own optimisation (movement and joint torques in one problem, leg and trunk muscles afterwards), no recording of a person.',hands=dict(left=h,right=h),fingers='flat',notes='given: which foot and hand goes when and where, and a dozen poses as a loose guide',deep=True)
 if __name__=='__main__':
     if sys.argv[1]=='save': write(Person(),*sys.argv[2:5]); sys.exit()
     kind,out=sys.argv[1:3]; rest=sys.argv[3:]; kv=dict(a.split('=') for a in rest if '=' in a); ini=[a for a in rest if '=' not in a]; g_=lambda k,d:float(kv.get(k,d)); W=DOWN if kind=='down' else UP; T=W['T']
@@ -116,7 +116,7 @@ if __name__=='__main__':
             a,b=W[name]
             if a+.13<x<b-.13: m.pr.special+=[(i,2*m.sites.index(k+'_'+s),.25,np.inf) for k in('heel','in','out','toe')]
     j=m.pr.oZ+(np.arange(m.pr.P-1)[:,None]*m.pt.nz+np.arange(3,N2)).ravel(); m.lb[j]-=rad(6); m.ub[j]+=rad(6)          # a little more room than the poses take: from the very edge the solver cannot start
-    m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.acceptable_tol':4e-3,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
+    m.opt.update({'ipopt.mu_strategy':'monotone','ipopt.mu_init':1e-2,'ipopt.acceptable_tol':4e-3,'ipopt.acceptable_iter':3,'ipopt.bound_push':1e-3,'ipopt.bound_frac':1e-3})
     if ini: m.start(ini[0])
     m.opt.update({k.replace('_','.',1):(v if v[0].isalpha() else float(v)) for k,v in kv.items() if k[:6]=='ipopt_'}); d=m.solve(out,int(g_('iter',250))); bw=B.mass*9.81; n=list(B.site); up=lambda ks,o:(d['F'][:,[n.index(k+'_'+o) for k in ks],1].sum(1)/bw*100).round().astype(int)[::3].tolist(); print('time',d['t'][::3].round(2).tolist()); [print(a,o,up(k,o)) for a,k in(('hand',('palm','index','little','tip')),('foot',('heel','in','out','toe'))) for o in 'rl']
     a=np.abs(d['tau']/np.where(d['tau']>0,strength(B)[:,1],strength(B)[:,0])).max(0); print('largest share of strength:',{x:round(float(a[i]),2) for i,x in enumerate(DOF2) if i>5})

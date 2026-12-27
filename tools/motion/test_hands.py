@@ -6,9 +6,9 @@ from app import *
 FLAT=[[-.71,.04,-.12],[-.07,.01,-.01],[-.14,.03,-.02],[-.15,.02,.35],[-.04,-.02,.28],[-.01,-.01,.1],[-.05,.02,.43],[-.04,.01,.35],[-.02,.01,.14],[.05,-.01,.51],[-.03,.06,.41],[-.01,.02,.17],[.22,-.04,.57],[.01,.08,.43],[.01,.03,.17]]
 def stands(d,s,f): t=f/(d['frames']-1); return any(a-1e-4<=t<=b+1e-4 for a,b in d['hands'][s])
 def fingers(p,d,f):
-    """the pose with flat fingers while a palm stands; .1 s before and after they are on their way"""
+    """the pose with flat fingers while a palm stands; they are flat already .1 s before, and open in .15 s before that"""
     for s,m in(('left',1),('right',-1)):
-        t=f/(d['frames']-1); w=max([0.]+[float(np.clip(1-max(a-t,t-b,0)*d['seconds']/.1,0,1)) for a,b in d.get('hands',{}).get(s,[])])
+        t=f/(d['frames']-1); w=max([0.]+[float(np.clip(1-(max(a-t,t-b,0)*d['seconds']-.1)/.15,0,1)) for a,b in d.get('hands',{}).get(s,[])])
         for i,v in enumerate(FLAT): p[f"{s}_hand_{('thumb','index','middle','ring','pinky')[i//3]}_{i%3+1}"]=np.array(v)*[1,m,m]*w
     return p
 def elbow(d,B,Q,o):
@@ -27,9 +27,10 @@ def check(d,P,J,bad,say,LIMIT):
                 if wh[f] and fo[f,1]>.04*bw and st[f]: c=pts[f][pts[f][:,1]<pts[f][:,1].min()+.012][:,[2,0]]; h_=ConvexHull(c); o=max(0,float((h_.equations[:,:2]@[wh[f][0],-wh[f][1]]+h_.equations[:,2]).max())*100); n+=1; out+=o>LIMIT['force_cm']; far=max(far,o)
             travel=max(travel,go.max()*100)
         say+=['planted palm travels %.2f cm%s'%(travel,ok(travel,LIMIT['travel_cm'])),'force outside the hand in %d of %d pictures (worst %.1f cm)%s'%(out,n,far,ok(out,0)),'on the hands %.0f to %.0f %% of the weight, at the start %.0f'%(*(lambda x:(x[x>.02].min()*100,x.max()*100,x[0]*100))(sum(np.array(d['palms'][s]['force'])[:,1] for s in('left','right'))/bw),)]
-    Q=np.array([d['angles'][k] for k in DOF2]).T.copy(); Q[:,3:]=np.radians(Q[:,3:]); load=d.get('load') or 0; B=Person(load=load); m=slice(4,F-4)
+    Q=np.array([d['angles'][k] for k in DOF2]).T.copy(); Q[:,3:]=np.radians(Q[:,3:]); load=d.get('load') or 0; B=Person(load=load)
     for o in('r','l') if not d['loops'] else('r',):
-        a=np.array(d['torque']['elbow_'+o]); b=elbow(d,B,Q,o); e=np.abs(a-b)[m].max()/max(np.abs(b[m]).max(),1e-9); S=strength(B)[D2['elbow_'+o]]; say.append('elbow %s: most %.1f Nm, by hand %.1f, apart at most %.0f %% of that%s; %.2f of its strength'%(o,np.abs(a[m]).max(),np.abs(b[m]).max(),e*100,ok(e if np.abs(a-b)[m].max()>.2 else 0,.10),max((a[m]/S[1]).max(),(-a[m]/S[0]).max())))
+        a=np.array(d['torque']['elbow_'+o]); b=elbow(d,B,Q,o); far=np.array([min([1.]+[abs(f/(F-1)-x)*d['seconds'] for y in d.get('hands',{}).get('left',[]) for x in y if 0<x<1]) for f in range(F)])>.06; m=np.where(far)[0][4:-4]; e=np.abs(a-b)[m].max()/max(np.abs(b[m]).max(),1e-9);          # not within .06 s of a hand that lands or leaves: there the file smooths the push of the floor
+        S=strength(B)[D2['elbow_'+o]]; say.append('elbow %s: most %.1f Nm, by hand %.1f, apart at most %.0f %% of that%s; %.2f of its strength'%(o,np.abs(a[m]).max(),np.abs(b[m]).max(),e*100,ok(e if np.abs(a-b)[m].max()>.2 else 0,.10),max((a[m]/S[1]).max(),(-a[m]/S[0]).max())))
 def packed(folder,name):
     """a movement read from the packed files as the app does: poses, places of the hips (m), entry of the index"""
     import pack; ix=json.load(open(folder+'/index.json')); m=ix['moves'][name]; X,_=pack.unpack(f'{folder}/{name}.bin',m); return [{j:x[3+3*i:6+3*i] for i,j in enumerate(ix['joints'])} for x in X],X[:,:3]*ix['metres'],m

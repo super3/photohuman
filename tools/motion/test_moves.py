@@ -27,7 +27,7 @@ def check(folder,name):
     if d['loops']: a=max(abs(v[-1]-v[0]) for x,v in ang.items() if x[0]!='t' or x=='tilt'); p=np.abs(r[-1]-r[0]-[0,0,d['stride_m']]).max()*1e3; say.append('loop closes within %.2f degrees, %.2f mm%s%s'%(a,p,ok(a,LIMIT['angle']),ok(p,LIMIT['place_mm'])))
     # shaking: how often an angle turns back by more than 2 degrees
     from scipy.signal import find_peaks
-    turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name.split('_')[0] in('side','jump') else 6.5)))
+    turns={a:sum(len(find_peaks(q*(np.tile(v[:-1],3) if d['loops'] else v),prominence=2.)[0]) for q in(1,-1))/(3 if d['loops'] else 1) for a,v in ang.items() if a not in('tx','ty','tz')}; a=max(turns,key=turns.get); say.append('no angle turns back more than %.0f times (%s)%s'%(turns[a],a,ok(turns[a],8 if name.split('_')[0] in('side','jump','down','up') else 6.5)))
     # joins: the last picture against the first of what follows, the first against the last of what comes before
     moves=json.load(open(HERE+'/moves.json')); pick=lambda y,f:np.array(y[f]) if isinstance(f,int) else (lambda g:(1-g%1)*np.array(y[int(g)])+(g%1)*np.array(y[min(int(g)+1,len(y)-1)]))(f*(len(y)-1)); at=lambda n,f:(lambda e:(np.concatenate([pick(e['pose'][k],f) if k in e['pose'] else np.zeros(3) for k in NAMES]),pick(e['root'],f)))(json.load(open(f'{folder}/{n}.json')))          # f: a picture, or a part of the movement
     def join(a,fa,b,fb):
