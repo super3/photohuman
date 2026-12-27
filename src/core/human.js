@@ -41,15 +41,16 @@ function bend(m, x, y, z, p, at, o) {
 export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {
-    const gl = this.gl, m = this.meta = await download(this.url + 'human.json', r => r.json());
-    const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf);
+    const gl = this.gl, files = ['human.json', 'human.bin'].map(f => this.url + f); let m = await download(files[0], r => r.json()), buf = await fetchBytes(files[1], onProgress);
+    if (!m.rig || Object.values(m.arrays).some(x => x.off + x.shape.reduce((a, b) => a * b, T[x.dtype].BYTES_PER_ELEMENT) > buf.byteLength)) { const [x, y] = await Promise.all(files.map(f => fetch(f, { cache: 'reload' }))); m = await x.json(); buf = await y.arrayBuffer(); } // one of the two was still in the browser's cache from before an update
+    this.meta = m; const a = this.a = unpack(m, buf);
     this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
     this.template = a.base; this.templateJoints = a.joints;
     this.personBase = a.base.slice(); this.personJoints = a.joints.slice(); this.personEyes = m.eyes.map(e => e.slice());
     this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this._skeleton(m);
     this.pose = new Float32Array(this.nJ * 3); // axis-angle per joint, in rest (world-aligned) axes; all zero = standing
-    this.stand = 1; this.held = new Map();   // see BONES and hold()
+    this.stand = 1; this.held = new Map(); this.lifts = false;   // see BONES and hold()
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.capacity = W * 256;
@@ -84,7 +85,7 @@ export class Human {
   hold(joints) {
     const H = this.held, free = n => { H.delete(n); if (n === 'root') this.root.fill(0); else this.pose.fill(0, this.jointIndex[n] * 3, this.jointIndex[n] * 3 + 3); }; if (!joints) [...H.keys()].forEach(free);
     for (const n in joints) { const v = joints[n]; if (!v) { if (H.has(n)) free(n); } else H.set(n, n === 'root' ? [v[0] || 0, v[1] || 0, v[2] || 0] : this.move(n, v[0], v[1], v[2], [0, 0, 0], 0)); }
-    this.stand = [...H.keys()].some(n => n === 'root' || n !== 'hips' && this.isLeg[this.jointIndex[n]]) ? 0 : 1; this.keep();
+    this.lifts = [...H.keys()].some(n => n === 'root' || n !== 'hips' && this.isLeg[this.jointIndex[n]]); /* the feet no longer stand by themselves */ this.keep();
   }
   /** Puts back what hold() holds, after somebody else has written the pose. */
   keep() { for (const [n, v] of this.held) if (n === 'root') for (let k = 0; k < 3; k++) this.root[k] = v[k]; else this.pose.set(v, this.jointIndex[n] * 3); }
@@ -181,7 +182,7 @@ export class Human {
     const { J, parents: N, joints: p, pose: q, root: r } = this; this.prevHead.set(this.head);
     for (let j = 0, o = 0; j < this.nJ; j++, o += 3) if (N[j] >= 0) bend(J[N[j]], q[o], q[o + 1], q[o + 2], p, o, J[j]); else { const m = rotAbout(q.subarray(o, o + 3), p.subarray(o, o + 3), J[j]); m[12] += r[0]; m[13] += r[1]; m[14] += r[2]; }
     for (let i = 0; i < this.helpers.length; i++) { const { of, by, share, axis: x } = this.helpers[i], o = by * 3, d = q[o] * x[0] + q[o + 1] * x[1] + q[o + 2] * x[2], a = d && Math.sqrt(q[o] ** 2 + q[o + 1] ** 2 + q[o + 2] ** 2), w = d && 2 * share * Math.atan2(Math.sin(a / 2) / a * d, Math.cos(a / 2)); bend(J[of], x[0] * w, x[1] * w, x[2] * w, p, of * 3, J[this.nJ + i]); }
-    this.bones.set('uLegs', [.08, 1 / (p[1] - .08), this.stand, 0]); this.head.set(J[5]);
+    this.bones.set('uLegs', [.08, 1 / (p[1] - .08), this.lifts ? 0 : this.stand, 0]); this.head.set(J[5]);
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
