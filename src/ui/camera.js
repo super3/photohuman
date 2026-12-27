@@ -6,7 +6,7 @@ const D = Math.PI / 180, wrap = a => ((a + 540) % 360 + 360) % 360 - 180, copy =
 export const PITCH = [-32, 62], SPAN = [.075, 2.3];
 export class CameraRig {
   constructor(engine, el) {
-    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.moved = 0; this.dip = { x: 0, v: 0 }; /* how far the head has gone up or down, see eyeY() */ this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
+    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.reach = 2.5; /* distance of the camera, in spans */ this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.crop = null; /* the frame of a photo that is being set up: { x, y, w, h, k }, inside the canvas; k = how far the camera has moved over to it */ this.moved = 0; this.dip = { x: 0, v: 0 }; /* how far the head has gone up or down, see eyeY() */ this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
     this.now = copy({ ...this.viewPose('face'), yaw: 0, pitch: 1.5, fov: 23 }); this.goal = copy(this.now); this._bind();
   }
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
@@ -30,21 +30,24 @@ export class CameraRig {
     const from = copy(this.now); from.yaw = to.yaw + wrap(from.yaw - to.yaw); this.tween = { from, to, t: 0, secs };
   }
   setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
+  /** How far a pose may look up: the camera stays 2 cm above the floor. Looking at the very soles it has to look down a little. */
+  _low(g) { return Math.max(PITCH[0], Math.asin(clamp(((this.e.ground?.y || 0) + .02 - g.f[1]) / (this.reach * g.span), -1, 1)) / D); }
   /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
-  _limit(g) { const E = this.eyeY(), top = Math.max(E, this.tallY()) + .13, s = g.span = clamp(g.span, ...SPAN), floor = Math.asin(clamp((.12 - g.f[1]) / ((this.dist || 5) / this.now.span * s), -1, 0)) / D; g.pitch = clamp(g.pitch, Math.max(PITCH[0], floor), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  _limit(g) { const E = this.eyeY(), top = Math.max(E, this.tallY()) + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, this._low(g), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
   _clear(f, d) {
     const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {
       const o = [0, 1, 2].map(i => (f[i] - c[i]) / r[i]), v = [0, 1, 2].map(i => d[i] / r[i]), A = v[0] ** 2 + v[1] ** 2 + v[2] ** 2, B = o[0] * v[0] + o[1] * v[1] + o[2] * v[2], C = o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - 1, q = B * B - A * C; if (q > 0) t = Math.max(t, (-B + Math.sqrt(q)) / A);
     } return t + .055;
   }
-  /** Fills engine.camera for the present pose so that the focus sits in the middle of rect (CSS px, inside a canvas of size). */
-  frame(rect = this.rect, size = this.size, s = this.now) {
-    const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), V = { ...rect, y: rect.y + up, h: Math.max(16, rect.h - up - wide * this.pad) }, q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
-    const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist;
+  /** Fills engine.camera for the present pose so that the focus sits in the middle of rect (CSS px, inside a canvas of size). Without a rect: in the middle of what is visible, or of the frame of a photo that is being set up. */
+  frame(rect = null, size = this.size, s = this.now) {
+    const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), R = this.rect, C0 = this.crop; let V = rect || { ...R, y: R.y + up, h: Math.max(16, R.h - up - wide * this.pad) }; if (!rect && C0) V = Object.fromEntries(['x', 'y', 'w', 'h'].map(i => [i, lerp(V[i], C0[i], C0.k)]));
+    const q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
+    const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist; this.reach = dist / s.span;
     const dx = V.x + V.w / 2 - size.w / 2, dy = V.y + V.h / 2 - size.h / 2, a = Math.atan(dx / fpx), b = Math.atan(-dy / fpx * Math.cos(a)), y2 = y + a / Math.max(.3, Math.cos(p)), p2 = p + b, d2 = [Math.sin(y2) * Math.cos(p2), Math.sin(p2), Math.cos(y2) * Math.cos(p2)];
     const asp = size.w / size.h, t = size.h / (2 * fpx) / (asp < 1 ? Math.min(1.45, 1 / asp) : 1), C = this.e.camera; C.target = [0, 1, 2].map(i => eye[i] - d2[i] * dist); C.yaw = y2 / D; C.pitch = p2 / D; C.dist = dist; C.fov = 2 * Math.atan(t) / D;
-    const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0); this.view3 = { eye, d2, fpx, V, dx, dy, depth };
+    const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0), k = C0?.k, u = C0 && lerp(size.h, C0.h, k); this.e.part = rect || !C0 ? null : [lerp(.5, (C0.x + C0.w / 2) / size.w, k), lerp(.5, 1 - (C0.y + C0.h / 2) / size.h, k), size.w / u, size.h / u]; this.view3 = { eye, d2, fpx, V, dx, dy, depth };
     this.e.focus = this.sharp ? Math.max(.1, depth(this.sharp)) : this.near != null ? Math.max(.1, dist + this.near) : null;
   }
   /** The lens is sharp on the eyes while they can be seen; otherwise on whatever is in the middle of the view, so shoes, hands and the back of the head are clear too. */
@@ -61,17 +64,27 @@ export class CameraRig {
       if (!this.drag && (this.vel[0] || this.vel[1])) { g.yaw += this.vel[0] * dt; g.pitch += this.vel[1] * dt; const k = Math.exp(-dt * 4.2); this.vel[0] *= k; this.vel[1] *= k; if (Math.hypot(...this.vel) < .4) this.vel = [0, 0]; }
       if (this.spin) g.yaw += this.spin * dt; this._limit(g); const k = calm.matches ? 1 : 1 - Math.exp(-dt * 16); n.f = n.f.map((x, i) => lerp(x, g.f[i], k)); n.yaw = lerp(n.yaw, g.yaw, k); n.pitch = lerp(n.pitch, g.pitch, k); n.span = lerp(n.span, g.span, k); n.fov = lerp(n.fov, g.fov, k);
     }
-    this._focus(dt); this.frame();
+    this._focus(dt); this.frame(); for (let i = 0, l; i < 3 && n.pitch < (l = this._low(n)) - .02; i++) { n.pitch = l; this.frame(); } // another lens or another shape of the frame has moved the camera back, and down; turning it changes its distance once more
   }
-  /** Ends every movement: the camera stands where it was going, at the height of whoever is there now. */
-  arrive() { this.vel = [0, 0]; this.update(1); this.update(1); }
+  /** The person in the middle, as they stand just now and as seen from here, at the height that suits this distance; direction and zoom stay. Close up the middle is that of the head, from ear to ear or from nose to back; farther away the hips count as well. */
+  center() {
+    const H = this.e.human, J = H?.head, r = H?.rest, g = this.goal, y = g.yaw * D, x = Math.cos(y), z = -Math.sin(y), f = this.home(g.span); if (J && r) {
+      let a = 1e9, b = -1e9; for (let i = 0; i < H.nHead * 3; i += 3) { if (r[i + 1] < H.joints[16]) continue; const u = (J[0] * r[i] + J[4] * r[i + 1] + J[8] * r[i + 2] + J[12]) * x + (J[2] * r[i] + J[6] * r[i + 1] + J[10] * r[i + 2] + J[14]) * z; if (u < a) a = u; if (u > b) b = u; }
+      const K = H.J[0], [p, q, s] = H.joints, hips = (K[0] * p + K[4] * q + K[8] * s + K[12]) * x + (K[2] * p + K[6] * q + K[10] * s + K[14]) * z, u = lerp((a + b) / 2, hips, .5 * ease((g.span - .8) / 1.1)) - f[0] * x - f[2] * z; if (Number.isFinite(u)) { f[0] += x * u; f[2] += z * u; }
+    } this.go({ f }, .35);
+  }
+  /** Ends every movement: the camera stands where it was going, at the height of whoever is there now, and is sharp on what the view shows from there. Returns how far away that is. */
+  arrive() {
+    const E = this.e, look = () => { E.reset = true; E._frame(this.size.w, this.size.h, null); return E.focusDist; }; this.vel = [0, 0]; this._ft = Infinity; /* the last picture may have been drawn from somewhere else, so nothing is looked for in it */ this.update(1); this.update(1);
+    look(); this._ft = 0; this.update(1); this.update(1); return look();
+  }
   axes() { const y = this.now.yaw * D, p = this.now.pitch * D; return [[Math.cos(y), 0, -Math.sin(y)], [-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)]]; }
   _free() { if (this.view) { this.view = null; this._emit(); } if (this.tween) { this.tween = null; this.goal = copy(this.now); } }
   orbit(dx, dy) { this.tween && (this.tween = null, this.goal = { ...copy(this.now), f: this.goal.f, span: this.goal.span }); this.goal.yaw += dx; this.goal.pitch = clamp(this.goal.pitch + dy, ...PITCH); }
   pan(dx, dy) { this._free(); const [X, Y] = this.axes(), g = this.goal; for (let i = 0; i < 3; i++) g.f[i] += (-X[i] * dx + Y[i] * dy) / this.ppm; this._limit(g); }
   /** Zoom by a factor (>1 = wider) keeping the point under x,y (relative to the canvas) in place. */
   zoom(k, x, y) {
-    this._free(); const g = this.goal, s0 = g.span, s1 = clamp(s0 * k, ...SPAN), V = this.rect, t = performance.now(); if (x != null && t - (this._zt || 0) > 350) this._hit = !!this.pick(x, y, 30); this._zt = t; // over empty background, zoom towards the middle instead
+    this._free(); const g = this.goal, s0 = g.span, s1 = clamp(s0 * k, ...SPAN), V = this.view3?.V || this.rect, t = performance.now(); if (x != null && t - (this._zt || 0) > 350) this._hit = !!this.pick(x, y, 30); this._zt = t; // over empty background, zoom towards the middle instead
     if (k > 1) { const a = this.home(s1), w = clamp((1 - s0 / s1) * 1.1); g.f = g.f.map((v, i) => lerp(v, a[i], w)); } else if (x != null && this._hit) { const [X, Y] = this.axes(), m = (1 - s1 / s0) / (this.ppm * this.now.span / s0), ox = (x - V.x - V.w / 2) * m, oy = (V.y + V.h / 2 - y) * m; for (let i = 0; i < 3; i++) g.f[i] += X[i] * ox + Y[i] * oy; } g.span = s1; this._limit(g);
   }
   /** Nearest visible vertex under a canvas point, in world space, or null: of the person as they stand now. */
@@ -95,7 +108,7 @@ export class CameraRig {
       if (e.type === 'pointerup' && e.pointerType !== 'mouse' && this.moved < 12) { const n = performance.now(), q = pos(e); if (n - tap < 340 && Math.hypot(q[0] - tapAt[0], q[1] - tapAt[1]) < 30) { this.refocus(...q); tap = 0; } else { tap = n; tapAt = q; } } };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('dblclick', e => { if (this.enabled && e.pointerType !== 'touch') this.refocus(...pos(e)); }); el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('wheel', e => { e.preventDefault(); if (!this.enabled) return; const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1); this.zoom(Math.exp(clamp(d, -160, 160) * (e.ctrlKey ? .009 : .0014)), ...pos(e)); this.settled?.(); }, { passive: false });
-    el.addEventListener('keydown', e => { if (!this.enabled || e.ctrlKey || e.metaKey) return; const s = e.shiftKey ? 3 : 1, k = e.key, o = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[k]; if (o) this.orbit(o[0] * s, o[1] * s); else if (k === '+' || k === '=') this.zoom(.86); else if (k === '-' || k === '_') this.zoom(1 / .86); else return; e.preventDefault(); this.settled?.(); });
+    el.addEventListener('keydown', e => { if (!this.enabled || e.ctrlKey || e.metaKey) return; const s = e.shiftKey ? 3 : 1, k = e.key, o = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[k]; if (o && e.altKey) this.pan(o[0] * s * 2, -o[1] * s * 2.4); else if (o) this.orbit(o[0] * s, o[1] * s); else if (k === '+' || k === '=') this.zoom(.86); else if (k === '-' || k === '_') this.zoom(1 / .86); else return; e.preventDefault(); this.settled?.(); });
   }
   save() { const g = this.goal, r = x => Math.round(x * 1e4) / 1e4; return { view: this.view, yaw: r(wrap(g.yaw)), pitch: r(g.pitch), span: r(g.span), fov: r(g.fov), f: g.f.map(r) }; }
   restore(s) { if (!s) return; const n = (x, d) => Number.isFinite(x) ? x : d, g = this.goal; const t = { yaw: n(s.yaw, g.yaw), pitch: n(s.pitch, g.pitch), span: n(s.span, g.span), fov: clamp(n(s.fov, g.fov), 8, 60), f: Array.isArray(s.f) && s.f.length === 3 && s.f.every(Number.isFinite) ? s.f.slice() : g.f }; this.view = ['face', 'chest', 'body'].includes(s.view) ? s.view : null; if (this.view) Object.assign(t, this.viewPose(this.view)); this.goal = copy(t); this._limit(this.goal); this.now = copy(this.goal); this._emit(); }
