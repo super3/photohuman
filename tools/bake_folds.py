@@ -53,6 +53,8 @@ class Garment:
     def at(s, pose, B=None): G = np.einsum('vk,kij->vij', s.w, bones(pose) if B is None else B); return G, carry(G, s.x + (s.bend(pose) if s.bend else 0))
 SHOES = Garment('sneakers')
 
+SPORT = dict(singlet=('shorts',))      # tops that are also laid over shorts, whose wide legs stand off the thighs
+
 # ---------- the solver ----------
 @nb.njit(cache=True, fastmath=True)
 def follow(x, b, V, N, R, nrm, off, dist):
@@ -186,8 +188,8 @@ def lining(G, y):
 class Drape:
     """One garment that is led through poses."""
     def __init__(s, id):
-        G = s.G = Garment(id); X, n, T = G.x, G.n, G.outer; s.top = top = G.kind == 'top'; s.under = [Garment(k) for k in ('jeans', 'chinos')] if top else []; 
-        for g in s.under: g.bend = read(g.id)
+        G = s.G = Garment(id); X, n, T = G.x, G.n, G.outer; s.top = top = G.kind == 'top'; s.under = [Garment(k) for k in ('jeans', 'chinos', *SPORT.get(id, ()))] if top else []; 
+        for g in s.under: g.bend = read(g.id) if INDEX[g.id].get('bend') else None
         e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); r = np.random.default_rng(3)
         area = np.linalg.norm(np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]), axis=1) / 2; m = np.zeros(n); [np.add.at(m, T[:, k], area / 3 * .42) for k in range(3)]; s.w = 1 / np.maximum(m, np.median(m) * .15); s.w[(X[:, 1] > (BELOW if top else WAIST)) | G.inner | G.arm] = 0; s.held = s.w == 0
         # the front of trousers above LAP gives way instead of folding, between the legs from further down
