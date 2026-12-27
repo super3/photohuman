@@ -19,7 +19,7 @@ def write(path, m): json.dump(m, open(path + '.tmp', 'w'), indent=0); os.replace
 def body(folder=ASSETS):
     m = json.load(open(folder + '/human.json')); f = File(folder + '/human.bin', m); assert m['joints'] == rig.KEPT and m['parents'] == rig.PARENTS[:16]
     g, n = f.get('headToGeo').astype(int), m['nGeo']; from_head = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'head_to_body.npy')).astype(int); order = np.empty(n, int); order[g] = from_head; order[m['nHead']:] = np.setdiff1d(np.arange(n), from_head)      # which vertex of GNM's body each of ours is
-    A, m['rig'], old = rig.made(f.get('base').astype(float), f.get('joints').astype(float), order); print('rig: movement of the first 16 joints with the sliders differs by', (np.abs(old - f.get('bodyJoint')).max() * 1e3).round(5), 'mm')
+    A, m['rig'], old = rig.made(f.get('base').astype(float), f.get('joints').astype(float), order, rig.fold(rig.spread(f.get('skinIdx'), f.get('skinWgt')))); print('rig: movement of the first 16 joints with the sliders differs by', (np.abs(old - f.get('bodyJoint')).max() * 1e3).round(5), 'mm')
     for k, x in A.items(): f.put(k, x)
     f.save(); write(folder + '/human.json', m); print('human.bin', len(f.b), 'bytes,', len(rig.NEW), 'joints more,', len(rig.HELPERS), 'helpers')
 def garments(folder=ASSETS, ids=()):

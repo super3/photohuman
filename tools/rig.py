@@ -31,7 +31,7 @@ for _h in HELPERS: _up[at(_h['name'])] = 0 if 'leg' in _h['name'] or 'knee' in _
 OLD = _up                                                                  # which of the first 16 each of the 70 used to be
 def fold(W): o = np.zeros((len(W), 16)); [np.add(o[:, OLD[j]], W[:, j], out=o[:, OLD[j]]) for j in range(W.shape[1])]; return o
 def four(W):
-    """The four joints a vertex keeps, as bytes that add up to 255. Where there are more, two that differ only in twist become one, unless there is another that hardly counts and can be left out."""
+    """The four joints a vertex keeps, as bytes that add up to 255. Where there are more, two that differ only in twist become one, unless there is another that hardly counts and can be left out. Its share goes to the nearest joint of the same part, arm or not: how much of a vertex belongs to the arm decides which skin is hidden and how a top hangs."""
     W = np.where(W < 1 / 600, 0, W); I = np.argsort(-W, 1, kind='stable')[:, :4]
     for v in np.where((W > 0).sum(1) > 4)[0]:
         w = W[v]
@@ -39,19 +39,33 @@ def four(W):
             j = np.where(w > 0)[0]
             if len(j) <= 4: break
             low = j[np.argmin(w[j])]; pairs = [(min(w[a], w[b]) * abs(_twist(a) - _twist(b)) / 10, a, b) for i, a in enumerate(j) for b in j[i + 1:] if MAIN[a] == MAIN[b]] + [(w[low], low, low)]      # a turn moves skin by a few centimetres at most, a bend by many
-            _, a, b = min(pairs); a, b = (a, b) if w[a] >= w[b] else (b, a); w[a] += w[b]; w[b] = 0
+            _, a, b = min(pairs); a, b = (a, b) if w[a] >= w[b] else (b, a)
+            if a == b: kin = [k for k in j if k != b and (k in ARMS) == (b in ARMS)]; a = min(kin, key=lambda k: (_steps(k, b), -w[k])) if kin else b
+            w[a] += w[b] if a != b else 0; w[b] = 0
         I[v] = np.argsort(-w, kind='stable')[:4]
     q = np.zeros((len(W), 4), np.uint8)
     for v, (i, w) in enumerate(zip(I.tolist(), np.take_along_axis(W, I, 1).tolist())):      # what was one joint before is rounded first, so that its sum stays what it was, and then divided
         g = {}; [g.setdefault(OLD[a], []).append(k) for k, a in enumerate(i) if w[k] > 0]; b = _bytes([sum(w[k] for k in ks) for ks in g.values()], 255)
         for n, ks in zip(b, g.values()): q[v, ks] = _bytes([w[k] for k in ks], n)
     return np.where(q > 0, I, I[:, :1]).astype(np.uint8), q
+def _steps(a, b):
+    """How many bones lie between two joints."""
+    u, v = [], []
+    for j, l in ((MAIN[a], u), (MAIN[b], v)):
+        while j >= 0: l.append(j); j = PARENTS[j]
+    return len(set(u) ^ set(v))
 def _bytes(w, n):
     """Whole numbers in the ratio of w that add up to n."""
     t = sum(w); x = [a * n / t for a in w]; q = [int(a + 1e-9) for a in x]
     for k in sorted(range(len(w)), key=lambda k: q[k] - x[k])[:n - sum(q)]: q[k] += 1
     return q
 def _twist(j): return _SHARE[j] if j >= len(NAMES) else 1. if NAMES[j].endswith(('_leg', '_arm')) else 0.
+
+def shared(S, kept):
+    """kept (weights on the first 16 joints), each divided among the joints it has become in the ratio of S."""
+    o = np.zeros((len(S), len(ALL)))
+    for p in range(16): g = np.where(OLD == p)[0]; t = S[:, g].sum(1); q = S[:, g] / np.maximum(t, 1e-9)[:, None]; q[t < 1e-6] = g == p; o[:, g] = q * kept[:, p:p + 1]
+    return o
 
 # ---------- clothes ----------
 ROUNDS = dict(top=20, bottom=24, shoes=6); SLEEVES = 300; WAIST = .985; TOP = .6; SOCK = .095, .16      # metres up: where hips and spine take over; share of the thighs' way that a hem goes; where a sock changes from foot to shin. SLEEVES: the skin at the armpit turns from trunk to arm within a finger's breadth; cloth that did the same would fold sharply there when a raised arm turns
@@ -74,10 +88,7 @@ def soften(kind, kept, skin, ring, P):
         A = S[:, ARMS]
         for _ in range(SLEEVES - ROUNDS[kind]): A = K @ (.5 * A + .5 * (L @ A))
         S[:, ARMS] = A
-    out = np.zeros((n, len(ALL)))
-    for p in range(16):
-        g = np.where(OLD == p)[0]; t = S[:, g].sum(1); part_ = S[:, g] / np.maximum(t, 1e-9)[:, None]; part_[t < 1e-6] = g == p; out[:, g] = part_ * kept[:, p:p + 1]
-    return four(out)
+    return four(shared(S, kept))
 
 # ---------- from the model ----------
 def axes(BK, T):
@@ -97,8 +108,8 @@ def axes(BK, T):
     for j, n in enumerate(NAMES):
         if n.startswith('right_'): out[j] = out[at(n.replace('right', 'left'))] * [1, -1, -1]
     return out
-def made(base, joints, order, rounds=200):
-    """Weights, joints and what sliders do to them, for the body in human.bin (base: its neutral vertices, joints: its 16 joints, order: which vertex of GNM each is). Needs the GNM model (gnmio.py)."""
+def made(base, joints, order, kept, rounds=200):
+    """Weights, joints and what sliders do to them, for the body in human.bin (base: its neutral vertices, joints: its 16 joints, order: which vertex of GNM each is, kept: its weights folded back to them, which stay exactly what they are). Needs the GNM model (gnmio.py)."""
     import bodykit as BK, bodyshape as S; from scipy.optimize import nnls
     SL = S.sliders(); JN = BK.JN; ix = [JN.index(n) for n in NAMES]; Wn = BK.neck_weight()[:, None]; V0 = BK.B['template_vertex_positions'].astype(float) * (1 - Wn) + S.v0 * Wn; J0 = S.j0.copy(); J0[4:8] = BK.B['template_joint_positions'][4:8]
     P0 = BK.Pose(BK.stance()); v0, j0 = P0(V0, J0); lift = -v0[BK.SOLE, 1].min(); up = lambda y: (lambda q: q * q * (3 - 2 * q))(np.clip(1 - y / .85, 0, 1)) * lift; pv = v0.copy(); pv[:, 1] += up(v0[:, 1]); pj = j0.copy(); pj[:, 1] += up(j0[:, 1])      # as in bake_geometry.py
@@ -110,7 +121,7 @@ def made(base, joints, order, rounds=200):
         n = JN[c]
         if t < 0: W[:, at(n)] += w[order]; continue
         a, b, x = (0, .5, f * 2) if f <= .5 else (.5, 1, f * 2 - 1); own = c == t; name = lambda q: at(n if q == (1 if own else 0) else f'{n}_t{round(q * 10)}'); W[:, name(a)] += w[order] * (1 - x); W[:, name(b)] += w[order] * x
-    I, V = four(W.copy()); Q = spread(I, V); print('rig: largest share of a vertex that four joints cannot hold', np.abs(fold(Q) - fold(W)).sum(1).max().round(4) / 2)
+    print('rig: largest difference to the weights it had', np.abs(fold(W) - kept).max().round(4)); W = shared(W, kept); I, V = four(W.copy()); Q = spread(I, V); print('rig: largest share of a vertex that four joints cannot hold', np.abs(fold(Q) - fold(W)).sum(1).max().round(4) / 2)
     along = [(P0.T[JN.index(h['of'])] @ BK.O[JN.index(h['of'])])[:, 2] for h in HELPERS]
     # what the sliders do
     d2 = []
