@@ -27,7 +27,7 @@ export class Body {
     if (!this.set) await this._make();
   }
   async _start() {
-    try { const w = this.w = startWorker(new URL('./fit.worker.js', import.meta.url).href); await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 8000); w.onerror = e => no(new Error(e.message || 'blocked')); w.onmessage = () => { clearTimeout(t); ok(); }; }); this.an = (await this._ask({ base: new URL(this.e.base + 'anatomy/', location.href).href, mesh: plain(this.h) })).an; }
+    try { const w = this.w = startWorker(new URL('./fit.worker.js', import.meta.url).href); await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 15000); w.onerror = e => no(new Error(e.message || 'blocked')); w.onmessage = () => { clearTimeout(t); ok(); }; }); this.an = (await this._ask({ base: new URL(this.e.base + 'anatomy/', location.href).href, mesh: plain(this.h) })).an; }
     catch (e) { if (e.missing) throw e; await this._local(e); }
   }
   _ask(m) { return new Promise((ok, no) => { const w = this.w; w.onerror = e => no(new Error(e.message || 'worker stopped')); w.onmessage = ({ data }) => data.error ? no(Object.assign(new Error(data.error), { missing: data.missing })) : ok(data); w.postMessage(m); }); }
