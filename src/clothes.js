@@ -53,7 +53,7 @@ export async function create(engine) {
       const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
-      const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
+      const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1; if (GARMENTS[id].kind === 'bottom') close(hid, human.a.ring);
       return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
@@ -240,6 +240,10 @@ export async function create(engine) {
   if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color'));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Color', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom color', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
+}
+/** Small openings in the skin that trousers hide are closed: a few points between the legs were left out when they were made, and came through when the legs went apart. hid: one byte per vertex of the body; ring: eight neighbours of each. */
+function close(hid, ring) {
+  const seen = new Uint8Array(hid.length); for (let i = 0; i < hid.length; i++) { if (hid[i] || seen[i]) continue; const part = [i]; seen[i] = 1; for (let k = 0; k < part.length; k++) for (let c = part[k] * 8; c < part[k] * 8 + 8; c++) { const j = ring[c]; if (j < hid.length && !hid[j] && !seen[j]) { seen[j] = 1; part.push(j); } } if (part.length < 40) for (const j of part) hid[j] = 1; }
 }
 function flat(gl) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); const o = { tex: t, target: gl.TEXTURE_2D, w: 1, h: 1 }; sampling(gl, o, { filter: 'nearest' }); return o; }
 /** All fabric tiles in one mipmapped array texture. Each is fetched when something first needs it: load(names) waits for them, need(name) says 1 there, 0 on its way, -1 not to be had (after some seconds it is asked for again). */
