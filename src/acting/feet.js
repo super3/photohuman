@@ -47,7 +47,7 @@ export class Feet {
     if (!S.length) return 0; const [s, t = s] = S, d = S.length > 1 ? Math.min(.02, Math.abs(s - t)) : 0; this.slack = Math.max(d, this.slack * Math.exp(-dt / 1.5)); const e = this.slack * .4; return .5 * (s + t + Math.sqrt((s - t) ** 2 + e * e));
   }
   _hips() { const o = this.h.jointIndex.hips * 3, p = this.h.pose; return [p[o], p[o + 1], p[o + 2]]; }
-  /** Once per frame. wish: where the body is now, { x, z } metres from where it stands at rest, and which way the pelvis faces. */
+  /** Once per frame. wish: where the body is now, { x, z } metres from where it stands at rest, and which way the pelvis faces. Without the lean this class itself asks for (`lean`, metres for the root during a step). */
   update(dt, wish) {
     const w = this.wish, was = [w.x, w.z, w.yaw]; w.x = wish.x; w.z = wish.z; w.yaw += wrap(wish.yaw - w.yaw); if (dt > 0) [w.x, w.z, w.yaw].forEach((x, k) => { this.pace[k] += (clamp((x - was[k]) / dt, -2, 2) - this.pace[k]) * (1 - Math.exp(-dt * 10)); });
     if (this.goals || !this._ours(0) || !this._ours(1)) { this.step = null; return; } this.since += dt; if (!this.step) this._look(); const s = this.step; let to = [0, 0];
