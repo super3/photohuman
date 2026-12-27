@@ -131,7 +131,19 @@ export class Fit {
       if (!any) break; yield; for (let k = 0; k < 8; k++) { for (let i = 0, o = 0; i < need.length; i++) { let s = 0; for (let e = o + 8; o < e; o++) s += need[ring[o]]; s = need[i] / 2 + s / 16; more[i] = k < 5 && s < need[i] ? need[i] : s; } need.set(more); } yield;
       for (let i = 0; i < an.n; i++) { if (d0[i] < -1) continue; let p = 0, a = 0, b = 0, c = 0; for (let k = i * 4; k < i * 4 + 4 && nw[k]; k++) { const w = nw[k], v = nv[k]; p += w * need[v]; a += w * N[v * 3]; b += w * N[v * 3 + 1]; c += w * N[v * 3 + 2]; } if (!p) continue; p *= Math.exp(-Math.max(0, d[i] - Math.max(0, Math.min(NEAR, d0[i]))) / .018) / (Math.hypot(a, b, c) || 1); x[i * 3] -= a * p; x[i * 3 + 1] -= b * p; x[i * 3 + 2] -= c * p; }
     }
-    yield; this._shade();
+    yield; this._ribs(); yield; this._shade();
+  }
+  /** The shoulder blade lies on the ribs, not in them: where a narrow back has pushed it into them, the ribs and what lies between them give way, softly. */
+  _ribs() {
+    const { an } = this, x = an.rest, CELL = .004, GAP = .003, WIDE = .035, list = f => Uint32Array.from(an.meta.parts.flatMap(p => f(p.name) ? Array.from({ length: p.v[1] }, (_, i) => p.v[0] + i) : [])), [blade, ribs] = this.back ||= [list(n => n === 'scapula'), list(n => / rib$|l intercostal|costal cartilage/.test(n))];   // metres: grid over the blade | room between the two | how far around a rib gives way
+    for (const o of [0, an.half]) {
+      const at = i => x.subarray((i + o) * 3, (i + o) * 3 + 3), m = [0, 0, 0], C = new Float64Array(9), key = (u, v) => Math.round(u / CELL) * 1000 + Math.round(v / CELL), low = new Map(), deep = new Map(); for (const i of blade) for (let k = 0; k < 3; k++) m[k] += at(i)[k] / blade.length;
+      for (const i of blade) { const d = at(i).map((v, k) => v - m[k]); for (let k = 0; k < 9; k++) C[k] += d[k / 3 | 0] * d[k % 3]; } const t = C[0] + C[4] + C[8]; let N = [o ? -.6 : .6, 0, -.8]; for (let k = 0; k < 60; k++) { N = N.map((v, r) => t * v - C[r * 3] * N[0] - C[r * 3 + 1] * N[1] - C[r * 3 + 2] * N[2]); const l = Math.hypot(...N); N = N.map(v => v / l); }   // where the blade faces: the direction in which it is thin
+      const l = Math.hypot(N[0], N[2]), U = [N[2] / l, -N[0] / l], V = [-N[1] * N[0] / l, l, -N[1] * N[2] / l], on = p => [key(p[0] * U[0] + p[2] * U[1], p[0] * V[0] + p[1] * V[1] + p[2] * V[2]), p[0] * N[0] + p[1] * N[1] + p[2] * N[2]];
+      for (const i of blade) { const [k, h] = on(at(i)); for (const e of [0, 1, -1, 1000, -1000, 1001, 999, -999, -1001]) low.set(k + e, Math.min(low.get(k + e) ?? 9, h)); }
+      for (const i of ribs) { const p = at(i), [k, h] = on(p), d = h + GAP - (low.get(k) ?? 9); if (d > 0 && d < .035 && !(deep.get(k)?.[3] > d)) deep.set(k, [p[0], p[1], p[2], d]); }
+      const need = [...deep.values()]; if (need.length) for (const i of ribs) { const p = at(i); let e = 0; for (const q of need) { const r = ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2) / WIDE ** 2; if (r < 6) e = Math.max(e, q[3] * Math.exp(-r)); } for (let k = 0; k < 3; k++) p[k] -= N[k] * e; }
+    }
   }
   /** Normals of bones and muscles; along the middle both halves share theirs. */
   _shade() {
