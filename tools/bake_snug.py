@@ -2,7 +2,7 @@
    neutral body so that it spans hollows (between the breasts, down the back, between the buttocks), seams are drawn on it, the pieces are laid flat for the weave, given an even mesh and bound to the skin.
    src/cloth/snug.js stretches them over every other body in the same way, so nothing here depends on a build. Folds are few and shallow: they come from a buckling sheet, worked out on the flat pieces, and are
    only in the picture (<id>.jpg). Output like bake_garments.py: assets/garments/<id>.bin, <id>.jpg, index.json; about a minute each.
-   python3 tools/bake_snug.py [tank trunks] [--preview DIR]"""
+   python3 tools/bake_snug.py [tank trunks] [--preview DIR]; `creases` makes assets/tex/cloth_creases.jpg, the creases that come and go while somebody moves."""
 import sys, json, argparse, numpy as np, scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
@@ -174,6 +174,14 @@ def fold_map(g,id,zones,size=1024,cell=2):
     for m,(r,ang,wave,high,seed) in enumerate(zones(img[...,:3],np.round(img[...,3]).astype(int),lambda s,q:soft_noise((n,n),s/mm,q))): N=lambda s,q:soft_noise((n,n),s/mm,seed+q); w=buckle(np.where(far<6,r,-1.),np.cos(ang),np.sin(ang),mm/1000,wave,seed+m); a=230*wave; w=map_coordinates(w,np.indices((n,n))+np.stack([N(900*wave,7),N(900*wave,8)])*a/mm,order=1,mode='nearest'); w=np.tanh(1.1*w); z+=high*(w-.35*w*w)*np.clip(.62+.5*N(1100*wave,9),0,1.5); print('   folds',id,m,'height',round(float(np.abs(z[ok]).max())*1e3,2),'mm',flush=True)
     z+=.00028*soft_noise((n,n),14/mm,5); z=zoom(z,cell,order=3); gx,gy=np.gradient(gaussian_filter(z,1.2))[::-1]; e=g['size']/size; N=np.stack([-gx/e,-gy/e],-1)/1.3; deep=(z-gaussian_filter(z,9))/.0065
     I=np.dstack([np.clip(N*.5+.5,0,1),np.clip(.5+.5*deep,0,1)])[::-1]; Image.fromarray((np.concatenate([I,I])*255+.5).astype(np.uint8)).save(f'{G.OUT}/{id}.jpg',quality=90,subsampling=0); return z
+def creases(size=512,wide=.24,wave=.0165,seed=5):
+    """Creases of knitted cloth that is pushed together along v, as a tile without edges: slope (red, green; 1 = as steep as they get) and height (blue). The shader lays it across whichever way the cloth is pushed together, see src/materials/cloth.js."""
+    from PIL import Image; from scipy.ndimage import gaussian_filter, map_coordinates
+    n=size; mm=1000*wide/n; N=lambda s,q:(lambda a:a/a.std())(gaussian_filter(np.random.default_rng(seed+q).normal(size=(n,n)),s/mm,mode='wrap')); w=0
+    for a,k,q in ((1.,1.,1),(.45,.62,2)): w=w+a*buckle(.42+.5*N(16,q),np.cos(.0),np.sin(.0),wide/n,wave*k,seed+q,time=36)
+    d=np.stack([5.5*N(24,7)+1.4*N(9,9),3.*N(26,8)])/mm; w=map_coordinates(w,np.indices((n,n))+d,order=3,mode='grid-wrap'); w=w/w.std(); w=np.tanh(.8*w)*1.1-.28*np.clip(w,-2,2)**2*.35; w=gaussian_filter(w,1.1/mm,mode='wrap')
+    gx,gy=[(np.roll(w,-1,a)-np.roll(w,1,a))/2 for a in (1,0)]; k=1/np.percentile(np.hypot(gx,gy),97); h=(w-w.min())/(w.max()-w.min()); print('creases: steepest 3 % from',round(1/k/mm*1e3),', height',np.percentile(h,[5,50,95]).round(2))
+    I=np.dstack([np.clip(-gx*k*.5+.5,0,1),np.clip(-gy*k*.5+.5,0,1),h])[::-1]; f=G.OUT+'/../tex/cloth_creases.jpg'; Image.fromarray((I*255+.5).astype(np.uint8)).save(f,quality=88,subsampling=0); print(f)
 def tank_folds(X,part,noise):
     x,y,z=X[...,0],X[...,1],X[...,2]; back=part==1; side=smooth(.05,.13,np.abs(x)); waist=np.exp(-((y-1.075)/.050)**2); hips=np.exp(-((y-.955)/.03)**2); u=np.where(back,-x,x)
     r=np.where(back,1.5*waist*(1-.5*side)+.5*hips*side,1.2*waist*(.3+.7*side)+.8*hips*(1-.7*side))-.62; turn=np.where(back,.10*np.sign(u)*side,-.34*np.sign(u)*side); yield r+.45*noise(26,11),turn+.22*noise(30,12),.026,.0009,21      # across the waist, at the sides rising outwards; at the small of the back
@@ -198,5 +206,7 @@ def bake(id,B,preview=None):
     for r in g['rims']: c=g['P'][r]; g['hidden'][cKDTree(c).query(B.P)[0]<(o.get('neck',0) if abs(c[:,0].mean())<.02 and c[:,1].mean()>1.3 else 0)]=0      # leaning forwards one looks a little way into the neck
     fold_map(g,id,dict(tank=tank_folds,trunks=trunks_folds)[id]); save(g,dict(o['meta'],map=id+'.jpg'),id); return g,pt,R,o
 if __name__=='__main__':
-    q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); a=q.parse_args(); B=G.Body()
+    q=argparse.ArgumentParser(); q.add_argument('ids',nargs='*'); q.add_argument('--preview'); a=q.parse_args()
+    if a.ids==['creases']: creases(); sys.exit()
+    B=G.Body()
     for id in a.ids or MAKERS: bake(id,B,a.preview)
