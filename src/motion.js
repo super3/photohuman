@@ -27,6 +27,10 @@ export class Motion {
   tell() { for (const f of this.cbs) try { f(this.state); } catch (e) { console.warn(e); } }
   /** The effort of the muscles (`effort`, 100 numbers, src/motion/effort.js) is worked out only while somebody wants it: whoever looks at the muscles, and the skin that they lift (src/motion/flesh.js). */
   async watch(on = true, who = 'view') { this.looks[on ? 'add' : 'delete'](who); if (!this.looks.size) { this.effort = null; if (this.live) this.live.fresh = true; return; } const { Live } = await (this.eyes ||= import('./motion/live.js').catch(e => { this.eyes = null; throw e; })); this.live ||= new Live(this); if (this.looks.size) this.effort = this.live.out; }
-  update(engine, dt) { if (this.effort && !engine.photo) this.live.update(this.took, this.real); this.r?.update(dt); this.real = dt; this.took = this.opts.paused && this.r ? 0 : Math.min(dt, .1) * (this.opts.slow ? .5 : 1); } // the bones are where the last picture has left them
+  /** Skin that muscles lift and soft parts that swing (src/motion/flesh.js), fetched with the first movement. What did not arrive is asked for again with the next one; they move without it as well. */
+  soft() { return this.flesh ||= import('./motion/flesh.js').then(m => m.open(this.e)).catch(e => { console.warn('flesh: ' + e.message); this.flesh = null; }); }
+  /** "Raise arms" and "Twist" are movements too, of somebody who stands: the chest goes up with the arms and comes after the trunk. */
+  _gesture() { const on = !!this.e.acting?.moves?.some(m => m.m.body); if (on && !this.gesture) this.soft(); this.gesture = on; const F = this.e.human.flesh; if (F) F.asked = on; }
+  update(engine, dt) { this._gesture(); if (this.effort && !engine.photo) this.live.update(this.took, this.real); this.r?.update(dt); this.real = dt; this.took = this.opts.paused && this.r ? 0 : Math.min(dt, .1) * (this.opts.slow ? .5 : 1); } // the bones are where the last picture has left them
 }
 export async function create(engine) { return engine.addModule(new Motion(engine)); }

@@ -8,9 +8,9 @@ const LIMIT = { bottom: 250e3, top: 40e3 }, have = Object.keys(index).filter(id 
   const size1 = Math.ceil(m.n / 8), count = m.lists.map(a => { let c = 0; for (let i = 0; i < size1 * 8; i++) if (b[4 + k + a + (i >> 3)] >> (i & 7) & 1) { ok(i < m.n, `${id}: a list names a point that is not there`); c++; } return c; }); for (const a of m.lists) ok(a + size1 <= size, `${id}: a list reaches outside the file`); for (const L of m.layers) ok(count[L.list] && L.d + 3 * count[L.list] <= size && L.scale * 127 < .251, `${id}: a layer reaches outside the file`);
 }
 const h = await human(), w = await wardrobe(h), J = h.jointIndex; await h.bends(); const B = h.bend;
-/** Where everything is in this pose, as the shader works it out: joints and corrections. */
-function posed(pose) {
-  if (typeof pose === 'function') pose(); else { h.pose.fill(0); for (const s of ['left', 'right']) { const [hip, knee, out = 0, foot = 0] = pose[s] || [0, 0]; h.move(s + '_leg', hip * D, out * D, 0); h.move(s + '_knee', knee * D); h.move(s + '_foot', foot * D); } if (pose.back) h.move('spine_1', pose.back * D); } h._express(); h._rig(); const o = new Float32Array(h.nGeo * 3), c = h.cur, add = new Float32Array(h.nGeo * 3);
+/** Where everything is in this pose, as the shader works it out: joints and corrections, and what flesh adds (`swing`). */
+function posed(pose, swing) {
+  if (typeof pose === 'function') pose(); else { h.pose.fill(0); for (const s of ['left', 'right']) { const [hip, knee, out = 0, foot = 0] = pose[s] || [0, 0]; h.move(s + '_leg', hip * D, out * D, 0); h.move(s + '_knee', knee * D); h.move(s + '_foot', foot * D); } if (pose.back) h.move('spine_1', pose.back * D); } h._express(); h._rig(); const o = new Float32Array(h.nGeo * 3), c = h.cur, add = swing || new Float32Array(h.nGeo * 3);
   for (const it of B.frame(1)) { ok(it.uN <= MOST, `${it.g?.id || 'body'}: ${it.uN} layers at once`); for (let k = 0; k < it.uN; k++) { const { d, scale, unit } = it.layers[it.uBend[k * 2 + 1]], f = it.uBend[k * 2] / scale * unit, a = it.off * 3; if (scale) for (let i = 0; i < d.length; i++) add[a + i] += f * d[i]; } }
   for (let i = 0; i < h.nGeo; i++) { const x = c[i * 4] + add[i * 3], y = c[i * 4 + 1] + add[i * 3 + 1], z = c[i * 4 + 2] + add[i * 3 + 2]; let s = 0; for (let k = i * 4; k < i * 4 + 4; k++) { const v = h.skinW[k]; if (!v) continue; const m = h.J[h.skinI[k]]; s += v; for (let r = 0; r < 3; r++) o[i * 3 + r] += v * (m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]); } for (let r = 0; r < 3; r++) o[i * 3 + r] /= s; } return o;
 }

@@ -1,47 +1,70 @@
 // Flesh while somebody moves: a muscle that works gets thicker and lifts the skin over it, and what is soft comes a moment later than its bone and goes a little further, with every step, when the body lands, starts or stops (docs/DESIGN.md, "Flesh").
-// Flesh is plain numbers in, plain numbers out, and runs in node: 100 lifts and 13 offsets. Soft hands them to the skinning of human.js (FLESH in SKIN), which adds them in the rest pose, before the joints move a vertex.
+// Flesh is plain numbers in, plain numbers out, and runs in node: 100 lifts and two offsets for each of 13 regions. Soft hands them to the skinning of human.js (FLESH in SKIN), which adds them in the rest pose, before the joints move a vertex.
 // Loaded with the first movement. While nobody moves nothing of this runs, and the body is skinned as if this file did not exist.
 import { W, SKIN } from '../core/human.js';
 import { texture, freeTex, Program, FULL_VS, download } from '../core/gl.js';
 import { MOST } from '../core/bend.js';
-const { abs, exp, min, max, sqrt, hypot, floor, ceil, round, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
+const { abs, exp, min, max, sqrt, hypot, floor, ceil, round, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), ease = x => (x = clamp(x, 0, 1), x * x * (3 - 2 * x));
+export const GIVE = 1;   // how much everything soft gives: 1.2 = a fifth further everywhere, .75 = a quarter less, 0 = stiff; the rhythm stays the same
 const both = (name, o) => ['left', 'right'].map(s => ({ name: `${s}_${name}`, ...o, bone: o.bone.replace('*', s) })), plus = x => max(0, x), DOWN = [.5, 1, .35], ALONG = [.35, 1, .35];
-/** One soft region hangs on one bone like a weight on a spring. soft: how much there is of it, 1 = an average amount, from the sliders of the body, the same sum for everybody: a flat firm chest hardly moves, whoever it belongs to. hz: swings a second of an average amount; twice as much is as heavy again on the same spring and swings slower and further. damp: 1 = nothing left to swing; what stretches it stiffens the brake as much as the spring, so a landing settles like a weight and does not spring back. bend: metres from rest at which the spring has become twice as stiff, so a run does not go six times as far as a walk. way: how much gives sideways, up and down, forwards. wall: it lies on the trunk and slides along it, never into it or off it, so it keeps its volume. tied: TIED of its own; where a chest has little on it, that is muscle. late: LATE of its own; a foot that touches the ground jerks the shin more than flesh would show. */
+/** One soft region hangs on one bone like a weight on a spring. soft: how much there is of it, 1 = an average amount, from the sliders of the body, the same sum for everybody: a flat firm chest hardly moves, whoever it belongs to. hz: swings a second of an average amount; twice as much is as heavy again on the same spring and swings slower and further. damp: 1 = nothing left to swing; what stretches it stiffens the brake as much as the spring, so a landing settles like a weight and does not spring back. bend: metres from rest at which the spring has become twice as stiff, so a run does not go six times as far as a walk. way: how much gives sideways, up and down, forwards. tied: TIED of its own; where a chest has little on it, that is muscle. late: LATE of its own; a foot that touches the ground jerks the shin more than flesh would show.
+ *  wall: it lies on the trunk and slides along it. What pulls it off the wall makes it longer and narrower, what presses it on makes it flat and wide: it keeps its volume. tip: what is furthest from the wall is a second weight that hangs on the first, [its share of the weight of the first, its spring: how stiff compared with the first, bend]; it comes later and goes further. */
 export const REGIONS = [
-  ...both('chest', { wall: true, bone: 'spine_3', hz: 2.6, damp: .4, bend: .005, tied: 1.7, way: DOWN, soft: s => (22 + 27 * s('bust') + 8 * s('weight') - 16 * s('figure') - 5 * plus(s('muscle'))) / 45 }),
-  { name: 'belly', wall: true, bone: 'spine_1', hz: 5.5, damp: .4, bend: .006, way: DOWN, soft: s => .35 + .55 * s('weight') + .25 * s('waist') - .3 * plus(s('muscle')) },
-  ...both('buttock', { wall: true, bone: 'hips', hz: 7, damp: .45, bend: .006, way: DOWN, soft: s => .6 + .4 * s('weight') + .25 * s('hips') - .1 * s('figure') - .3 * plus(s('muscle')) }),
-  ...both('thigh', { bone: '*_leg', hz: 7.5, damp: .5, bend: .004, late: .025, way: ALONG, soft: s => .55 + .45 * s('weight') - .1 * s('figure') - .25 * plus(s('muscle')) }),
-  ...both('calf', { bone: '*_knee', hz: 11, damp: .5, bend: .003, late: .03, way: ALONG, soft: s => .5 + .3 * s('weight') - .1 * s('figure') - .25 * plus(s('muscle')) }),
-  ...both('arm', { bone: '*_arm', hz: 7, damp: .45, bend: .004, way: DOWN, soft: s => .4 + .5 * s('weight') + .3 * s('arms') - .1 * s('figure') - .4 * plus(s('muscle')) }),
-  ...both('flank', { wall: true, bone: 'spine_1', hz: 5.5, damp: .4, bend: .005, way: DOWN, soft: s => .6 * s('weight') + .35 * s('waist') - .1 - .3 * plus(s('muscle')) })];
-const TOP = 2, UNDER = .4, TIED = 1.25, FIRM = .1, MUCH = 1.6, FAR = 3;   // a close-fitting top is a second spring beside that of the chest: alone it would swing so often a second; what people wear under a loose one holds that much of it; a little is tied to the bone more firmly than its weight tells (power of the amount); less than FIRM of an average amount is not felt as soft, more than MUCH is not counted; never further than this many times `bend`
+  ...both('chest', { wall: true, bone: 'spine_3', hz: 4.4, damp: .25, bend: .009, tip: [.8, 1.1, .007], tied: 1.6, way: [.5, 1, .6], soft: s => (22 + 27 * s('bust') + 8 * s('weight') + 5 * plus(s('weight')) - 16 * s('figure') - 6 * plus(s('muscle'))) / 46 }),
+  { name: 'belly', wall: true, bone: 'spine_1', hz: 6.4, damp: .4, bend: .009, tip: [.6, 1.6, .006], way: [.5, 1, .8], soft: s => .35 + .55 * s('weight') + .25 * s('waist') - .3 * plus(s('muscle')) },
+  ...both('buttock', { wall: true, bone: 'hips', hz: 8, damp: .4, bend: .009, tip: [.6, 1.6, .006], way: DOWN, soft: s => .6 + .4 * s('weight') + .25 * s('hips') - .1 * s('figure') - .3 * plus(s('muscle')) }),
+  ...both('thigh', { bone: '*_leg', hz: 6.5, damp: .45, bend: .007, late: .025, way: ALONG, soft: s => .55 + .45 * s('weight') - .1 * s('figure') - .25 * plus(s('muscle')) }),
+  ...both('calf', { bone: '*_knee', hz: 9, damp: .45, bend: .005, late: .03, way: ALONG, soft: s => .5 + .3 * s('weight') - .1 * s('figure') - .25 * plus(s('muscle')) }),
+  ...both('arm', { bone: '*_arm', hz: 6, damp: .4, bend: .007, way: DOWN, soft: s => .4 + .5 * s('weight') + .3 * s('arms') - .1 * s('figure') - .4 * plus(s('muscle')) }),
+  ...both('flank', { wall: true, bone: 'spine_1', hz: 5, damp: .4, bend: .008, way: DOWN, soft: s => .6 * s('weight') + .35 * s('waist') - .1 - .3 * plus(s('muscle')) })];
+const ALL = REGIONS.length, TOP = 1, UNDER = .4, LOOSE = .25, TIED = 1.25, FIRM = .1, MUCH = 1.6, FAR = 2.5;   // a close-fitting top is a second spring beside that of the chest: alone it would swing so often a second; what people wear under a loose one holds that much of it, and lets the chest go that much further before it gets stiff; a little is tied to the bone more firmly than its weight tells (power of the amount); less than FIRM of an average amount is not felt as soft, more than MUCH is not counted; never further than this many times `bend`
+const HEAVY = 9.81, UP = [-.85, .95], BACK = .6, RISE = [.008, .014], FLAT = .008, TAUT = 1.5;   // metres a second and second; how high an upper arm points when it begins to draw the chest up and when it draws most (-1 hangs, 0 level, 1 straight up), less this much of how far it points backwards, which draws nothing; metres a chest goes up then: skin and muscle alone, and more with an average amount on them; metres it gets flatter; how much stiffer it is then
 const FINE = 1 / 240, LATE = .0187, FADE = [.2, .5];   // seconds of one step of the springs; by how much the push of the bone comes late: evened out over that time, less half a picture, which is late by itself, so that noise in the data trembles nowhere and every number of pictures a second gives the same; seconds in which all this comes in when somebody sets off, and goes when they stand again
 const LAG = .08, TONE = .04, HALF = .2, UNIT = 2.5e-5, LEAST = 1e-5;   // seconds in which a muscle takes on its shape; effort of somebody who just stands, which the body at rest shows already; effort that brings a muscle to two thirds of its thickness: most of it comes early (Hodges and others 2003); metres one step of the file stands for; metres nobody sees
 const JUMP = .04, FAST = 14, SHORT = 2e-3;   // a bone that comes further than this in a picture (metres, and metres a second) has not moved, it has been put somewhere else; seconds below which a picture does not count: the first of a photo
 /** What this effort does to the thickness, 0 to 1. */
 export const rise = e => e > TONE ? 1 - exp((TONE - e) / HALF) : 0;
+/** o = a direction of the room as the joint m sees it. */
+const seen = (m, x, y, z, o) => { for (let k = 0; k < 3; k++) o[k] = m[k * 4] * x + m[k * 4 + 1] * y + m[k * 4 + 2] * z; return o; };
 
 export class Flesh {
   constructor(human) {
-    this.lift = new Float32Array(100); this.soft = new Float32Array(REGIONS.length * 3); this.effort = new Float32Array(100); this.at = REGIONS.map(r => ({ r, j: human.jointIndex[r.bone], p: [0, 1, 0], out: null, last: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], x: [0, 0, 0], u: [0, 0, 0], amount: 0 })); this.reset();
+    this.lift = new Float32Array(100); this.soft = new Float32Array(ALL * 6); this.effort = new Float32Array(100); this.raised = [0, 0]; const three = () => [0, 0, 0], I = human.jointIndex;
+    this.at = REGIONS.map(r => ({ r, j: I[r.bone], p: [0, 1, 0], n1: null, n2: null, last: three(), v: three(), a: three(), x: three(), u: three(), y: three(), w: three(), amount: 0 }));
+    this.arms = ['left', 'right'].map((s, k) => { const j = I[s + '_arm'], l = human.a.axes.subarray(j * 9 + 6, j * 9 + 9), f = l[1] > 0 ? -1 : 1; return { j, hang: Array.from(l, x => f * x) }; }); this.trunk = I.spine_3; this.reset();
   }
-  /** After every change of shape. `points`: the middle of each region at rest, three numbers each; `faces`: which way it faces there (only `wall`), as long as one. */
+  /** After every change of shape. `points`: the middle of each region at rest, three numbers each; `faces`: its skin seen as one flat piece, counted by the share, then the same counted by the square of the share: which way it faces, as long as it is large. */
   shape(human, points, faces) {
-    const s = n => human.amount(n); this.at.forEach((a, i) => { for (let k = 0; k < 3; k++) a.p[k] = points[i * 3 + k]; a.out = faces && a.r.wall ? faces.slice(i * 3, i * 3 + 3) : null; a.amount = a.r.soft(s) < FIRM / 2 ? 0 : clamp(a.r.soft(s), FIRM, MUCH); }); this.firm = clamp(1 + .25 * s('muscle') - .3 * max(0, s('weight')), .4, 1.25); this.reset();
+    const s = n => human.amount(n); this.at.forEach((a, i) => { for (let k = 0; k < 3; k++) a.p[k] = points[i * 3 + k]; const own = faces && a.r.wall, q = i * 3, r = (i + ALL) * 3; a.n1 = own ? faces.slice(q, q + 3) : null; a.n2 = own ? faces.slice(r, r + 3) : null; a.amount = a.r.soft(s) < FIRM / 2 ? 0 : clamp(a.r.soft(s), FIRM, MUCH); }); this.firm = clamp(1 + .25 * s('muscle') - .3 * max(0, s('weight')), .4, 1.25); this.reset();
   }
   /** The pose has been put somewhere else: everything is at rest there. */
-  reset() { for (const a of this.at) { a.x.fill(0); a.u.fill(0); a.a.fill(0); a.seen = 0; } this.soft.fill(0); this.gate = 0; }
+  reset() { for (const a of this.at) { for (const k of ['x', 'u', 'y', 'w', 'a']) a[k].fill(0); a.seen = 0; } this.soft.fill(0); this.gate = 0; }
+  /** How far the skin of region i with this share goes, metres. */
+  go(i, share, o = [0, 0, 0]) { for (let k = 0; k < 3; k++) o[k] = share * (this.soft[i * 3 + k] + share * this.soft[(i + ALL) * 3 + k]); return o; }
+  /** How far each arm draws its side of the chest up, 0 to 1: by where the upper arm points, seen from the trunk. */
+  _arms(J) { const t = J[this.trunk], q = this._q ||= [0, 0, 0]; this.arms.forEach(({ j, hang: d }, k) => { const m = J[j]; seen(t, m[0] * d[0] + m[4] * d[1] + m[8] * d[2], m[1] * d[0] + m[5] * d[1] + m[9] * d[2], m[2] * d[0] + m[6] * d[1] + m[10] * d[2], q); this.raised[k] = ease((q[1] + BACK * min(0, q[2]) - UP[0]) / (UP[1] - UP[0])); }); return this.raised; }
   /** One picture. J: matrices of the joints, dt: seconds of the movement, effort: 100 numbers (2 x group + 0 left, 1 right; what is not known counts as rest) or null, place: how far they have come over the floor, on: somebody moves (or it fades), still: muscles only, hold: how closely a top holds the chest, 0 to 1. Gives true while there is anything to see. */
   update(J, dt, effort, { place = null, on = true, still = false, hold = 0, life = 1 } = {}) {
     if (dt < SHORT) return this.any; const e = this.effort, q = 1 - exp(-dt / LAG); let most = 0; for (let g = 0; g < 100; g++) { e[g] += ((effort && effort[g] > 0 ? effort[g] : 0) - e[g]) * q; const l = this.lift[g] = rise(e[g]) * this.firm * life; if (l > most) most = l; } most *= 255 * UNIT; if (!effort && most < LEAST) { this.lift.fill(0); e.fill(0); most = 0; }
-    this.gate = on ? min(1, this.gate + dt / FADE[0]) : max(0, this.gate - dt / FADE[1]); const G = still ? 0 : this.gate ** 2 * (3 - 2 * this.gate) * life, n = ceil(dt / FINE - .01), h = dt / n;
+    this.gate = on ? min(1, this.gate + dt / FADE[0]) : max(0, this.gate - dt / FADE[1]); const G = still ? 0 : ease(this.gate) * life * GIVE, n = ceil(dt / FINE - .01), h = dt / n, arms = this._arms(J), S = this.soft, B = [0, 0, 0], now = [0, 0, 0], P = [0, 0, 0];
     this.at.forEach((s, i) => {
-      const { r, p, last, v, a, x, u } = s, m = J[s.j], o = i * 3; let far = 0; const now = [0, 1, 2].map(k => m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k] + (place && k !== 1 ? place[k >> 1] : 0)); for (let k = 0; k < 3; k++) far = max(far, abs(now[k] - last[k])); if (s.seen && far > max(JUMP, FAST * dt)) { s.seen = 0; x.fill(0); u.fill(0); a.fill(0); }
-      const P = [0, 1, 2].map(k => { const w = (now[k] - last[k]) / dt, push = s.seen > 1 ? (w - v[k]) / dt : 0; v[k] = s.seen ? w : 0; last[k] = now[k]; return push; }); if (s.seen < 2) s.seen++; if (!s.amount || still) { x.fill(0); u.fill(0); this.soft.fill(0, o, o + 3); return; }
-      const B = [0, 1, 2].map(k => (m[k * 4] * P[0] + m[k * 4 + 1] * P[1] + m[k * 4 + 2] * P[2]) * r.way[k]) /* how the bone speeds up, seen from the rest pose */, into = s.out ? B[0] * s.out[0] + B[1] * s.out[1] + B[2] * s.out[2] : 0, w2 = (2 * PI) ** 2 * (r.hz ** 2 / s.amount ** (r.tied || TIED) + (i < 2 ? (UNDER + (1 - UNDER) * hold) * TOP ** 2 : 0)), damp = 2 * r.damp / sqrt(w2), near = 1 - exp(-h / max(.004, (r.late || LATE) - dt / 2));
-      if (into) for (let k = 0; k < 3; k++) B[k] -= into * s.out[k]; for (let t = 0; t < n; t++) { const K = w2 * (1 + (x[0] ** 2 + x[1] ** 2 + x[2] ** 2) / r.bend ** 2), d = damp * K; for (let k = 0; k < 3; k++) { a[k] += (B[k] - a[k]) * near; u[k] = (u[k] - h * (a[k] + K * x[k])) / (1 + h * d); x[k] += h * u[k]; } }
-      const l = hypot(x[0], x[1], x[2]), end = r.bend * FAR; if (l > end) for (let k = 0; k < 3; k++) { x[k] *= end / l; u[k] = 0; } for (let k = 0; k < 3; k++) { this.soft[o + k] = x[k] * G; most = max(most, abs(x[k] * G)); }
+      const { r, p, last, v, a, x, u, y, w, n1, n2 } = s, m = J[s.j], o = i * 3, o2 = o + ALL * 3; let far = 0; for (let k = 0; k < 3; k++) { now[k] = m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k] + (place && k !== 1 ? place[k >> 1] : 0); far = max(far, abs(now[k] - last[k])); } if (s.seen && far > max(JUMP, FAST * dt)) { s.seen = 0; for (const q of [x, u, y, w, a]) q.fill(0); }
+      for (let k = 0; k < 3; k++) { const f = (now[k] - last[k]) / dt; P[k] = s.seen > 1 ? (f - v[k]) / dt : 0; v[k] = s.seen ? f : 0; last[k] = now[k]; } if (s.seen < 2) s.seen++; const chest = i < 2, R = chest ? arms[i] : 0; if (!s.amount && !R || still) { for (const q of [x, u, y, w]) q.fill(0); S.fill(0, o, o + 3); S.fill(0, o2, o2 + 3); return; }
+      // the push of the bone and the pull of the earth as the bone sees them; standing, it pulls down, which the body at rest shows already
+      seen(m, -P[0], -P[1] - HEAVY, -P[2], B); B[1] += HEAVY; for (let k = 0; k < 3; k++) B[k] *= r.way[k];
+      const A = s.amount || FIRM, w2 = (2 * PI * r.hz) ** 2 / A ** (r.tied || TIED), top = chest ? (2 * PI * TOP) ** 2 * (UNDER + (1 - UNDER) * hold) : 0, damp = 2 * r.damp / sqrt(w2 + top), near = 1 - exp(-h / max(.004, (r.late || LATE) - dt / 2)), wide = chest ? 1 + LOOSE * (1 - hold) : 1, [part, stiff, bend2] = r.tip || [0, 0, 1], taut = 1 + TAUT * R;
+      const up = R * (RISE[0] + RISE[1] * min(1.2, s.amount)), side = (i ? -.2 : .2) * up, flat = R * R * FLAT * min(1.2, s.amount), b1 = (r.bend * wide) ** 2, b2 = (bend2 * wide) ** 2;
+      for (let t = 0; t < n; t++) {
+        const X = [x[0] - .6 * side, x[1] - .6 * up, x[2]], Y = [y[0] - .4 * side, y[1] - .4 * up, y[2] + flat], K1 = taut * w2 * (1 + (X[0] ** 2 + X[1] ** 2 + X[2] ** 2) / b1), K2 = taut * w2 * stiff * (1 + (Y[0] ** 2 + Y[1] ** 2 + Y[2] ** 2) / b2), Q1 = K1 + top, Q2 = (1 + part) * K2 + top;
+        for (let k = 0; k < 3; k++) { a[k] += (B[k] - a[k]) * near; u[k] = (u[k] + h * (a[k] - Q1 * X[k] + part * K2 * Y[k])) / (1 + h * damp * Q1); if (part) { w[k] = (w[k] + h * (K1 * X[k] - Q2 * Y[k])) / (1 + h * damp * Q2); y[k] += h * w[k]; } x[k] += h * u[k]; }
+      }
+      const l = hypot(x[0], x[1] - .6 * up, x[2]), end = r.bend * wide * FAR; if (l > end) for (let k = 0; k < 3; k++) { const c = k === 1 ? .6 * up : 0; x[k] = c + (x[k] - c) * end / l; u[k] = 0; }
+      for (let k = 0; k < 3; k++) { S[o + k] = x[k]; S[o2 + k] = part ? y[k] : 0; }
+      if (n1) { // it slides along the wall as it is; how far the tip goes off the wall is made good round it: that comes in, by as much
+        const l = hypot(n1[0], n1[2]), X = n1[0] / l, Z = n1[2] / l /* the way off the wall, level */, c = (X * n2[0] + Z * n2[2]) / l, d1 = x[0] * X + x[2] * Z, d2 = S[o2] * X + S[o2 + 2] * Z, flow = (x[0] - d1 * X) * n1[0] + x[1] * n1[1] + (x[2] - d1 * Z) * n1[2] + (S[o2] - d2 * X) * n2[0] + S[o2 + 1] * n2[1] + (S[o2 + 2] - d2 * Z) * n2[2], out = part ? (d1 + d2 + flow / l) / (1 - c) : 0, back = d1 + c * out + flow / l;
+        S[o] -= back * X; S[o + 2] -= back * Z; S[o2] += (out - d2) * X; S[o2 + 2] += (out - d2) * Z;
+      }
+      for (let k = 0; k < 3; k++) { S[o + k] *= G; S[o2 + k] *= G; most = max(most, abs(S[o + k]), abs(S[o2 + k])); }
     }); return this.any = most > LEAST;
   }
 }
@@ -76,7 +99,7 @@ export function pack({ g, l, region, share }, way, n, out = new Uint32Array(n * 
 // ---- on the graphics chip ----
 export class Soft {
   constructor(engine, data) {
-    const h = this.h = engine.human, { gl } = h, n = h.nBody; this.e = engine; this.data = data; this.way = outwards(h); this.f = new Flesh(h); this.on = false; this.rate = 1; this.seen = -1; this.lift = new Float32Array(100); this.pSkin = new Program(gl, 'skinning of flesh', FULL_VS, SKIN, { FLESH: 1 });
+    const h = this.h = engine.human, { gl } = h, n = h.nBody; this.e = engine; this.data = data; this.way = outwards(h); this.f = new Flesh(h); this.on = this.asked = false; /* somebody moves; a gesture of somebody who stands */ this.rate = 1; this.seen = -1; this.lift = new Float32Array(100); this.pSkin = new Program(gl, 'skinning of flesh', FULL_VS, SKIN, { FLESH: 1 });
     this.tex = texture(gl, W, 256, 'RGBA32UI', new Uint32Array(W * 256 * 4)); this._put(0, n, pack(data, this.way, n)); this.calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.mid = REGIONS.map((_, r) => { const o = []; for (let i = 0; i < n * 2; i++) if (data.region[i] === r && data.share[i] > 128) o.push(i >> 1); return o; });
   }
@@ -85,9 +108,9 @@ export class Soft {
   _put(off, n, src) { const { gl } = this.h, y0 = off >> 9, y1 = (off + n - 1) >> 9, d = new Uint32Array(W * (y1 - y0 + 1) * 4); d.set(src, (off - y0 * W) * 4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y0, W, y1 - y0 + 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, d); }
   /** The middle of each region at rest and which way it faces: its skin, counted by the share, seen as one flat piece. What moves along that piece leaves the volume as it is. */
   _lie() {
-    const { h, data: D } = this, P = h.rest, R = h.a.ring, out = new Float32Array(REGIONS.length * 3), mid = []; for (const L of this.mid) for (let k = 0; k < 3; k++) { let s = 0; for (const i of L) s += P[i * 3 + k]; mid.push(s / L.length); }
-    for (let i = 0; i < h.nBody; i++) { if (!D.share[i * 2]) continue; let x = 0, y = 0, z = 0; for (let k = 0; k < 8; k++) { const o = i * 3, p = R[i * 8 + k] * 3, q = R[i * 8 + (k + 1 & 7)] * 3, a = P[p] - P[o], b = P[p + 1] - P[o + 1], c = P[p + 2] - P[o + 2], d = P[q] - P[o], e = P[q + 1] - P[o + 1], f = P[q + 2] - P[o + 2]; x += b * f - c * e; y += c * d - a * f; z += a * e - b * d; } for (let k = i * 2; k < i * 2 + 2; k++) { const o = D.region[k] * 3, w = D.share[k]; out[o] += w * x; out[o + 1] += w * y; out[o + 2] += w * z; } }
-    for (let o = 0; o < out.length; o += 3) { const l = hypot(out[o], out[o + 1], out[o + 2]) || 1; for (let k = 0; k < 3; k++) out[o + k] /= l; } this.f.shape(h, mid, out);
+    const { h, data: D } = this, P = h.rest, R = h.a.ring, out = new Float32Array(ALL * 6), mid = []; for (const L of this.mid) for (let k = 0; k < 3; k++) { let s = 0; for (const i of L) s += P[i * 3 + k]; mid.push(s / L.length); }
+    for (let i = 0; i < h.nBody; i++) { if (!D.share[i * 2]) continue; let x = 0, y = 0, z = 0; for (let k = 0; k < 8; k++) { const o = i * 3, p = R[i * 8 + k] * 3, q = R[i * 8 + (k + 1 & 7)] * 3, a = P[p] - P[o], b = P[p + 1] - P[o + 1], c = P[p + 2] - P[o + 2], d = P[q] - P[o], e = P[q + 1] - P[o + 1], f = P[q + 2] - P[o + 2]; x += b * f - c * e; y += c * d - a * f; z += a * e - b * d; } for (let k = i * 2; k < i * 2 + 2; k++) for (let c = 0, w = D.share[k] / 255; c < 2; c++, w *= D.share[k] / 255) { const o = (D.region[k] + c * ALL) * 3; out[o] += w * x; out[o + 1] += w * y; out[o + 2] += w * z; } }
+    this.f.shape(h, mid, out);
   }
   /** Another shape, other clothes. */
   _fit() {
@@ -97,13 +120,13 @@ export class Soft {
   }
   /** Called by human.update() when the joints are in place. Gives what the skinning needs, or null: nobody moves. */
   frame(dt) {
-    const { f, e } = this; if (!this.on && !f.any) return this.U = null; this._fit(); const m = e.motion, life = e.acting?.life ?? 1; dt = min(dt, .1) * this.rate;
-    f.update(this.h.J, dt, this.on ? e.muscles?.own || m?.effort : null, { place: m?.place, on: this.on, still: this.calm?.matches, hold: this.hold, life }); for (let g = 0; g < 100; g++) this.lift[g] = f.lift[g] * UNIT; if (this.h.bend) this.pBend; return this.U = { tFlesh: this.tex, uLift: this.lift, uSoft: f.soft };
+    const { f, e } = this, on = this.on || this.asked; if (!on && !f.any) return this.U = null; this._fit(); const m = e.motion, life = e.acting?.life ?? 1; dt = min(dt, .1) * this.rate;
+    f.update(this.h.J, dt, this.on ? e.muscles?.own || m?.effort : null, { place: m?.place, on, still: this.calm?.matches, hold: this.hold, life }); for (let g = 0; g < 100; g++) this.lift[g] = f.lift[g] * UNIT; if (this.h.bend) this.pBend; return this.U = { tFlesh: this.tex, uLift: this.lift, uSoft: f.soft };
   }
   reset() { this.f.reset(); this.f.lift.fill(0); this.f.effort.fill(0); this.f.any = false; }
   free() { freeTex(this.h.gl, this.tex); }
 }
 /** Many servers do not compress .bin files, so the file itself is; one that unpacks it on the way is fine as well. */
 const plain = async b => { const a = new Uint8Array(b); return a[0] !== 31 || a[1] !== 139 ? b : new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); };
-/** For src/motion/run.js: fetches the file and hangs it on the body. */
+/** For src/motion.js: fetches the file and hangs it on the body. */
 export async function open(engine) { const s = new Soft(engine, decode(await plain(await download(engine.base + 'anatomy/flesh.bin')), engine.human)); engine.human.flesh = s; return s; }

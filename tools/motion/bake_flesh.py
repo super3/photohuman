@@ -94,13 +94,14 @@ def shares(soft, even):
     """Two soft regions and the share of every point in them."""
     x, y, z = P.T; x = (x - x[MIR]) / 2; side = np.abs(x); up = lambda a, b, c, d: step(a, b, y) * step(d, c, y); swell = lambda s, from_: (lambda d: np.clip(d / d.max() - from_, 0, None) / (1 - from_))((slider(s) * N).sum(1)); leg, shin, upper = weight('leg'), weight('knee'), weight('arm'); arm = upper + weight('elbow', 'hand'); deep = even(np.where(soft > 0, soft, 0))
     joint = dict(zip(M['joints'], F.get('joints').astype(float))); a, b = joint['left_arm'], joint['left_elbow']; along = ((np.c_[side, y, z] - a) @ (b - a)) / ((b - a) @ (b - a))      # 0 at the shoulder, 1 at the elbow
-    chest = swell('bust', .12) * up(1.10, 1.16, 1.36, 1.42) * step(.0, .035, side) * step(.5, .1, arm); belly = (swell('waist', .1) + swell('weight', .1) * up(.82, .92, 1.1, 1.2)) * step(-.1, .5, N[:, 2]) * step(-.02, .06, z)
+    chest = np.maximum(swell('bust', .08) ** .7, .3 * step(-.1, .4, N[:, 2])) * up(1.09, 1.16, 1.36, 1.44) * step(-.05, .06, x) * step(.5, .1, arm)      # that of the left side; it ends a little beyond the middle, so what lies between both goes along with either
+    belly = (swell('waist', .1) + swell('weight', .1) * up(.82, .92, 1.1, 1.2)) * step(-.1, .5, N[:, 2]) * step(-.02, .06, z)
     seat = np.clip(-N[:, 2], 0, 1) ** .7 * up(.76, .85, .93, 1.02) * step(.14, .10, np.abs(side - .09)) * step(.0, .02, side) * (z < 0) * (arm < .1); thigh = leg * up(.50, .60, .68, .80) * step(.012, .045, deep); calf = shin * up(.18, .27, .36, .45) * step(.008, .035, deep) * step(.3, -.4, N[:, 2])
     back = upper * step(.08, .35, along) * step(.95, .68, along) * step(.45, -.45, N[:, 2]); flank = swell('weight', .1) * up(.93, 1.0, 1.06, 1.15) * step(.25, .7, np.abs(N[:, 0])) * step(.1, .0, arm)
-    way = np.linalg.norm(P[RING] - P[:, None], axis=2) * 100; way[RING == np.arange(n)[:, None]] = 9; A = np.stack([even(f) for f in (chest, belly, seat, thigh, calf, back, flank)], 1); A /= A.max(0); A /= np.maximum(1, A.sum(1))[:, None]
-    A = np.clip(A - np.sort(A, 1)[:, -3:-2], 0, None); A /= A.max(0); pair = np.arange(7) != 1; A[np.ix_(x <= 0, pair)] = 0; A = np.stack([slopes(f.copy(), RING, way, FALL) for f in A.T], 1); A[:, pair] = np.maximum(A, A[MIR])[:, pair]      # left and right never touch: the middle stays
+    way = np.linalg.norm(P[RING] - P[:, None], axis=2) * 100; way[RING == np.arange(n)[:, None]] = 9; A = np.stack([even(f) for f in (chest, belly, seat, thigh, calf, back, flank)], 1); A = np.insert(A, 1, A[MIR, 0], 1); A /= A.max(0); A /= np.maximum(1, A.sum(1))[:, None]
+    A = np.clip(A - np.sort(A, 1)[:, -3:-2], 0, None); A /= A.max(0); A[np.ix_(x <= 0, np.arange(8) > 2)] = 0; A = np.stack([slopes(f.copy(), RING, way, FALL) for f in A.T], 1); A[:, 3:] = np.maximum(A, A[MIR])[:, 3:]      # limbs, buttocks and flanks of the left never touch those of the right: the middle stays
     A /= np.maximum(1, A.sum(1))[:, None]
-    o = np.argsort(-A, 1, kind='stable')[:, :2]; right = (x < 0).astype(int); return np.array([[0, 1], [2, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12]])[o, right[:, None]], np.take_along_axis(A, o, 1)
+    o = np.argsort(-A, 1, kind='stable')[:, :2]; right = (x < 0).astype(int); return np.array([[0, 0], [1, 1], [2, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12]])[o, right[:, None]], np.take_along_axis(A, o, 1)
 def weight(*joints):
     """How much of every point hangs on these joints of either side, helpers included."""
     names = M['joints'] + M['rig']['joints']; names += [h['of'] for h in M['rig']['helpers']]; hit = np.array([float(any(w == s + j for s in ('left_', 'right_') for j in joints)) for w in names] + [0.] * 99); return (hit[F.get('skinIdx')] * F.get('skinWgt') / 255.).sum(1)

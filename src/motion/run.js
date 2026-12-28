@@ -23,7 +23,7 @@ class Run {
   stop() { return new Promise(r => this.steps.stop(r)); }
   layer(id, on) { this._begin(); this.p.layer(id, on); }
   set() { this.steps.set(); }
-  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(true); this.flesh ||= import('./flesh.js').then(m => m.open(this.e)).catch(e => { console.warn('flesh: ' + e.message); this.flesh = null; }); /* they move without it as well */ this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
+  _begin() { if (this.busy) return; this.busy = true; this.h.bends?.(true); this.m.soft(); this.h.feet?.land(); this._bind(); this.plant.stand(this.p.place[0], this.p.place[1], this.p.yaw); }
   reset() { this.p.reset(); this.palms.reset(); this.steps.reset(); this.bells?.reset(); this.busy = false; const Q = this.h.feet; if (this.held) { this.held = false; Q.free = false; Q.hold(); } Q?.stand(); if (this.e.acting) this.e.acting.base = null; this.h.socket = this.base.fist = 0; this.h.flesh?.reset(); this._out(); }
   update(dt) {
     const { p, plant, base: b } = this, A = this.e.acting, Q = this.h.feet, who = this.e.people?.current?.id, o = this.m.opts; if (who !== this.who) { this.who = who; this.reset(); } if (this.h.flesh) { if (this.h.flesh.on !== this.busy) this.m.watch(this.h.flesh.on = this.busy, 'flesh').catch(e => console.warn(e)); this.h.flesh.rate = !this.busy ? 1 : o.paused ? 0 : o.slow ? .5 : 1; } if (!this.busy && !p.yaw || !A || !Q) return;
