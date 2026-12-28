@@ -44,6 +44,10 @@ The page itself is about 22 MB. The first photo loads about 55 MB more, the firs
 
 To show it inside a sandboxed frame, the page around it needs `allow-same-origin` in the `sandbox` list, or a server that sends `Access-Control-Allow-Origin: *` with every file, because such a frame counts as a foreign site. Without `allow-downloads` the browser blocks the save button without a word, so the app then tells the visitor to save the picture by hand.
 
+## Forma portrait editor
+
+[Forma 2955](forma/README.md) is a separate WebGL2 editor for fitting and animating portraits with Google GNM Head v4.0. It includes animated examples and a local Python service for fitting new photos. The Photohuman app above runs independently.
+
 ## Put it online
 
 `.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor`, `docs` and `tools/blender`.

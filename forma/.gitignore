@@ -1,0 +1,18 @@
+/.runtime
+/node_modules
+dist/
+Forma.html
+.venv/
+*.forma
+__pycache__/
+.ruff_cache/
+test-runs/
+
+# Keep reproducible dependencies and only the six built-in example portraits.
+!package-lock.json
+!public/review-assets/demo.forma
+!public/review-assets/theo.forma
+!public/review-assets/evan.forma
+!public/review-assets/five.forma
+!public/review-assets/six.forma
+!public/review-assets/sage.forma
