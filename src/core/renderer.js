@@ -268,7 +268,7 @@ export class Engine {
  *  fragment: GLSL defining `void surface(inout Out o)`. Optional discard test: `void clip_()` when `clip:true` (runs in every pass); `clip` may also be the text of that test alone, for a long fragment shader.
  *  views: see Engine.sees(). */
 export class MeshMaterial {
-  constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, views, id = 0 }) {
+  constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, views, id = 0, passes = ['SHADOW', 'DEPTH', 'SHADE'] }) {
     this.name = name; this.uniforms = uniforms; this._draw = draw; this.castShadow = castShadow; this.cull = cull; this.visible = visible; this.views = views; const gl = engine.gl;
     const VS = `${VERTEX}\n${vertex}\nout vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;uniform int uLight;
 void main(){vec3 P,N,Q;vec2 uv;geometry(P,N,Q,uv);vP=P;vUV=uv;
@@ -288,7 +288,7 @@ vC=vQ=vec4(0);
     const FS = { SHADOW: `${IN}${clip ? STRUCT : ''}${mini}\nvoid main(){${clip ? 'clip_();' : ''}}`, DEPTH: `${IN}${clip ? STRUCT : ''}layout(location=0) out vec4 o0;${mini}\nvoid main(){${clip ? 'clip_();' : ''}o0=vec4(octEnc(normalize(gl_FrontFacing?vN:-vN)),0,1);}`,
       SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${cut}${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);o.rough=.5;o.open=1.;surface(o);
 float vd=-(uView*vec4(vP,1.)).z;o0=vec4(max(o.diffuse,0.),o.sss);o1=vec4(max(o.specular,0.),${(id / 16).toFixed(3)});o2=vec4(o.albedo,vd);o3=vec4((vC.xy/vC.w-vQ.xy/vQ.w)*.5,octEnc(o.N));}` };
-    this.prog = {}; for (const p of ['SHADOW', 'DEPTH', 'SHADE']) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
+    this.prog = {}; for (const p of passes) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
     this.prog.SHADE.src = { vertex, fragment, defines, STRUCT };   // for src/export, which draws the same surface into pictures
   }
   draw(engine, pass, shared) { const gl = engine.gl; this.cull ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); const p = this.prog[pass].use(shared); p.set(this.uniforms(engine, pass)); this._draw(engine, p, pass); }

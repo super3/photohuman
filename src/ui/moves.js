@@ -11,6 +11,7 @@ const draw = id => { const [x, y, a, b] = DRAW[id]; return `<svg viewBox="0 0 48
 const NEED = { jump: [.38, 0], side: [.16, 0], pushup: [0, 1], wave: [.1, 0], up: [.42, 0] };
 /** What is looked at when somebody clicks there: whose joints it is made of, metres in view, and the joints whose middle it is. */
 const PLACES = [[/^(head|neck|(left|right)_eye)$/, .46, ['head'], .1], [/_(foot|toe_base)$/, .5, ['foot', 'toe_base']], [/_(knee)$/, .72, ['knee', 'foot'], .04], [/_leg$/, .82, ['leg', 'knee']], [/_(elbow|hand)/, .52, ['elbow', 'hand']], [/^(hips|spine_1)$/, .72, ['hips', 'spine_1']], [/./, .74, ['spine_3', 'spine_2'], .06]];
+const ROOM = ['wave'];   // what is done in the room they are in: a greeting; for everything else the plain studio takes its place
 const BACK = 1.6, FADE = .35, SIDES = ['left_', 'right_'];   // seconds until the room comes back when they stand, and how long the change takes
 const CALM = ['curl', 'wave'], DRESS = 'A dress does not follow the legs yet. Choose other clothes to walk.';
 export function createMoves({ engine: E, store: S, rig, app }) {
@@ -75,22 +76,25 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   S.on(k => { if (E.clothes?.lent && /^clothes\.(?!moving)/.test(k || '')) { sporty = false; wear(); } });   // whoever chooses clothes meanwhile wants to see them
 
   /** Called when a tab is opened: the camera shows the whole body for this one, see main.js. */
-  function shown(on) { if (on === open) return; open = rig.whole = on; app.relayout?.(); if (on) { rig.warm?.(); load().catch(() => { }); } else if (!st.moving) home(); wear(); sync(); }
+  function shown(on) { if (on === open) return; open = rig.whole = on; app.relayout?.(); if (on) { rig.warm?.(); load().catch(() => { }); lights(); } else if (!st.moving) home(); wear(); sync(); }
   /** Somebody who has stopped after the tab was left faces the front again. */
   function home() { rig.spin = 0; if (M.r?.p.yaw && Math.abs(M.r.p.yaw) > .03) M.face(0).catch(() => { }); }
   function sync() { const on = st.moving && !(want === 'stand' && !M.opts.paused); bar.hidden = !on; document.documentElement.classList.toggle('moving', on); pauseB.setAttribute('aria-pressed', M.opts.paused); slowB.setAttribute('aria-pressed', M.opts.slow); }
   M.on('change', sync);
 
-  /** The plain studio while somebody walks or runs in a photographed room, and lines on a plain background, so that the walking can be seen. */
+  /** The studio's own light, src/motion/studio.js: fetched and made ready with the tab. Without it the room goes on lighting them. */
+  let light = null, lit = 0, held = false; const lights = () => light ||= import('../motion/studio.js').then(async m => { const l = new m.Light(E); await l.load(); return light = l; }).catch(e => { console.warn('studio light: ' + e.message); setTimeout(() => { light = null; }, 6000); return null; });
+  /** The plain studio while somebody moves in a photographed room, with a light that shows the shape of the body, and lines on a plain background, so that the walking can be seen. */
   function studio(dt) {
-    if (E.photo) return; const g = going() || want === 'walk' && !!to || want === 'walk' && st.moving; idle = g ? 0 : idle + dt; const on = g || k > 0 && idle < BACK, s = calm.matches ? 1 : dt / FADE; k = clamp(k + clamp((on ? 1 : 0) - k, -s, s)); if (!k) { if (mine) { if (E.stage === mine) E.stage = null; mine = null; } return; }
+    if (E.photo) return; const g = held || st.moving && !ROOM.includes(now()) || !!to; idle = g ? 0 : idle + dt; const on = g || k > 0 && idle < BACK, s = calm.matches ? 1 : dt / FADE; k = clamp(k + clamp((on ? 1 : 0) - k, -s, s)); if (g) lights();
+    if (light?.mix) { const to = V && V.wish !== 'skin' ? 0 : k; if (lit || to) light.mix(lit = clamp(lit + clamp(to - lit, -s, s))); } /* muscles and bones have a light of their own */ if (!k) { if (mine) { if (E.stage === mine) E.stage = null; mine = null; } return; }
     const P = E.params, roomy = P.backdrop === 'room', c = P.backdropColor, dark = !roomy && (c[0] + c[1] + c[2]) * P.exposure < .75; mine ||= { color: [0, 0, 0], line: [1, 1, 1], gap: 1, mix: 0, ring: null }; E.stage = mine; mine.mix = roomy ? k : 0;
-    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast(`A plain studio while they ${now() === 'run' ? 'run' : 'walk'}.`, 5000); }
-    const light = E.ground?.c?.uGndE, b = light ? clamp(Math.sqrt((light[0] + light[1] + light[2]) / 3 / .8), .5, 1.12) : 1; for (let i = 0; i < 3; i++) { mine.color[i] = WALL[i] * b / Math.max(.05, P.exposure); mine.line[i] = 1 + ((dark ? 1.5 : .9) - 1) * k; }
+    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast(`A plain studio while they ${{ walk: 'walk', run: 'run' }[now()] || 'move'}.`, 5000); }
+    const L = E.ground?.c?.uGndE, b = L ? clamp(Math.sqrt((L[0] + L[1] + L[2]) / 3 / .8), .5, 1.12) : 1; for (let i = 0; i < 3; i++) { mine.color[i] = WALL[i] * b / Math.max(.05, P.exposure); mine.line[i] = 1 + ((dark ? 1.5 : .9) - 1) * k; }
     if (ring) { ring.t += dt; const d = Math.hypot(ring.at[0] - M.place[0], ring.at[1] - M.place[1]); if (ring.end > 1e8 && (!to || d < .35 || ring.t > 2.4)) ring.end = ring.t; const a = clamp(ring.t / .15) * clamp(1 - (ring.t - ring.end) / .5); if (a <= 0 && ring.t > ring.end) ring = null; mine.ring = ring && [...ring.at, .2 + .1 * Math.exp(-ring.t * 7), a]; } else mine.ring = null;
   }
   /** Once a picture, before the camera. */
-  function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { if (now() !== 'stand') return; /* only between two movements */ rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); wear(); sync(); } was = st.moving; }
-  return { build, bar, tick, sync, shown, play, walkTo, get moving() { return st.moving || !!want; } };
+  function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want && !held) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { if (now() !== 'stand') return; /* only between two movements */ rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); wear(); sync(); } was = st.moving; }
+  return { build, bar, tick, sync, shown, play, walkTo, /** The studio stays, whether they move or not: for films. */ keep(on = true) { held = on; }, get moving() { return st.moving || !!want; } };
 }
-const WALL = [.342, .312, .272];   // the light that the last pass turns into a warm grey, 203 198 190 on the screen
+const WALL = [.222, .212, .199];   // the light that the last pass turns into a middle grey, a little warm: darker than white cloth in the light, lighter than its dark side

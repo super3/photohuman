@@ -21,7 +21,19 @@ export function snug(a, m, human) {
     if (i < k) row.set(W.subarray(i * MATS, i * MATS + MATS)); else { row.fill(0); for (let c = 0, e = (i - k) * 3; c < 3; c++) for (let q = 0; q < MATS; q++) row[q] += mate[e + c] * W[a.mateIdx[e + c] * MATS + q]; }
     let s = 0; const top = [0, 1, 2, 3].map(() => { let b = 0; for (let q = 1; q < MATS; q++) if (row[q] > row[b]) b = q; const v = row[b]; row[b] = -1; s += Math.max(0, v); return [b, Math.max(0, v)]; }); let rest = 255; for (let c = 3; c >= 0; c--) { const v = c ? Math.round(top[c][1] / s * 255) : rest; rest -= v; skinIdx[i * 4 + c] = v ? top[c][0] : top[0][0]; skinWgt[i * 4 + c] = v; }
   }
-  return { base, bindWgt: wgt, skinIdx, skinWgt, snug: { k, near, pull, edge, least: a.least, mateIdx: a.mateIdx, mate, turn: a.turn, h: null } };
+  return { base, bindWgt: wgt, skinIdx, skinWgt, round: round(a, base, k), snug: { k, near, pull, edge, least: a.least, mateIdx: a.mateIdx, mate, turn: a.turn, h: null } };
+}
+
+const AROUND = .024;   // metres
+/** Eight points round every drawn point, about AROUND away and every 45 degrees: by how far they are from it now and at rest the shader knows how much the cloth is pushed together or stretched there, and which way (KNIT in src/materials/cloth.js). Two numbers of 16 bits in each of four. */
+function round({ ring: R, rGeo, mateIdx }, b, k) {
+  const near = new Uint32Array(k * 4), L = [], seen = new Int32Array(k).fill(-1), best = new Int32Array(8), how = new Float32Array(8), P = i => [b[i * 3], b[i * 3 + 1], b[i * 3 + 2]], less = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], unit = p => { const l = Math.hypot(...p) || 1; return p.map(x => x / l); };
+  for (let i = 0; i < k; i++) {
+    const o = P(i), r = Array.from(R.subarray(i * 8, i * 8 + 8), j => less(P(j), o)); let n = [0, 0, 0]; r.forEach((p, e) => { const c = cross(p, r[e + 1 & 7]); n = n.map((x, q) => x + c[q]); }); n = unit(n); const u = unit(cross([0, 1, 0], n)), v = cross(n, u); L.length = 0; L.push(i); seen[i] = i; best.fill(-1); how.fill(1e9);
+    for (let q = 0; q < L.length; q++) for (let e = L[q] * 8; e < L[q] * 8 + 8; e++) { const j = R[e]; if (j >= k || seen[j] === i) continue; seen[j] = i; const d = less(P(j), o), l = Math.hypot(...d); if (l > AROUND * 1.7) continue; L.push(j); const x = dot(d, u), y = dot(d, v), m = Math.hypot(x, y) || 1; for (let c = 0; c < 8; c++) { const a = c * Math.PI / 4, f = (x / m * l - AROUND * Math.cos(a)) ** 2 + (y / m * l - AROUND * Math.sin(a)) ** 2; if (f < how[c]) { how[c] = f; best[c] = j; } } }
+    for (let c = 0; c < 4; c++) near[i * 4 + c] = (best[c] | best[c + 4] << 16) >>> 0;
+  }
+  const o = new Uint32Array(rGeo.length * 4); rGeo.forEach((g, i) => { const v = (g < k ? g : mateIdx[(g - k) * 3]) * 4; for (let c = 0; c < 4; c++) o[i * 4 + c] = near[v + c]; }); return o;
 }
 
 /** Lays it on the body as it is built now. N: directions of the skin; low: trousers that are worn under it and are not of this kind. */

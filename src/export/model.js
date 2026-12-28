@@ -63,7 +63,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048, scene 
     } await rest(.46);
     // ---- clothes and shoes ----
     const cloth = parts('cloth'), worn = engine.clothes?.worn || []; for (const [i, s] of cloth.entries()) {
-      const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind, w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, 'cloth', [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
+      const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind; if (g?.def?.knit && s.material.knit) s.material = s.material.knit; const w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, 'cloth', [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
       meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, !/^(bottom|under|shoes)$/.test(kind), await evened(engine, g)), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
     }
     for (const n of ['glasses', 'earrings']) { const p = worn_(engine, n, parts(n), reader, material); if (p.length) meshes.push({ name: n[0].toUpperCase() + n.slice(1), prims: p.map(q => ({ ...q, ...stuck(q.P.length / 3, headJoint) })) }); }
