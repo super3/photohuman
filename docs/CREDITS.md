@@ -114,6 +114,7 @@ Numbers in `src/motion/strength.js` and where they were read. "Assumed" in that 
 | Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) Sci Data 10:924, [data](https://doi.org/10.35090/gatech/70296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | how active leg muscles are in walking, running and squatting, averaged by us: only to set how high the estimate for the legs is (`LEGS`), no curve is stored |
 | Deering RE et al. (2017), PMC5393031 | CC BY 4.0 | for comparison |
 | Hodges PW et al. (2003) Muscle Nerve 27:682, [doi](https://doi.org/10.1002/mus.10375) | publisher (abstract read) | a muscle changes its shape mostly below 30 % of its force: `rise()` in `src/motion/flesh.js` |
+| Gibson TM et al. (2019) Int J Exerc Sci 12:402, [doi](https://doi.org/10.70252/BFXI5607) | [PMC6413842](https://pmc.ncbi.nlm.nih.gov/articles/PMC6413842/) | how far a chest moves against the trunk in a walk and a run in sports tops: a check of the springs in `src/motion/flesh.js`, no data taken over |
 
 ## OpenSim leg model
 

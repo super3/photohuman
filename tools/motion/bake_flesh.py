@@ -1,16 +1,16 @@
 """Which skin a tensed muscle lifts, and which skin swings when the body lands: assets/anatomy/flesh.bin, read by src/motion/flesh.js.   python3 tools/motion/bake_flesh.py [folder of the anatomy]   (about a minute; numpy, scipy, numba)
 Bulge: from every point of the left half of the neutral body a ray goes straight into it. What it crosses of each muscle before the first bone is how thick that muscle is there. A muscle that shortens by a fifth and keeps its volume gets an eighth thicker (THICKER);
 tendons do not, and what lies deep shows less. The result is evened out along the skin and never rises faster than STEEP, so whole limbs swell and nothing gets an edge. Every point keeps its two strongest muscles.
-Soft regions: chest (where the slider "bust" acts), belly (where "waist" acts), buttocks, thighs, calves; each point belongs to one at most, with a share that falls to nothing at the edge.
+Soft regions: chest (where the slider "bust" acts), belly (where "waist" acts), buttocks, thighs, calves, the back of the upper arms, flanks (where "weight" acts beside the waist). Every point keeps its two strongest, less the third; a share falls to nothing at the edge and never by more than FALL a cm, so what swings passes into what stays without a line.
 The muscles come from assets/anatomy, so this file is under the same licence as they are: CC BY-SA 4.0. After a change of the body's shape or of the anatomy: run this again.
-flesh.bin (gzip): six numbers of 16 bits: format, vertices of the body, rounded stance, number n of points; then 6 columns of n bytes, each the difference to the byte before: first muscle (2 x group + 0 left, 1 right; 255 none), its lift at full effort (UNIT mm), second muscle, its lift, soft region (REGIONS; 255 none), its share (/255).
+flesh.bin (gzip): six numbers of 16 bits: format, vertices of the body, rounded stance, number n of points; then 8 columns of n bytes, each the difference to the byte before: first muscle (2 x group + 0 left, 1 right; 255 none), its lift at full effort (UNIT mm), second muscle, its lift, soft region (REGIONS; 255 none), its share (/255), second soft region, its share.
 The points are those of the left half and the middle in their order; the right half is the mirror image."""
 import os, sys, json, gzip, numpy as np, numba as nb, scipy.sparse as sp
 from scipy.sparse.linalg import splu
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); import bake_rig
 FROM = sys.argv[1] if len(sys.argv) > 1 else bake_rig.ASSETS + '/anatomy'; TO = bake_rig.ASSETS + '/anatomy/flesh.bin'
-THICKER = .2; MOST = 6.; UNIT = .025; STEEP = .37; SPREAD = .013; WIDE = .02; DEEP = .03; REACH = .08            # share of the thickness; mm at most, step of the file; mm for each cm along the skin; metres: how far lifts and soft regions are evened out (one standard deviation), how deep a muscle still shows, length of a ray
-REGIONS = ['left_chest', 'right_chest', 'belly', 'buttocks', 'left_thigh', 'right_thigh', 'left_calf', 'right_calf']
+THICKER = .2; MOST = 6.; UNIT = .025; STEEP = .37; FALL = .2; SPREAD = .013; WIDE = .02; DEEP = .03; REACH = .08            # share of the thickness; mm at most, step of the file; mm for each cm along the skin; metres: how far lifts and soft regions are evened out (one standard deviation), how deep a muscle still shows, length of a ray
+REGIONS = ['left_chest', 'right_chest', 'belly', 'left_buttock', 'right_buttock', 'left_thigh', 'right_thigh', 'left_calf', 'right_calf', 'left_arm', 'right_arm', 'left_flank', 'right_flank']
 M = json.load(open(bake_rig.ASSETS + '/human.json')); F = bake_rig.File(bake_rig.ASSETS + '/human.bin', M); P = F.get('base').astype(float); MIR = F.get('mirror').astype(int); RING = F.get('ring').astype(int); n = len(P); D = F.get('bodyDelta'); slider = lambda s: D[M['bodySliders'].index(s)]
 g = F.get('rGeo').astype(int); T = np.concatenate([g[F.get('idx_skinHead')], g[F.get('idx_skinBody')]]).reshape(-1, 3); unit = lambda x: x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-12); step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 def normals(P): q = P[RING] - P[:, None]; return unit(np.cross(q, np.roll(q, -1, 1)).sum(1))
@@ -91,20 +91,25 @@ def bulge(lift, even):
     for _ in range(4): L = np.stack([gentle(f) for f in L.T], 1); all_ = L.sum(1); L *= (gentle(all_) / (all_ + 1e-9))[:, None]
     o = np.argsort(-L, 1)[:, :2]; return o, np.take_along_axis(L, o, 1)
 def shares(soft, even):
-    """Soft region and share of every point."""
-    x, y, z = P.T; side = np.abs(x); up = lambda a, b, c, d: step(a, b, y) * step(d, c, y); d = (slider('bust') * N).sum(1); chest = np.clip(d / d.max() - .12, 0, None) / .88 * up(1.10, 1.16, 1.36, 1.42) * step(.0, .035, side); arm = weight('arm', 'elbow', 'hand'); chest[arm > .5] = 0
-    w = (slider('waist') * N).sum(1); belly = np.clip(w / w.max() - .1, 0, None) / .9 * step(-.02, .06, z); deep = even(np.where(soft > 0, soft, 0)); names = M['joints'] + M['rig']['joints']; leg = weight('leg'); shin = weight('knee')
-    back = np.clip(-N[:, 2], 0, 1) ** .7 * up(.76, .85, .93, 1.02) * step(.14, .10, np.abs(side - .09)) * step(.0, .02, side) * (z < 0) * (arm < .1); thigh = leg * up(.50, .60, .68, .80) * step(.012, .045, deep); calf = shin * up(.18, .27, .36, .45) * step(.008, .035, deep) * step(.3, -.4, N[:, 2])
-    A = np.stack([even(f) for f in (chest, belly, back, thigh, calf)], 1); A /= A.max(0); o = np.argsort(-A, 1); v = np.take_along_axis(A, o, 1); s = np.clip(v[:, 0] - v[:, 1], 0, 1); s /= np.array([s[o[:, 0] == k].max() for k in range(5)])[o[:, 0]]; right = x < 0; region = np.array([[0, 1], [2, 2], [3, 3], [4, 5], [6, 7]])[o[:, 0], right.astype(int)]; return region, s
+    """Two soft regions and the share of every point in them."""
+    x, y, z = P.T; x = (x - x[MIR]) / 2; side = np.abs(x); up = lambda a, b, c, d: step(a, b, y) * step(d, c, y); swell = lambda s, from_: (lambda d: np.clip(d / d.max() - from_, 0, None) / (1 - from_))((slider(s) * N).sum(1)); leg, shin, upper = weight('leg'), weight('knee'), weight('arm'); arm = upper + weight('elbow', 'hand'); deep = even(np.where(soft > 0, soft, 0))
+    joint = dict(zip(M['joints'], F.get('joints').astype(float))); a, b = joint['left_arm'], joint['left_elbow']; along = ((np.c_[side, y, z] - a) @ (b - a)) / ((b - a) @ (b - a))      # 0 at the shoulder, 1 at the elbow
+    chest = swell('bust', .12) * up(1.10, 1.16, 1.36, 1.42) * step(.0, .035, side) * step(.5, .1, arm); belly = (swell('waist', .1) + swell('weight', .1) * up(.82, .92, 1.1, 1.2)) * step(-.1, .5, N[:, 2]) * step(-.02, .06, z)
+    seat = np.clip(-N[:, 2], 0, 1) ** .7 * up(.76, .85, .93, 1.02) * step(.14, .10, np.abs(side - .09)) * step(.0, .02, side) * (z < 0) * (arm < .1); thigh = leg * up(.50, .60, .68, .80) * step(.012, .045, deep); calf = shin * up(.18, .27, .36, .45) * step(.008, .035, deep) * step(.3, -.4, N[:, 2])
+    back = upper * step(.08, .35, along) * step(.95, .68, along) * step(.45, -.45, N[:, 2]); flank = swell('weight', .1) * up(.93, 1.0, 1.06, 1.15) * step(.25, .7, np.abs(N[:, 0])) * step(.1, .0, arm)
+    way = np.linalg.norm(P[RING] - P[:, None], axis=2) * 100; way[RING == np.arange(n)[:, None]] = 9; A = np.stack([even(f) for f in (chest, belly, seat, thigh, calf, back, flank)], 1); A /= A.max(0); A /= np.maximum(1, A.sum(1))[:, None]
+    A = np.clip(A - np.sort(A, 1)[:, -3:-2], 0, None); A /= A.max(0); pair = np.arange(7) != 1; A[np.ix_(x <= 0, pair)] = 0; A = np.stack([slopes(f.copy(), RING, way, FALL) for f in A.T], 1); A[:, pair] = np.maximum(A, A[MIR])[:, pair]      # left and right never touch: the middle stays
+    A /= np.maximum(1, A.sum(1))[:, None]
+    o = np.argsort(-A, 1, kind='stable')[:, :2]; right = (x < 0).astype(int); return np.array([[0, 1], [2, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12]])[o, right[:, None]], np.take_along_axis(A, o, 1)
 def weight(*joints):
     """How much of every point hangs on these joints of either side, helpers included."""
     names = M['joints'] + M['rig']['joints']; names += [h['of'] for h in M['rig']['helpers']]; hit = np.array([float(any(w == s + j for s in ('left_', 'right_') for j in joints)) for w in names] + [0.] * 99); return (hit[F.get('skinIdx')] * F.get('skinWgt') / 255.).sum(1)
 def made():
     even = heat(SPREAD); keys, lift, soft = thickness(); groups, v = bulge(lift, even); region, s = shares(soft, heat(WIDE)); return keys, groups, v, region, s
 def write(groups, v, region, s):
-    q = np.round(v / UNIT).clip(0, 255).astype(np.uint8); G = np.where(q > 0, groups, 255).astype(np.uint8); s = np.round(s * 255).astype(np.uint8); region = np.where(s > 0, region, 255).astype(np.uint8); cols = [G[:, 0], q[:, 0], G[:, 1], q[:, 1], region, s]
-    head = np.array([1, n, round(M['stance']), len(LEFT), 0, 0], np.uint16).tobytes(); body = b''.join(np.diff(c[LEFT].astype(np.uint8), prepend=np.uint8(0)).astype(np.uint8).tobytes() for c in cols); os.makedirs(os.path.dirname(TO), exist_ok=True); open(TO, 'wb').write(gzip.compress(head + body, 9, mtime=0)); return cols
+    q = np.round(v / UNIT).clip(0, 255).astype(np.uint8); G = np.where(q > 0, groups, 255).astype(np.uint8); s = np.round(s * 255).astype(np.uint8); region = np.where(s > 0, region, 255).astype(np.uint8); cols = [G[:, 0], q[:, 0], G[:, 1], q[:, 1], region[:, 0], s[:, 0], region[:, 1], s[:, 1]]
+    head = np.array([2, n, round(M['stance']), len(LEFT), 0, 0], np.uint16).tobytes(); body = b''.join(np.diff(c[LEFT].astype(np.uint8), prepend=np.uint8(0)).astype(np.uint8).tobytes() for c in cols); os.makedirs(os.path.dirname(TO), exist_ok=True); open(TO, 'wb').write(gzip.compress(head + body, 9, mtime=0)); return cols
 if __name__ == '__main__':
     keys, groups, v, region, s = made(); write(groups, v, region, s); print(os.path.getsize(TO), 'bytes')
     for k, name in enumerate(keys): w = np.where(groups == 2 * k, v, 0).sum(1); print(f'{name:22s} lifts {w.max():4.1f} mm at', P[w.argmax()].round(2) if w.max() else '')
-    for k, name in enumerate(REGIONS): w = np.where(region == k, s, 0); print(f'{name:12s} {(w > .5).sum():5d} points over a half, middle', (P * w[:, None]).sum(0).round(3) / w.sum().round(3))
+    for k, name in enumerate(REGIONS): w = np.where(region == k, s, 0).sum(1); print(f'{name:13s} {(w > .5).sum():5d} points over a half, middle', ((P * w[:, None]).sum(0) / w.sum()).round(3))
