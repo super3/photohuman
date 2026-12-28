@@ -20,9 +20,9 @@ vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tC
 uniform sampler2DArray tBend; uniform vec2 uBend[BEND]; uniform int uN,uRow;
 #endif
 #ifdef FLESH
-uniform usampler2D tFlesh; uniform vec4 uLift[25]; uniform vec3 uSoft[8];
+uniform usampler2D tFlesh; uniform vec4 uLift[25]; uniform vec3 uSoft[13];
 vec3 flesh(ivec2 t){ uvec4 f=texelFetch(tFlesh,t,0); if((f.y|f.z)==0u) return vec3(0); float h=uLift[(f.y&255u)>>2][f.y&3u]*float((f.y>>8)&255u)+uLift[(f.y>>18)&63u][(f.y>>16)&3u]*float(f.y>>24);
- return h*(vec3(f.x&1023u,(f.x>>10)&1023u,(f.x>>20)&1023u)/511.5-1.)+uSoft[f.z&255u]*float(f.z>>8)/65535.; }
+ return h*(vec3(f.x&1023u,(f.x>>10)&1023u,(f.x>>20)&1023u)/511.5-1.)+(uSoft[f.z&255u]*float(f.z>>8)+uSoft[f.w&255u]*float(f.w>>8))/65535.; }
 #endif
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
 #ifdef BEND
