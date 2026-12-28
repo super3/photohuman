@@ -6,7 +6,7 @@ import { Sdf, sm, toHalf } from './field.js';
 const { sqrt, exp, min, max, sin, abs } = Math;
 /** Share of a point that rests on chest and shoulders. d: distance to them, down: metres below the top of the body's grid, s: metres along the hair. */
 export const carryOf = (d, down, s) => sm(.055, .015, d) * sm(.01, .075, down) * sm(.07, .13, s);
-const wake = o => o && Object.assign(Object.create(Sdf.prototype), o), NB = 5;
+const wake = o => o && Object.assign(Object.create(Sdf.prototype), o), NB = 5, NONE = new Float32Array(16);
 /** What stays the same while a set of guides moves: stiffness, room to head and body, weight that rests on the body, neighbours. */
 function rigOf(g) {
   const { n, K, pos: r, len, head, body, stiff = 1 } = g, N = n * K, w = new Float32Array(N), clrH = new Float32Array(N), clrB = new Float32Array(N), carry = new Float32Array(N), seg = new Float32Array(N), data = new Float32Array(N * 4), nb = new Int16Array(n * NB), nw = new Float32Array(N * NB), y0 = body.lo[1] + (body.n[1] - 1) * body.h;
@@ -21,6 +21,15 @@ function outward(S) {
 }
 /** The slow part, done where the hair grows: everything above, and how the guides hang when head and body stand as they do now (pose: their two matrices, rest -> world). */
 export function prepare(g, pose) { for (const S of [g.head, g.body]) S.out ||= outward(S); g.rig = rigOf(g); if (pose) { new Sim(null, g).step(1 / 60, ...pose); g.pose = pose; } } // leaves the way from the groomed shape in g.rig.data
+/** Arms that a movement raises, as far as hair is concerned: for each a capsule from the shoulder, a little inwards of the joint, to the elbow; two times end and radius, 16 numbers, or null while both hang. What hangs is part of the body's grid already. */
+export function raised(h) {
+  if (!h.socket) return null; const J = h.joints, at = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; let any = false; const o = new Float32Array(16);
+  if (h._girth?.v !== h.shapeVersion) h._girth = { v: h.shapeVersion, r: h.arms.map(A => { // how thick this person's upper arm is near the shoulder and near the elbow
+    const j = A.at / 3, p = J.subarray(A.at, A.at + 3), e = J.subarray(A.at + 3, A.at + 6), u = [e[0] - p[0], e[1] - p[1], e[2] - p[2]], l = Math.hypot(...u), S = [[], []]; for (let i = h.nHead; i < h.nBody; i++) { let b = 0; for (let k = 1; k < 4; k++) if (h.skinW[i * 4 + k] > h.skinW[i * 4 + b]) b = k; const c = h.skinI[i * 4 + b]; if ((c < h.nJ ? c : h.main[c]) !== j) continue; const q = [0, 1, 2].map(k => h.rest[i * 3 + k] - p[k]), t = (q[0] * u[0] + q[1] * u[1] + q[2] * u[2]) / l / l; if (t > .15 && t < .95) S[t > .55 ? 1 : 0].push(Math.hypot(...q.map((x, k) => x - u[k] * t))); }
+    return S.map(L => L.length ? L.sort((a, b) => a - b)[L.length * .7 | 0] : .045); }) };
+  h.arms.forEach((A, k) => { const w = h.socket * sm(.8, .25, A.way[0] * A.hang[0] + A.way[1] * A.hang[1] + A.way[2] * A.hang[2]); if (w < .02) return; any = true; const i = A.at, j = i / 3, c = at(h.J[j], J[i] + A.off[0], J[i + 1] + A.off[1], J[i + 2] + A.off[2]), n = at(h.J[j - 1], J[i - 3], J[i - 2], J[i - 1]), e = at(h.J[j], J[i + 3], J[i + 4], J[i + 5]), g = h._girth.r[k]; for (let x = 0; x < 3; x++) { o[k * 8 + x] = c[x] + (n[x] - c[x]) * .3; o[k * 8 + 4 + x] = e[x]; } o[k * 8 + 3] = g[0] * w; o[k * 8 + 7] = g[1] * w; });
+  return any ? o : null;
+}
 export class Sim {
   /** g: guides from groom.js after prepare(). Without gl it moves, but draws nothing. */
   constructor(gl, g) {
@@ -32,15 +41,15 @@ export class Sim {
   _target(H, B) {
     const r = this.rest, t = this.t, c = this.carry; for (let i = 0, m = 0; i < t.length; i += 3, m++) { const x = r[i], y = r[i + 1], z = r[i + 2], w = c[m], h = 1 - w; t[i] = (H[0] * x + H[4] * y + H[8] * z + H[12]) * h; t[i + 1] = (H[1] * x + H[5] * y + H[9] * z + H[13]) * h; t[i + 2] = (H[2] * x + H[6] * y + H[10] * z + H[14]) * h; if (w > 0) { t[i] += (B[0] * x + B[4] * y + B[8] * z + B[12]) * w; t[i + 1] += (B[1] * x + B[5] * y + B[9] * z + B[13]) * w; t[i + 2] += (B[2] * x + B[6] * y + B[10] * z + B[14]) * w; } }
   }
-  /** H, B: rest -> world matrices of head and upper body. */
-  step(dt, H, B, wind = 0, time = 0) {
-    const { x, v, g: t, w, K, n, rest } = this; let moved = this.fresh, turn = 0; if (this.H0) { let d = 0; for (let i = 0; i < 16; i++) { const e = abs(H[i] - this.H0[i]); d += e + abs(B[i] - this.B0[i]); if (i < 11) turn = max(turn, e); } if (d > 1e-5) moved = true; if (Math.hypot(H[12] - this.H0[12], H[13] - this.H0[13], H[14] - this.H0[14]) > .6) this.fresh = true; } const first = this.fresh; this.H0 = H.slice(); this.B0 = B.slice();
+  /** H, B: rest -> world matrices of head and upper body. arms: see raised(). */
+  step(dt, H, B, wind = 0, time = 0, arms = null) {
+    const { x, v, g: t, w, K, n, rest } = this; let moved = this.fresh, turn = 0; if (this.H0) { let d = 0; for (let i = 0; i < 16; i++) { const e = abs(H[i] - this.H0[i]); d += e + abs(B[i] - this.B0[i]); if (i < 11) turn = max(turn, e); } if (d > 1e-5) moved = true; if (Math.hypot(H[12] - this.H0[12], H[13] - this.H0[13], H[14] - this.H0[14]) > .6) this.fresh = true; } if (arms || this.arms) moved = true; const first = this.fresh, A0 = !first && this.arms || arms, A = arms && arms.slice(); this.arms = arms; /* they move within the frame as well; one that begins to rise is thin at first */ this.H0 = H.slice(); this.B0 = B.slice();
     this.calm = moved || wind ? 0 : (this.calm || 0) + dt; if (this.calm > 4) { if (this.swapLeft) { this.swapLeft--; this._upload(); } return; } // nothing has moved for a while: rest
     this._target(H, B); let steps, h; if (first) { t.set(this.t); x.set(t); v.fill(0); steps = 60; h = 1 / 40; const p = this.pose, D = this.data; this.pose = null; if (p && !wind) { let d = 0; for (let i = 0; i < 11; i++) d = max(d, abs(H[i] - p[0][i]), abs(B[i] - p[1][i])); if (d < .1) { steps = Math.ceil(d * 300); for (let i = 0, j = 0; i < x.length; i += 3, j += 4) { x[i] += D[j]; x[i + 1] += D[j + 1]; x[i + 2] += D[j + 2]; } } } /* it hangs already, as it should for the pose it grew in; the head has turned a little since */ } else { dt = min(dt, .1); steps = min(9, max(Math.ceil(dt * 90), Math.ceil(turn * .28 / .007))); h = dt / steps; if (dt < 1e-5) return; }
     const gx = 9.81 * H[4], gy = 9.81 * (H[5] - 1), gz = 9.81 * H[6], damp = first ? 8 : 4.4 + max(0, this.calm - 1.5) * 12, rub = 1 - exp(-h * 10), ih = 1 / h, SH = this.head, SB = this.body, ya = SH.lo[1], yb = SB.lo[1] + (SB.n[1] - 1) * SB.h, zf = this.faceZ;
     const Ha = this.Ha || H.slice(), Ba = this.Ba || B.slice(), M = new Float32Array(16), N = new Float32Array(16); this.Ha = H.slice(); this.Ba = B.slice(); let hi, bi;
     for (let s = 0; s < steps; s++) {        // target, head and body move within the frame, so substeps see a smooth path
-      const T = this.t, c = first ? 1 : 1 / (steps - s), f1 = first ? 1 : (s + 1) / steps; for (let i = 0; i < t.length; i++) t[i] += (T[i] - t[i]) * c; for (let i = 0; i < 16; i++) { M[i] = Ha[i] + (H[i] - Ha[i]) * f1; N[i] = Ba[i] + (B[i] - Ba[i]) * f1; } if (!first || !s) { hi = invert(M); bi = invert(N); }
+      const T = this.t, c = first ? 1 : 1 / (steps - s), f1 = first ? 1 : (s + 1) / steps; for (let i = 0; i < t.length; i++) t[i] += (T[i] - t[i]) * c; for (let i = 0; i < 16; i++) { M[i] = Ha[i] + (H[i] - Ha[i]) * f1; N[i] = Ba[i] + (B[i] - Ba[i]) * f1; } if (!first || !s) { hi = invert(M); bi = invert(N); } if (A) for (let i = 0; i < 16; i++) A[i] = A0[i] + (arms[i] - A0[i]) * f1;
       for (let i = 0; i < n; i++) {
         const o = i * K; for (let e = 0; e < 6; e++) x[3 * o + e] = t[3 * o + e]; let ax = x[3 * o + 3], ay = x[3 * o + 4], az = x[3 * o + 5], vx = 0, vy = 0, vz = 0;
         for (let k = 2; k < K; k++) {
@@ -55,6 +64,9 @@ export class Sim {
               if (d > 0) { d = min(d, .03) * r; X += (M[0] * SH.gx + M[4] * SH.gy + M[8] * SH.gz) * d; Y += (M[1] * SH.gx + M[5] * SH.gy + M[9] * SH.gz) * d; Z += (M[2] * SH.gx + M[6] * SH.gy + M[10] * SH.gz) * d; push = 1; if (e > .9) hit = 1; }
               a = bi[0] * Qx + bi[4] * Qy + bi[8] * Qz + bi[12]; b = bi[1] * Qx + bi[5] * Qy + bi[9] * Qz + bi[13]; c = bi[2] * Qx + bi[6] * Qy + bi[10] * Qz + bi[14]; d = b < yb ? this.clrB[m] - SB.at(a, b, c) - max(0, b - yb + .04) : 0;
               if (d > 0) { d = min(d, .03) * r; X += (N[0] * SB.gx + N[4] * SB.gy + N[8] * SB.gz) * d; Y += (N[1] * SB.gx + N[5] * SB.gy + N[9] * SB.gz) * d; Z += (N[2] * SB.gx + N[6] * SB.gy + N[10] * SB.gz) * d; push = 1; if (e > .9) hit = 2; }
+              if (A) for (let i = 0; i < 16; i += 8) { // out of a raised arm, the shortest way
+                if (!A[i + 3]) continue; const ux = A[i + 4] - A[i], uy = A[i + 5] - A[i + 1], uz = A[i + 6] - A[i + 2]; let vx = Qx - A[i], vy = Qy - A[i + 1], vz = Qz - A[i + 2]; const f = min(1, max(0, (vx * ux + vy * uy + vz * uz) / (ux * ux + uy * uy + uz * uz + 1e-9))); vx -= ux * f; vy -= uy * f; vz -= uz * f; const l = sqrt(vx * vx + vy * vy + vz * vz) + 1e-6, D = min(.03, A[i + 3] + (A[i + 7] - A[i + 3]) * f + .004 - l) * r / l; if (D > 0) { X += vx * D; Y += vy * D; Z += vz * D; push = 1; if (e > .9) hit = 1; }
+              }
             } if (!push) break;
           }
           if (hit === 2) { const mx = X - px, my = Y - py, mz = Z - pz, mm = sqrt(mx * mx + my * my + mz * mz), k = min(1, .2 + mm / .0012) / (1 + max(0, this.calm - 1.5) * 3); X = px + mx * k; Y = py + my * k; Z = pz + mz * k; } // resting hair stays put
@@ -71,7 +83,7 @@ export class Sim {
   }
   _upload() { const gl = this.gl; if (!gl) return; this.cur ^= 1; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur].tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.K, this.n, gl.RGBA, gl.HALF_FLOAT, toHalf(this.data)); }
   /** Matrices and grids the strand shader needs. */
-  uniforms(H, B) { const p = this.Bp || B; if (this.Bf !== this.stamp) { this.Bf = this.stamp; this.Bp = this.Bn || B; this.Bn = B.slice(); } return { tSdfH: this.sdf[0].tex, tSdfB: this.sdf[1].tex, uSdf: [...this.sdf[0].box, ...this.sdf[1].box], uBodyM: B, uPrevBodyM: this.Bp, uHeadI: invert(H), uBodyI: invert(B) }; }
+  uniforms(H, B) { const p = this.Bp || B; if (this.Bf !== this.stamp) { this.Bf = this.stamp; this.Bp = this.Bn || B; this.Bn = B.slice(); } return { tSdfH: this.sdf[0].tex, tSdfB: this.sdf[1].tex, uSdf: [...this.sdf[0].box, ...this.sdf[1].box], uArm: this.arms || NONE, uBodyM: B, uPrevBodyM: this.Bp, uHeadI: invert(H), uBodyI: invert(B) }; }
   /** In photo mode nothing moves: last frame equals this frame. */
   get now() { return this.tex[this.cur]; } get last() { return this.tex[this.cur ^ 1]; }
 }
