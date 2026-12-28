@@ -2,9 +2,9 @@
 // Bright enough for skin, but not so bright that white cloth burns out. It takes the place of the room's light while the studio is there, and gives it back. Loaded with the tab "Moves"; whoever never opens it never sees any of this.
 const { sin, cos, exp, max, min, log2, ceil, PI } = Math, DEG = PI / 180, W = 512, H = 256;
 /** Direction seen from the person (yaw: 0 = in front of them, to their left; degrees), how large it looks (degrees from the middle to the edge), light on a surface that faces it. */
-const LAMP = { yaw: -30, pitch: 47, size: 21, irr: [2.18, 2.12, 2.04] };
+const LAMP = { yaw: -30, pitch: 47, size: 21, irr: [2.12, 2.06, 1.99] };
 /** What else is bright: direction, size as above, radiance in the middle. A pale screen on the other side; a strip behind them that draws the edge of the dark side; the ceiling. */
-const REST = [{ yaw: 80, pitch: 10, size: 35, l: .15 }, { yaw: 150, pitch: 24, size: 12, l: 1.9 }, { yaw: 0, pitch: 88, size: 50, l: .14 }], WALLS = [.125, .122, .121], FLOOR = [.20, .193, .186];
+const REST = [{ yaw: 80, pitch: 10, size: 35, l: .15 }, { yaw: 150, pitch: 24, size: 12, l: 1.9 }, { yaw: 0, pitch: 88, size: 50, l: .14 }], WALLS = [.152, .148, .145], FLOOR = [.23, .222, .213];
 const way = ({ yaw, pitch }) => [sin(yaw * DEG) * cos(pitch * DEG), sin(pitch * DEG), cos(yaw * DEG) * cos(pitch * DEG)], smooth = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 
 /** The studio as a place of src/core/env.js: what one sees all round (RGBE), its even light without the lamp, and the lamp. */

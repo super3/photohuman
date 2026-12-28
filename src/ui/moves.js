@@ -97,4 +97,4 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   function tick(dt) { if (bench?.on && M.effort) bench.update(M.effort, dt); if (!M.r && !want && !held) return; if (st.moving && skirt() && !CALM.includes(st.id) && now() !== 'stand') play('stand'); /* put on while they walk */ studio(dt); if (was && !st.moving) { if (now() !== 'stand') return; /* only between two movements */ rig.need = [0, 0]; if (M.opts.paused || M.opts.slow) M.set({ paused: false, slow: false }); if (arms) up(false); if (!open) home(); wear(); sync(); } was = st.moving; }
   return { build, bar, tick, sync, shown, play, walkTo, /** The studio stays, whether they move or not: for films. */ keep(on = true) { held = on; }, get moving() { return st.moving || !!want; } };
 }
-const WALL = [.342, .312, .272];   // the light that the last pass turns into a warm grey, 203 198 190 on the screen
+const WALL = [.334, .315, .291];   // the light that the last pass turns into a light grey, a little warm, 200 197 192 on the screen
