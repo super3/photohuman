@@ -29,6 +29,7 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Eye and mouth maps | Procedural, placed with the mesh of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (mesh) | `assets/tex/eye_*`, `assets/tex/mouth_*`, made by `tools/bake_eyes.py` |
 | Which leg muscle pulls how hard and at what lever | The model RajagopalLaiUhlrich2023 of [OpenSim](https://github.com/opensim-org/opensim-models) by Stanford University (Rajagopal et al. 2016; Lai, Arnold, Wakeling 2017; Uhlrich et al. 2022) | MIT, text below | `LEG` in `src/motion/strength.js`: fitted to our own body, added up to the groups of the panel and rounded |
 | How strong people are | Single numbers from published studies, listed under "Muscle effort" below | facts, with their sources | `src/motion/strength.js` |
+| Which muscle lifts which skin | Thicknesses measured in the muscles of [Écorché](https://github.com/Charleeh/ecorche), based on [BodyParts3D](https://lifesciencedb.jp/bp3d/) © The Database Center for Life Science (CC BY 4.0) and [Z-Anatomy](https://www.z-anatomy.com/) by Gauthier Kervyn (CC BY-SA 4.0) | **CC BY-SA 4.0** | `assets/anatomy/flesh.bin`, made by `tools/motion/bake_flesh.py`; see `flesh.txt` there |
 | Two noise functions for the shaders | [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins | MIT, text below | `hash2` and `hash33` in `src/shaders/common.glsl.js`, renamed and shortened |
 | Tattoo drawings | Lines worked out in code for this project by NandaIda ([pull request 24](https://github.com/super3/photohuman/pull/24)) | MIT | `src/tattoo.js` |
 | Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project (singlet, shorts, dresses, flats and high heels: patterns by NandaIda, [pull request 24](https://github.com/super3/photohuman/pull/24)) on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
@@ -112,6 +113,7 @@ Numbers in `src/motion/strength.js` and where they were read. "Assumed" in that 
 | de Leva P (1996) J Biomech 29:1223 | publisher | weights of the parts of a body (only for bodies without a shape) |
 | Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) Sci Data 10:924, [data](https://doi.org/10.35090/gatech/70296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | how active leg muscles are in walking, running and squatting, averaged by us: only to set how high the estimate for the legs is (`LEGS`), no curve is stored |
 | Deering RE et al. (2017), PMC5393031 | CC BY 4.0 | for comparison |
+| Hodges PW et al. (2003) Muscle Nerve 27:682, [doi](https://doi.org/10.1002/mus.10375) | publisher (abstract read) | a muscle changes its shape mostly below 30 % of its force: `rise()` in `src/motion/flesh.js` |
 
 ## OpenSim leg model
 

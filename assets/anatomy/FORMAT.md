@@ -39,6 +39,8 @@ The data is under CC BY-SA 4.0 (see LICENSE.md in this folder). The reader, `src
 
 **In another body.** `new Fit(plain(human), an)` and `bind()` once (about a second), `run(state(human))` whenever `human.shapeVersion` has changed; then upload `an.rest` and `an.normal` and skin them with the matrices of the body (`uJ[70]`) and the four of `stiff()`.
 
+**Muscles that work get thicker.** `fit.swell(human.flesh.data)`, once after `bind()` and as soon as somebody has moved, gives four bytes for each point: muscle (2 x group + side), lift, muscle, lift. The point goes out along its normal by the lifts times `human.flesh.lift` of those muscles, the same numbers that lift the skin (`src/motion/flesh.js`), so the muscles stay under it. Bones have none.
+
 **Which mesh belongs to which muscle.** groups.csv: the 50 groups with their meshes in the source, left and right. Parts with group -1 are bones, cartilage and what no group of the panel names (tendons, tendon sheets, a few small muscles).
 
 **Colours and surfaces** are in `src/materials/muscle.js`: `SCALE` turns effort into colour; where `under` differs from `group`, the effort shown slides from the one to the other between `tint` 0.25 and 0.75.

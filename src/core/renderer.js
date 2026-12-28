@@ -186,7 +186,7 @@ export class Engine {
       for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    fullscreen(gl, T ? this.staged ||= new Program(gl, 'COMPOSITE/STAGE', FULL_VS, this.prefix + POST.COMPOSITE, { STAGE: 1 }) : this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c, ...(T && { uStage: this._studio(T) }) });
+    fullscreen(gl, T ? this.studio : this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c, ...(T && { uStage: this._studio(T) }) });
   }
   /** In a movement that lies down the box for the shadows is over the whole body, not only over the head. */
   _middle(e) { const H = this.human; return !this.acting?.base ? e : e.map((x, k) => { const a = H.J[0][12 + k] + H.J[0][k] * H.joints[0] + H.J[0][4 + k] * H.joints[1] + H.J[0][8 + k] * H.joints[2] + (k === 1 ? 0 : H.eyes[0][k] - H.joints[k]); return (x + a) / 2; }); }
@@ -197,7 +197,9 @@ export class Engine {
   }
   _studio(T) { const w = this._way(), r = T.ring; return [...T.color, T.mix ?? 1, ...T.line, T.gap, ...w, ...(r ? [r[0] - w[0], r[1] - w[1], r[2], r[3]] : [0, 0, 0, 0])]; }
   /** How far the floor has gone by under somebody who walks (src/motion.js), and how far in this picture, for lines on it. */
-  _way() { const p = this.motion?.place || [0, 0], w = this.way ||= [...p]; if (this.reset) { w[0] = p[0]; w[1] = p[1]; } const o = [...p, p[0] - w[0], p[1] - w[1]]; w[0] = p[0]; w[1] = p[1]; return o; }
+  _way() { if (this.wayAt === this.frameNo) return this.went; const p = this.motion?.place || [0, 0], w = this.way ||= [...p]; if (this.reset) { w[0] = p[0]; w[1] = p[1]; } const o = this.went = [...p, p[0] - w[0], p[1] - w[1]]; w[0] = p[0]; w[1] = p[1]; this.wayAt = this.frameNo; return o; }
+  /** What draws the plain studio, made when it is wanted for the first time. */
+  get studio() { return this.staged ||= new Program(this.gl, 'COMPOSITE/STAGE', FULL_VS, this.prefix + POST.COMPOSITE, { STAGE: 1 }); }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
   _bounds(w, h) {
     if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human, I = H.jointIndex, at = n => M.xform(H.J[I[n]], H.joints.subarray(I[n] * 3, I[n] * 3 + 3)), e = M.xform(H.head, H.eyes[0]), p = at('hips'), lo = [Math.min(p[0] - .66, e[0] - .5), (this.ground.y || 0) - .1, Math.min(p[2] - .53, e[2] - .45)], hi = [Math.max(p[0] + .66, e[0] + .5), e[1] + .45, Math.max(p[2] + .51, e[2] + .4)];

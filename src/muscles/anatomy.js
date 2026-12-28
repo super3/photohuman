@@ -133,6 +133,14 @@ export class Fit {
     }
     yield; this._ribs(); yield; this._shade();
   }
+  /** Muscles that work get thicker (src/motion/flesh.js): every point of one goes along with the skin over it, less the deeper it lies, so that nothing comes through. g, l: for each skin vertex two muscles (2 x group + side) and how far they lift it. Gives the same for each point here: muscle, lift, muscle, lift. Bones stay. */
+  *swell({ g, l }) {
+    const { an, nv, nw } = this, o = new Uint8Array(an.n * 4), sum = new Float32Array(100), used = [];
+    for (let i = 0; i < an.n; i++) {
+      if (!(i & 8191)) yield; if (an.kind[i] > 1) continue; used.length = 0; for (let k = i * 4; k < i * 4 + 4 && nw[k]; k++) for (let e = nv[k] * 2, z = e + 2; e < z; e++) if (l[e]) { if (!sum[g[e]]) used.push(g[e]); sum[g[e]] += nw[k] * l[e]; }
+      used.sort((a, b) => sum[b] - sum[a]); const less = used.length > 2 ? sum[used[2]] : 0; for (let k = 0; k < 2 && k < used.length; k++) { o[i * 4 + k * 2] = used[k]; o[i * 4 + k * 2 + 1] = (sum[used[k]] - less) * an.share[i] / 255; } for (const m of used) sum[m] = 0;
+    } return o;
+  }
   /** The shoulder blade lies on the ribs, not in them: where a narrow back has pushed it into them, the ribs and what lies between them give way, softly. */
   _ribs() {
     const { an } = this, x = an.rest, CELL = .004, GAP = .003, WIDE = .035, list = f => Uint32Array.from(an.meta.parts.flatMap(p => f(p.name) ? Array.from({ length: p.v[1] }, (_, i) => p.v[0] + i) : [])), [blade, ribs] = this.back ||= [list(n => n === 'scapula'), list(n => / rib$|l intercostal|costal cartilage/.test(n))];   // metres: grid over the blade | room between the two | how far around a rib gives way

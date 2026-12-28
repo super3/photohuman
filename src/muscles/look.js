@@ -1,6 +1,5 @@
 // The two views of what lies under the skin: brings anatomy and materials together, changes from one view to the next, and gives the plain dark floor.
 import { Program, FULL_VS, fullscreen, target } from '../core/gl.js';
-import { COMPOSITE } from '../core/post.glsl.js';
 import { Body } from './body.js';
 import { createMuscles, toned } from '../materials/muscle.js';
 const FADE = .2, FREE = 60e3, FLOOR = toned('#19191c'), LINE = toned('#303034');   // seconds | ms until the graphics memory is given back | our own dark grey
@@ -9,7 +8,7 @@ const FS = `uniform sampler2D tOld,tOldV;uniform float uT;layout(location=0) out
 export class Look {
   constructor(engine, muscles) {
     this.e = engine; this.view = 'skin'; this.from = null; this.t = 1; this.done = false; this.muscles = muscles; this.body = new Body(engine); const M = createMuscles(engine, this); this.mats = M.mats; this.bare = Object.create(engine.human, { nGeo: { get: () => engine.human.nBody }, extras: { value: [] } }); // the body without clothes and shoes, for the floor
-    this.floor = engine.staged ||= new Program(engine.gl, 'COMPOSITE/STAGE', FULL_VS, engine.prefix + COMPOSITE, { STAGE: 1 }); this.mix = new Program(engine.gl, 'muscles fade', FULL_VS, engine.prefix + FS); this.programs = [...M.programs, this.floor, this.mix, this.body.pass];
+    this.floor = engine.studio; this.mix = new Program(engine.gl, 'muscles fade', FULL_VS, engine.prefix + FS); this.programs = [...M.programs, this.floor, this.mix, this.body.pass];
   }
   get effort() { return this.muscles.effort; }
   /** The lowest two steps of quality do without the muscles that lie under other muscles. */

@@ -13,7 +13,7 @@ const MATS = 70, DEG = Math.PI / 180;       // joints and helpers together, see 
 const SOCKET = [-.010, .027, .010], CENTRE = [.75440, .17365, .63302];   // on the left: metres from the arm joint of the skeleton to the middle of the shoulder joint; the middle of where arms point when they are raised (100 degrees up, 40 to the front), see _upper()
 /** Rest -> world for every joint and helper, for shaders of whatever hangs on the skeleton. */
 export const BONES = `layout(std140) uniform Bones{mat4 uJ[${MATS}];};\n`;
-/** Skinning. CLOTH: a top that moves. BEND: corrections for bent legs and raised arms (src/core/bend.js), at most that many at a time, pairs of weight and layer in uBend. */
+/** Skinning. CLOTH: a top that moves. BEND: corrections for bent legs and raised arms (src/core/bend.js), at most that many at a time, pairs of weight and layer in uBend. FLESH: muscles that lift the skin and soft parts that swing while somebody moves (src/motion/flesh.js). */
 export const SKIN = BONES + `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o;
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -22,9 +22,17 @@ vec3 moved(ivec2 t){ vec3 d=vec3(0); for(int k=0;k<3;k++){ uvec4 c=texelFetch(tC
 #ifdef BEND
 uniform sampler2DArray tBend; uniform vec2 uBend[BEND]; uniform int uN,uRow;
 #endif
+#ifdef FLESH
+uniform usampler2D tFlesh; uniform vec4 uLift[25]; uniform vec3 uSoft[8];
+vec3 flesh(ivec2 t){ uvec4 f=texelFetch(tFlesh,t,0); if((f.y|f.z)==0u) return vec3(0); float h=uLift[(f.y&255u)>>2][f.y&3u]*float((f.y>>8)&255u)+uLift[(f.y>>18)&63u][(f.y>>16)&3u]*float(f.y>>24);
+ return h*(vec3(f.x&1023u,(f.x>>10)&1023u,(f.x>>20)&1023u)/511.5-1.)+uSoft[f.z&255u]*float(f.z>>8)/65535.; }
+#endif
 void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec4 r=texelFetch(tRest,t,0),p=vec4(r.xyz,1.); if(r.w>0.){ uint b=uint(r.w+.5); p.xyz+=(vec3(b&255u,(b>>8)&255u,b>>16)-128.)*uHand.z*(r.x>0.?uHand.x:uHand.y); } /* closing fingers */
 #ifdef BEND
  for(int k=0;k<uN;k++) p.xyz+=uBend[k].x*texelFetch(tBend,ivec3(t.x,t.y-uRow,int(uBend[k].y)),0).xyz;
+#endif
+#ifdef FLESH
+ p.xyz+=flesh(t);
 #endif
  uvec4 i=texelFetch(tIdx,t,0); vec4 w=texelFetch(tWgt,t,0); w/=max(w.x+w.y+w.z+w.w,1e-4);
  o=vec4((uJ[i.x]*p).xyz*w.x+(uJ[i.y]*p).xyz*w.y+(uJ[i.z]*p).xyz*w.z+(uJ[i.w]*p).xyz*w.w,1.);
@@ -62,6 +70,7 @@ export class Human {
     this.pose = new Float32Array(this.nJ * 3); // axis-angle per joint, in rest (world-aligned) axes; all zero = standing
     this.held = new Map(); this.feet = null;   // what hold() holds; who bends the legs so that the feet stay where they stand (src/acting/feet.js)
     this.bend = this.bending = null;         // corrections for bent legs, see _bent()
+    this.flesh = null;                       // while somebody moves: src/motion/flesh.js
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.heel = new Heel(this); this.drop = 0; // how far below 0 the floor lies under shoes with a heel
@@ -217,10 +226,10 @@ export class Human {
   async ready() { await this.bending; await this.bend?.arming; await this.bend?.ready(); }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this.keep(); this.feet?.apply(); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
-    fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
-    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.bonesLast.data.set(this.bones.data); this.first = false; }
-    const more = this._bent(dt); for (const b of more) fullscreen(gl, this.bend.pBend, this.rtPos[this.flip], { ...U, ...b.U }, b.vp);
+    if (this.dirtyShape) this.shape(); this._express(); this.bonesLast.data.set(this.bones.data); this.keep(); this.feet?.apply(); this._rig(); this.bones.upload(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] }, F = this.flesh?.frame(dt), skin = F ? this.flesh.pSkin : this.pSkin; if (F) Object.assign(U, F);
+    fullscreen(gl, skin, this.rtPos[this.flip], U, vp);
+    if (this.first) { fullscreen(gl, skin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.bonesLast.data.set(this.bones.data); this.first = false; }
+    const more = this._bent(dt); for (const b of more) fullscreen(gl, F ? this.flesh.pBend : this.bend.pBend, this.rtPos[this.flip], { ...U, ...b.U }, b.vp);
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => { const b = more.find(b => b.g === c.top); fullscreen(gl, b ? this.bend.both : this.pCloth, this.rtPos[this.flip], { ...U, ...u, ...b?.U }, [0, c.tCarry.y0, W, c.tCarry.rows]); }); }
     this.normals(0, h);
   }
