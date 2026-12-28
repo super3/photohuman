@@ -46,11 +46,11 @@ float stitch(float d,float s,float at,float w,float per,float fd,float fs){float
 #define ST(o,at,w,per) stitch(d,al+o,at,w,per,fd,fs)
 #ifdef KNIT
 in vec3 vE;uniform sampler2D tCrease;uniform vec2 uKnit;   /* metres from one broad rib to the next (0: smooth), how deep the furrows look */
-const float TILE=.24,TURN=PI/6.;   /* metres the picture of the creases covers; they lie one of six ways, or between two of them */
+const float TILE=.34,TURN=PI/6.;   /* metres the picture of the creases covers; they lie one of six ways, or between two of them */
 /* creases of cloth that is pushed together, straight across the way it is pushed: slope (x, y) and how deep in one (z). E: strain, slack: how much too long the cloth is anyway */
 vec3 creases(vec2 uv,vec2 dx,vec2 dy,vec3 E,float slack){E.y-=slack;float m=.5*(E.x+E.y),q=.5*length(vec2(E.x-E.y,E.z)),c=q-m+.22*max(m+q,0.)-.030-.022*(vnoise(vec3(uv*31.,3.))*2.-1.);if(c<=0.)return vec3(0);
  float f=mod(.5*atan(E.z,E.x-E.y)+PI*.5,PI)/TURN,w=smoothstep(.3,.7,fract(f));vec3 o=vec3(0);for(int k=0;k<2;k++){float g=k==0?1.-w:w,i=mod(floor(f)+float(k),6.),a=i*TURN;if(g<=0.)continue;vec2 v=vec2(cos(a),sin(a)),u=vec2(v.y,-v.x);
-  vec3 t=textureGrad(tCrease,vec2(dot(uv,u),-dot(uv,v))/TILE+i*vec2(.37,.61),vec2(dot(dx,u),-dot(dx,v))/TILE,vec2(dot(dy,u),-dot(dy,v))/TILE).rgb;t.xy=t.xy*2.-1.;o+=g*vec3(t.x*u+t.y*v,smoothstep(.8,.1,t.z));}return o*c/(c+.05);}
+  vec3 t=textureGrad(tCrease,vec2(dot(uv,u),-dot(uv,v))/TILE+i*vec2(.37,.61),vec2(dot(dx,u),-dot(dx,v))/TILE,vec2(dot(dy,u),-dot(dy,v))/TILE).rgb;t.xy=t.xy*2.-1.;o+=g*vec3(t.x*u+t.y*v,smoothstep(.8,.1,t.z));}return o*c/(c+.07);}
 #endif
 void surface(inout Out o){
  vec3 P=vP,V=normalize(uCam.xyz-P),Ng=normalize(vN);float ff=gl_FrontFacing?1.:-1.;Ng*=ff;int part=int(vInfo.x);uint sty=vInfo.y;
@@ -67,7 +67,7 @@ void surface(inout Out o){
  vec2 fu=vec2(vUV.x,.5-.5*vUV.y),fx=dFdx(fu),fy=dFdy(fu);vec4 f=textureGrad(tFold,uFig>0.?fu:fu+vec2(0,.5),fx,fy);if(uFig>0.&&uFig<1.)f=mix(textureGrad(tFold,fu+vec2(0,.5),fx,fy),f,uFig);vec2 fn=(f.xy*2.-1.)*1.3;
 #ifdef KNIT
  /* what a movement does to cloth that lies on the skin: its few resting folds deepen or go, creases come where it is pushed together, and it gets a little darker where it is stretched */
- vec3 Q=vE*L;float hold=smoothstep(.004,.016,abs(vS.x)),furrow=0.,ribs=1.;fn*=clamp(.6-9.*Q.y-3.*max(Q.x,0.),0.,1.7);vec3 cr=creases(uv,dx,dy,Q,.022*exp(-sq((vRest.y*uTall-1.07)/.055)))*hold;fn+=cr.xy*1.05;
+ vec3 Q=vE*L;float hold=smoothstep(.004,.016,abs(vS.x)),furrow=0.,ribs=1.;fn*=clamp(.6-9.*Q.y-3.*max(Q.x,0.),0.,1.7);vec3 cr=creases(uv,dx,dy,Q,.030*exp(-sq((vRest.y*uTall-1.07)/.055)))*hold;fn+=cr.xy*.85;
  if(uKnit.x>0.&&part==0){float g=fract(uv.x/uKnit.x)-.5,a=abs(g)*2.,w=length(vec2(dx.x,dy.x))/uKnit.x,k=(1.-smoothstep(.24,.55,w))*L*(1.-strip);furrow=sign(g)*uKnit.y*smoothstep(.35,.88,a)*(1.-smoothstep(.93,1.,a))*k;ribs=mix(.92,1.-.40*smoothstep(.5,1.,a),k);}
 #endif
  /* seams: distance to the nearest sewing line and position along it */
@@ -111,7 +111,7 @@ base=mix(base,uThread.rgb*(.75+.5*yarn+.25),saturate(thr*1.2));
  /* ---- light ---- */
  float ao=screenAO(gl_FragCoord.xy),deep=saturate(1.25-2.5*f.z)*L,dao=cav*(1.-.45*groove)*(1.-.4*tread)*(1.-.6*deep)/* less light reaches the bottom of a fold */
 #ifdef KNIT
- *ribs*(1.-.45*cr.z)
+ *ribs*(1.-.4*cr.z)
 #endif
  ,ap=2.*dao*dao;vec3 mb=aoBounce(ao*mix(1.,dao,.75),alb);
  float ha=mix(.4,1.,hairAmbient(P+Ng*.008,Ng));   /* hair is a thin, loose layer: what lies under it never loses all the light of the room */
