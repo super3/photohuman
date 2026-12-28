@@ -53,7 +53,7 @@ function bend(m, x, y, z, p, at, o) {
   for (let i = 0; i < 3; i++) { const u = m[i], v = m[4 + i], w = m[8 + i]; o[i] = u * a0 + v * a1 + w * a2; o[4 + i] = u * b0 + v * b1 + w * b2; o[8 + i] = u * c0 + v * c1 + w * c2; o[12 + i] = u * d0 + v * d1 + w * d2 + m[12 + i]; } o[3] = o[7] = o[11] = 0; o[15] = 1;
 }
 /** The shortest turn from direction a to direction b. */
-function least(a, b) { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l = Math.hypot(x, y, z, w) || 1; return [x / l, y / l, z / l, w / l]; }
+export function least(a, b) { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l = Math.hypot(x, y, z, w) || 1; return [x / l, y / l, z / l, w / l]; }
 export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {

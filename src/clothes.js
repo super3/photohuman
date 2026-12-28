@@ -83,8 +83,8 @@ export async function create(engine) {
   }
   /** One that lies on the skin (tools/bake_snug.py): src/cloth/snug.js puts it there. */
   async function tight(id, m, a, fold) {
-    const { snug, lay } = await import('./cloth/snug.js'), hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1; if (GARMENTS[id].kind === 'bottom') close(hid, human.a.ring);
-    return { id, meta: m, def: GARMENTS[id], n: m.n, ...snug(a, m, human), ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, hidden: hid, idx: a.idx, ...drawn(a), count: a.idx.length, size: m.size, fold, afterShape: (h, g) => lay(h, g, bodyNormals(h), g.def.kind === 'top' && worn.find(e => e.def.kind === 'bottom' && !e.def.snug)) };
+    const { snug, lay, slip } = await import('./cloth/snug.js'), hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1; if (GARMENTS[id].kind === 'bottom') close(hid, human.a.ring);
+    return { id, meta: m, def: GARMENTS[id], n: m.n, ...snug(a, m, human), ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, hidden: hid, idx: a.idx, ...drawn(a), count: a.idx.length, size: m.size, fold, slip: GARMENTS[id].sleeveless && slip, afterShape: (h, g) => lay(h, g, bodyNormals(h), g.def.kind === 'top' && worn.find(e => e.def.kind === 'bottom' && !e.def.snug)) };
   }
   /** The file of tools/bake_folds.py: length of the description, description, numbers. Which points take part is a bit for each; bend.js wants their numbers. A file that the browser still holds from before an update is fetched again. */
   async function lies(url, m) {

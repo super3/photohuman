@@ -1,4 +1,4 @@
-// How hard the muscles work right now, for whoever looks at it: tells src/motion/effort.js in every picture what the movement, the floor and the hands say. Runs only while somebody looks (motion.watch).
+// How hard the muscles work right now, for whoever wants to know: tells src/motion/effort.js in every picture what the movement, the floor and the hands say. Runs only while somebody wants it (motion.watch).
 import { Effort } from './effort.js';
 import { weigh } from './weigh.js';
 import { GROUPS } from './strength.js';

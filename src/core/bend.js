@@ -46,7 +46,9 @@ export class Bend {
     const tex = texture(gl, W, rows, fine ? 'RGBA16D' : 'RGBA8S', D, { target: gl.TEXTURE_2D_ARRAY, depth: layers.length }), item = { m, layers: layers.map(({ scale, d, arm, leg, hip, knee, out, ring, plane, elbow, bow, still }) => ({ arm, leg, hip, knee, out, ring, plane, elbow, bow, still, d, unit: scale /* metres for 1 in d */, scale: fine ? 1 : scale * 127 /* and in the texture */ })), tex, y0, rows, off, amount: 0, uBend: new Float32Array(MOST * 2), n: 0, free: () => freeTex(gl, tex) }; item.w = new Float32Array(layers.length); return item;
   }
   /** What a garment without a file of its own takes over: the skin's corrections at the knee, through the skin it is bound to, evened out like its weights. Trousers do; shoes and tops lie where the skin hardly changes. What the skin needs at the hip (a seam between the thighs) cloth does not: its weights are smooth there. What lies on the skin itself (src/cloth/snug.js) takes over all of it, as it is. */
-  _bound(g) { const L = this._takes(g, [...this.dense.filter(L => L.hip == null || g.snug), ...this.more]), it = this._item(this.meta, L, g.off, g.n); it.plain = L.filter(L => !L.arm); return it; }
+  _bound(g, L = this._takes(g, [...this.dense.filter(L => L.hip == null || g.snug), ...this.more])) {
+    const raw = L; if (g.slip && this.m2) g.slip(this.h, g, L = L.map(l => ({ ...l })), this.m2); /* the edge of an armhole slides under a raised arm, on every build in its own way */ const it = this._item(this.meta, L, g.off, g.n); it.plain = L.filter(L => !L.arm); it.raw = raw; it.shape = this.h.shapeVersion; return it;
+  }
   /** For a garment with a file for the legs: its own layers there, the skin's at the arms. */
   _own(g, m, legs, was) { const it = this._item(m, [...legs, ...this._takes(g, this.more)], g.off, g.n); it.legs = legs; it.made = was?.made || legs; it.from = was?.from; it.amount = was?.amount || 0; return it; }
   _takes(g, layers) {
@@ -58,7 +60,8 @@ export class Bend {
     } return out;
   }
   /** The corrections of a garment: from its own file, which is asked for now (`bends` comes from clothes.js), or from the skin. Until they are there it follows the joints alone. */
-  of(g) {
+  of(g, now) {
+    if (g.bend?.raw && g.slip && this.m2 && g.bend.shape !== this.h.shapeVersion && (now || this.seen === this.h.shapeVersion /* a slider at rest */)) { const { raw, amount, free } = g.bend; free(); g.bend = this._bound(g, raw); g.bend.amount = amount; }
     if (g.bend) { g.bend.off = g.off; return g.bend; } if (!g.bends) return g.bend = this._bound(g);
     if (!g.bending) { if (g.meta?.kind === 'top') this.both; /* its shader is built while the file is on its way */ g.bending = g.bends().then(({ meta, buf }) => { const L = this._layers(meta, buf, g.n); g.bend = this._own(g, meta, L); }).catch(e => { console.warn(`bends: ${g.id}: ${e.message}`); g.bend = this._bound(g); /* better the skin's than none */ }); } return null;
   }
@@ -136,7 +139,7 @@ export class Bend {
     this._fitted(); for (const g of [null, ...this.h.extras]) {
       const it = g ? this.of(g) : this.body; if (!it?.layers.length) continue; const w = this.weights(it, g?.def?.kind === 'top' && !g.snug ? lap : angles, arms), U = it.uBend; let L = []; w.forEach((x, i) => { if (x > LEAST) L.push(i); }); it.uN = L.length; it.frame = this.frames; if (!L.length) { it.amount = 1; continue; } if (L.length > MOST) L = L.sort((a, b) => w[b] - w[a]).slice(0, it.uN = MOST);
       it.amount = Math.min(1, it.amount + dt / FADE); L.forEach((l, k) => { U[k * 2] = w[l] * it.amount * it.layers[l].scale; U[k * 2 + 1] = l; }); it.g = g; it.U = { tBend: it.tex, uBend: U, uN: it.uN, uRow: (it.off >> 9) + it.y0 }; it.vp = [0, it.U.uRow, W, it.rows]; out.push(it);
-    } return out;
+    } this.seen = this.h.shapeVersion; return out;
   }
   /** What a garment's corrections add in this frame, for the sheet that moves it (src/cloth): metres in the rest pose, three numbers per sheet vertex. Null if there is nothing to add. */
   sheet(g, { n, at, atWgt }) {
@@ -146,7 +149,7 @@ export class Bend {
   /** What is there counts in full from now on: nobody sees the change, or a finished picture is wanted. */
   settle() { this.body.amount = 1; for (const g of this.h.extras) if (g.bend) g.bend.amount = 1; }
   /** Resolves when everything the present clothes need has arrived. */
-  async ready() { if (this.straight(this.angles()) && !this.h.socket) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); if (this.h.dirtyShape) this.h.shape(); /* clothes that have just been put on have no place yet */ this._fitted(true); this.settle(); }
+  async ready() { if (this.straight(this.angles()) && !this.h.socket) return; for (const g of this.h.extras) this.of(g); await Promise.all(this.h.extras.map(g => g.bending)); if (this.h.dirtyShape) this.h.shape(); /* clothes that have just been put on have no place yet */ for (const g of this.h.extras) this.of(g, true); this._fitted(true); this.settle(); }
   /** Skinning of a top that moves (src/cloth) and has corrections as well. */
   get both() { return this.pBoth ||= new Program(this.h.gl, 'skinning of moving cloth at bent legs', FULL_VS, SKIN, { BEND: MOST, CLOTH: 1 }); }
 }
