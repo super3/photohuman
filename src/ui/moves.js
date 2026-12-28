@@ -75,7 +75,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   S.on(k => { if (E.clothes?.lent && /^clothes\.(?!moving)/.test(k || '')) { sporty = false; wear(); } });   // whoever chooses clothes meanwhile wants to see them
 
   /** Called when a tab is opened: the camera shows the whole body for this one, see main.js. */
-  function shown(on) { if (on === open) return; open = on; if (on) { rig.warm?.(); load().catch(() => { }); } else if (!st.moving) home(); wear(); sync(); }
+  function shown(on) { if (on === open) return; open = rig.whole = on; app.relayout?.(); if (on) { rig.warm?.(); load().catch(() => { }); } else if (!st.moving) home(); wear(); sync(); }
   /** Somebody who has stopped after the tab was left faces the front again. */
   function home() { rig.spin = 0; if (M.r?.p.yaw && Math.abs(M.r.p.yaw) > .03) M.face(0).catch(() => { }); }
   function sync() { const on = st.moving && !(want === 'stand' && !M.opts.paused); bar.hidden = !on; document.documentElement.classList.toggle('moving', on); pauseB.setAttribute('aria-pressed', M.opts.paused); slowB.setAttribute('aria-pressed', M.opts.slow); }
@@ -85,7 +85,7 @@ export function createMoves({ engine: E, store: S, rig, app }) {
   function studio(dt) {
     if (E.photo) return; const g = going() || want === 'walk' && !!to || want === 'walk' && st.moving; idle = g ? 0 : idle + dt; const on = g || k > 0 && idle < BACK, s = calm.matches ? 1 : dt / FADE; k = clamp(k + clamp((on ? 1 : 0) - k, -s, s)); if (!k) { if (mine) { if (E.stage === mine) E.stage = null; mine = null; } return; }
     const P = E.params, roomy = P.backdrop === 'room', c = P.backdropColor, dark = !roomy && (c[0] + c[1] + c[2]) * P.exposure < .75; mine ||= { color: [0, 0, 0], line: [1, 1, 1], gap: 1, mix: 0, ring: null }; E.stage = mine; mine.mix = roomy ? k : 0;
-    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast(`${now() === 'run' ? 'Running' : 'Walking'} takes space: a plain studio until they stand.`, 5000); }
+    if (g && roomy && !told && (!V || V.wish === 'skin')) { told = true; toast(`A plain studio while they ${now() === 'run' ? 'run' : 'walk'}.`, 5000); }
     const light = E.ground?.c?.uGndE, b = light ? clamp(Math.sqrt((light[0] + light[1] + light[2]) / 3 / .8), .5, 1.12) : 1; for (let i = 0; i < 3; i++) { mine.color[i] = WALL[i] * b / Math.max(.05, P.exposure); mine.line[i] = 1 + ((dark ? 1.5 : .9) - 1) * k; }
     if (ring) { ring.t += dt; const d = Math.hypot(ring.at[0] - M.place[0], ring.at[1] - M.place[1]); if (ring.end > 1e8 && (!to || d < .35 || ring.t > 2.4)) ring.end = ring.t; const a = clamp(ring.t / .15) * clamp(1 - (ring.t - ring.end) / .5); if (a <= 0 && ring.t > ring.end) ring = null; mine.ring = ring && [...ring.at, .2 + .1 * Math.exp(-ring.t * 7), a]; } else mine.ring = null;
   }

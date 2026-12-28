@@ -98,7 +98,7 @@ function outward(f) {
 }
 /** Joints and weights of a top as the app uses them when it moves: they change slowly along the cloth, or a raised arm would show jagged edges in the armpit. undefined for clothes that have no such sheet, or if it cannot be loaded. */
 async function evened(engine, g) {
-  const sim = g?.meta?.sim; if (!sim) return; try { const { loadSheet, skinOf } = await import('../cloth/sheet.js'), k = skinOf(await (engine.human.cloth?.sheets?.get(g.id) || loadSheet(`${engine.base}garments/${g.id}_sim.bin`, sim)), g); return { skinIdx: k.gI, skinWgt: k.gW }; } catch (e) { console.warn('3D model: ' + e.message); }
+  const sim = g?.meta?.sim; if (!sim) return; try { const { loadSheet, skinOf } = await import('../cloth/sheet.js'), k = skinOf(await (engine.human.cloth?.sheets?.get(g.id) || loadSheet(`${engine.base}garments/${g.id}_sim.bin`, sim)), g, engine.human); return { skinIdx: k.gI, skinWgt: k.gW }; } catch (e) { console.warn('3D model: ' + e.message); }
 }
 /** Glasses and earrings: plain materials, sorted by what each triangle is made of (kept as a number in the last part of attribute 2). */
 function worn_(engine, name, list, reader, material) {
