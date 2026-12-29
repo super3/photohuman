@@ -2,7 +2,7 @@
 import { Program, FULL_VS, fullscreen, target } from '../core/gl.js';
 import { Body } from './body.js';
 import { createMuscles, toned } from '../materials/muscle.js';
-const FADE = .2, FREE = 60e3, FLOOR = toned('#19191c'), LINE = toned('#303034');   // seconds | ms until the graphics memory is given back | our own dark grey
+const FADE = .2, FREE = 60e3, FLOOR = toned('#121518'), LINE = toned('#2a2e33');   // seconds | ms until the graphics memory is given back | nearly black and a little cool, so that the muscles stand out
 /* what is still to be seen of the last view, as a different grain of pixels in every frame */
 const FS = `uniform sampler2D tOld,tOldV;uniform float uT;layout(location=0) out vec4 o;layout(location=1) out vec4 oV;void main(){ivec2 q=ivec2(gl_FragCoord.xy);if(ign(gl_FragCoord.xy,uTime.z)<uT)discard;o=texelFetch(tOld,q,0);oV=texelFetch(tOldV,q,0);}`;
 export class Look {

@@ -11,7 +11,7 @@ The data is under CC BY-SA 4.0 (see LICENSE.md in this folder). The reader, `src
 | `n`, `triangles` | vertices and triangles of the half |
 | `groups` | the 50 muscle groups of the panel, in its order: `key`, `name` |
 | `parts` | one per mesh: `name`, `group` (number or -1), `under` (group whose effort shows where the part is a tendon sheet, i.e. where `tint` is high), `kind` (muscle, tendon, bone, cartilage, tooth), `layer` (top, deep, bone, kept), `source`, `fma`, `v` [first vertex, count], `t` [first triangle, count] |
-| `ranges` | per layer [first index, count]; `deep` (18 % of the triangles) lies under others and shows only in gaps between them; `kept` are the bones of head, hands and feet, which the muscle view does not draw, because there the skin stays |
+| `ranges` | per layer [first index, count]; `deep` (18 % of the triangles) lies under others and shows only in gaps between them; `kept` are the bones of head, hands and feet, where the skin stays in the muscle view: of these it draws only what shows where the skin fades out (skull, wrist, ankle) |
 | `format` | 2 |
 | `joints`, `swap` | names of what `idx` counts: the 70 joints and helpers of the body (as in `human.names` + helpers), then 4 bones with matrices of their own: left_humerus, right_humerus, left_patella, right_patella; number of the same one on the other side |
 | `stiff` | for those four: `head` = centre of the ball of the upper arm bone in the resting base body, `on` = vertices of its round surface (they carry the centre into another body), `patella` = [share of the knee's bend it turns with, metres per radian squared it moves towards the joint], `knee` = direction from the joint to the kneecap |

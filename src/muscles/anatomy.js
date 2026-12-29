@@ -22,8 +22,11 @@ export function* decode(meta, buf) {
   o.ends = FOREARM.map((name, q) => { const p = meta.parts.find(p => p.name === name); if (!p) return null; const [a, m] = p.v, y = Array.from({ length: m }, (_, i) => a + i).sort((i, j) => o.base[i * 3 + 1] - o.base[j * 3 + 1]), few = m / 10 | 0; for (let h = 0; h < 2; h++) for (let i = a + h * n; i < a + h * n + m; i++) { o.idx.fill(0, i * 4, i * 4 + 4); o.wgt.fill(0, i * 4, i * 4 + 4); o.idx[i * 4] = 74 + q * 2 + h; o.wgt[i * 4] = 255; } return [q ? null : y.slice(-few), y.slice(0, few)]; });
   o.rest = o.base.slice(); o.normal = new Float32Array(N * 3); return o;
 }
-/** Index ranges of a layer (top, deep, bone, kept), [first, count]: left and right half. */
-export const rangesOf = (an, layer) => { const [a, c] = an.meta.ranges[layer] || [0, 0]; return c ? [[a, c], [an.tri.length / 2 + a, c]] : []; };
+/** Index ranges of a layer (top, deep, bone, kept, join), [first, count]: left and right half. 'join' is what of 'kept' lies near the end of the skin that stays: not the bones of fingers, toes and what carries them, which know nothing of how far a hand is shut and would come out of it, and not the teeth. */
+export const rangesOf = (an, layer) => {
+  if (layer === 'join') return an.join ||= [0, an.tri.length / 2].flatMap(o => { const L = []; for (const p of an.meta.parts) { if (p.layer !== 'kept' || p.kind === 'tooth' || /phalanx|metacarp|metatars/i.test(p.name)) continue; const a = o + p.t[0] * 3, n = p.t[1] * 3, l = L[L.length - 1]; if (l && l[0] + l[1] === a) l[1] += n; else L.push([a, n]); } return L; });
+  const [a, c] = an.meta.ranges[layer] || [0, 0]; return c ? [[a, c], [an.tri.length / 2 + a, c]] : [];
+};
 // ---- as the graphics chip wants it: textures ROW wide ----
 export const ROW = 512;
 /** What stays the same whatever the person: joints, weights, directions (from 0 = -1 to 254 = 1), and 12 bytes per vertex: place in its fibre in tenths of a millimetre (2 x 16 bit), way along the muscle, tendon, shade, -, muscle group, the one under it, kind, -. */
@@ -172,10 +175,13 @@ export class Fit {
 export function keepSkin(human) {
   const { a, template: B, jointIndex: I, names, nBody, meta } = human, K = new Uint8Array(nBody), s = (p, q, x) => { const t = Math.min(1, Math.max(0, (x - p) / (q - p))); return t * t * (3 - 2 * t); }, J = n => { const i = I[n]; return i < 48 / 3 ? a.joints.subarray(i * 3, i * 3 + 3) : a.joints2.subarray(i * 3 - 48, i * 3 - 45); };
   const all = [...names, ...human.helpers.map(h => names[h.of])], arms = ['left', 'right'].map(q => { const h = J(q + '_hand'), e = J(q + '_elbow'), l = Math.hypot(h[0] - e[0], h[1] - e[1], h[2] - e[2]); return { h, d: [0, 1, 2].map(i => (h[i] - e[i]) / l), of: all.map(n => n.startsWith(q + '_elbow') || n.startsWith(q + '_hand')) }; });
+  // the edge follows the jaw: under the chin, up to the ear, along the hair. It is no line but a stretch of skin that gets thinner, further along some fibres than along others.
+  const JAW = [[-.045, 1.51, .034], [-.01, 1.512, .03], [.012, 1.516, .02], [.036, 1.504, .013], [.07, 1.48, .01], [.085, 1.468, .008], [.1, 1.45, .006]], jaw = z => { let n = 1; while (n < JAW.length - 1 && JAW[n][0] < z) n++; const [a, b] = [JAW[n - 1], JAW[n]], t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0]))); return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+  const uneven = a => .4 * Math.sin(3 * a + 1) + .35 * Math.sin(8 * a + 2.3) + .25 * Math.sin(19 * a);   // round a neck, a wrist or an ankle, -1 to 1
   for (let i = 0; i < nBody; i++) {
-    const x = B[i * 3], y = B[i * 3 + 1], z = B[i * 3 + 2]; let k = Math.abs(x) < .13 ? s(1.468, 1.5, y - .25 * Math.min(.05, Math.max(-.05, z))) : 0; if (i < meta.nHead) k = Math.max(k, s(1.48, 1.5, y));
-    for (const { h, d, of } of arms) { let w = 0, t = 0; for (let c = i * 4; c < i * 4 + 4; c++) { t += a.skinWgt[c]; if (of[a.skinIdx[c]]) w += a.skinWgt[c]; } if (w > t / 2) k = Math.max(k, s(-.012, .022, (x - h[0]) * d[0] + (y - h[1]) * d[1] + (z - h[2]) * d[2])); }
-    K[i] = Math.round(255 * Math.max(k, 1 - s(.088, .128, y)));
+    const x = B[i * 3], y = B[i * 3 + 1], z = B[i * 3 + 2]; let k = 0; if (Math.abs(x) < .13) { const [at, w] = jaw(z); k = s(-w, w, y - at - .22 * w * uneven(Math.atan2(x, z - .02))); }
+    for (const { h, d, of } of arms) { let w = 0, t = 0; for (let c = i * 4; c < i * 4 + 4; c++) { t += a.skinWgt[c]; if (of[a.skinIdx[c]]) w += a.skinWgt[c]; } if (w > t / 2) k = Math.max(k, s(-.056, .022, (x - h[0]) * d[0] + (y - h[1]) * d[1] + (z - h[2]) * d[2] - .007 * uneven(Math.atan2(z - h[2], (x - h[0]) * d[1] - (y - h[1]) * d[0])))); }
+    if (y < .2) { const f = J(x > 0 ? 'left_foot' : 'right_foot'); k = Math.max(k, 1 - s(.06, .172, y + .009 * uneven(Math.atan2(x - f[0], z - f[2])))); } K[i] = Math.round(255 * k);
   }
   return K;
 }

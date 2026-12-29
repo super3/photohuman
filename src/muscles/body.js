@@ -54,7 +54,7 @@ export class Body {
     stiff(h, this.an, SEAT[view] ?? .2, this.stiff); const U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, tDir: this.tDir, uStiff: this.stiff, tFlesh: this.tFlesh, uLift: h.flesh?.U?.uLift || NONE }; this.flip ^= 1; fullscreen(gl, this.pass, this.rt[this.flip], U); if (this.fresh) fullscreen(gl, this.pass, this.rt[this.flip ^ 1], U); this.fresh = false;
   }
   get textures() { const a = this.rt[this.flip], b = this.rt[this.flip ^ 1]; return { tAPos: a.tex[0], tANrm: a.tex[1], tAPrev: b.tex[0] }; }
-  /** Draws layers of it: 'top', 'deep', 'bone' and 'kept' (bones of head, hands and feet). */
+  /** Draws layers of it: 'top', 'deep', 'bone', 'kept' (bones of head, hands and feet) and 'join' (those of them that show where the skin that stays fades out). */
   draw(layers) { const gl = this.gl; gl.bindVertexArray(this.vao); for (const l of layers) for (const [first, n] of rangesOf(this.an, l)) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, first * 4); gl.bindVertexArray(null); }
   /** Gives the graphics memory back; the fitted numbers stay, so the next look does not load or fit again. */
   free() { if (!this.set || this.job) return; const { gl } = this; for (const k of ['tIdx', 'tWgt', 'tDir', 'tRest', 'tFlesh']) { freeTex(gl, this[k]); this[k] = null; } this.rt.forEach(t => freeTarget(gl, t)); this.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(this.vao); this.set = false; }

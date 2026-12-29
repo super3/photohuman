@@ -28,7 +28,7 @@
 
 ## Moves
 
-![The app with the tab Moves open: a woman runs towards you, her muscles show under the skin and glow where they work, and a panel on the left lists all of them](docs/media/moves.jpg)
+![The app with the tab Moves open: a woman runs towards you, below the jaw her muscles show instead of the skin and glow where they work, and a panel on the left lists all of them](docs/media/moves.jpg)
 
 Open the tab **Moves** and pick one: walk, run, squats, jump, side bends, push-ups, curls with 1, 5 or 10 kg, or a wave. Click the floor and they walk there. Meanwhile they wear a white tank top and shorts, so that one sees the body work, and the room gives way to a plain grey studio until they stand again. Their own clothes are back when you leave the tab, or at once with the switch "Sportswear".
 
