@@ -26,6 +26,16 @@
 |---|---|
 | ![The app with a red-haired woman, a ponytail and gold hoops, beside the clothes settings](docs/media/app.jpg) | ![A man in a yellow hoodie raising both arms, the fabric pulled into folds](docs/media/clothes.jpg) |
 
+## Moves
+
+![The app with the tab Moves open: a woman runs towards you, her muscles show under the skin and glow where they work, and a panel on the left lists all of them](docs/media/moves.jpg)
+
+Open the tab **Moves** and pick one: walk, run, squats, jump, side bends, push-ups, curls with 1, 5 or 10 kg, or a wave. Click the floor and they walk there. Meanwhile they wear a white tank top and shorts, so that one sees the body work, and the room gives way to a plain grey studio until they stand again. Their own clothes are back when you leave the tab, or at once with the switch "Sportswear".
+
+- **No recordings.** A solver of our own works out every movement from body weight, joints and muscles, guided by published averages of how people walk, run and squat ([how](docs/DESIGN.md#movements-worked-out-in-advance-toolsmotion-assetsmotion)).
+- **Every body moves in its own way.** Feet and palms stay where they are put down, hands keep clear of the hips, and soft parts swing with the step.
+- **Not finished yet:** in a dress there are only the moves that leave the legs alone. A tank top over long trousers can sink into them in a deep bend, and in a loose singlet a trace of skin can show beside the shoulder strap. Loose shirts crumple in a squat or a jump.
+
 ## Demo videos
 
 | The app in 30 seconds | How a person comes together in 15 seconds |
