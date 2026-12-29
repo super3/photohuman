@@ -21,7 +21,7 @@ export class Player {
     this.last = new Float32Array(this.nP + 3); this.off = new Float32Array(this.nP + 3); this.offV = new Float32Array(this.nP + 3); this.vel = new Float32Array(this.nP + 3); this.offOn = false;
     this.effort = new Float32Array(index.groups.length * 2); this.feet = SIDES.map((_, i) => ({ i, down: true, heel: true, ball: true, flat: 1, set: 1, u: 0, land: null, lead: 0, n: 0, from: 0, to: 0 }));
     this.out = new Float32Array(this.nP); this.nh = new Float32Array(6); this.free = false; this.go = [1, 0]; this.hands = [false, false]; this.flat = [0, 0]; /* how flat the fingers are for the floor; 1.2: bent back, only their tips stand */ this.load = 0; this.hang = [[.29, -.95, -.05], [-.29, -.95, -.05]] /* from shoulder to hand */; this.upper = [[.153, -.987, -.045], [-.153, -.987, -.045]] /* to the elbow */; this.crook = [[-.991, -.132, -.019], [-.991, .132, .019]] /* what it bends about */; this._now = {}; this._L = { pose: new Float32Array(this.nP), root: new Float32Array(3), x: 0, z: 0, yaw: 0, home: null, lead: 0, H: { x: 0, z: 0, yaw: 0 } };
-    this.leg = REF; this.t = 0; this.stepNo = 0; this.nodes = []; this.arm = new Float64Array(2); this.look = new Float64Array(4); this.w = new Float32Array(this.nP + 3).fill(1); this.Q = new Float64Array(32); this.up = new Float64Array(4); this.wantUp = 0; this.reset();
+    this.leg = REF; this.t = 0; this.stepNo = 0; this.nodes = []; this.arm = new Float64Array(2); this.look = new Float64Array(4); this.w = new Float32Array(this.nP + 3).fill(1); this.Q = new Float64Array(32); this.up = new Float64Array(4); this.wantUp = 0; this.over = OVER.arms_up; this.lane = [this.over, this.over]; this.reset();
   }
   /** At rest, facing the front, no way gone. */
   reset() {
@@ -140,7 +140,7 @@ export class Player {
     else if (u >= 1) { if (this.part === this.id || this.part === this.out1) return this._stop(); const rest = this.t - T; this._clip(this.id, rest); if (this.leaving) { const k = this._exits(this.clip).indexOf(0), n = this._out(k); if (k >= 0 && this.clips[n]) { this._clip(n, rest); this.out1 = n; } else { this.leaving = false; this.leave(); } } }
     if (c !== this.clip) { c = this.clip; T = c.seconds; } u = clamp(this.t / T, 0, 1);
     this.phase = u; this.speed = 0; this._pick(c, u, this.pose, this.root, this.effort); if (this.part === this.out1 && this._near()) return this._stop(); const P = c.meta.planted, H = c.meta.hands || {}; for (const f of this.feet) {
-      const n = SIDES[f.i], h = P[n + '_heel'], b = P[n + '_ball'], heel = on(h, u), ball = on(b, u); if (heel || ball) { if (!f.down) { f.down = true; f.n++; } f.heel = heel; f.ball = f.toe = ball; f.flat = ball ? 1 : f.flat; if (heel && !ball) f.flat = 0; f.set = heel ? 1 : max(0, f.set - dt / .1); f.tip = ball ? 1 - f.set : 0; /* as the heel comes up the foot begins to roll over the toes: who jumps has no other time for it */ f.u = 0; } else { if (f.down) { f.down = false; f.n++; f.from = u; } f.heel = f.ball = f.toe = false; f.set = 0; f.to = next(h, b, u); f.u = clamp((u - f.from) / max(.02, f.to - f.from), 0, 1); f.flat = 0; } }
+      const n = SIDES[f.i], h = P[n + '_heel'], b = P[n + '_ball'], heel = on(h, u), ball = on(b, u); if (heel || ball) { if (!f.down) { f.down = true; f.n++; } f.heel = heel; f.ball = f.toe = ball; f.flat = ball ? 1 : f.flat; if (heel && !ball) f.flat = 0; f.set = heel ? 1 : max(0, f.set - dt / .1); f.tip = ball ? 1 - f.set : 0; /* as the heel comes up the foot begins to roll over the toes: who jumps has no other time for it */ f.u = 0; } else { const back = v < 0; if (f.down || f.back !== back) { f.down = false; f.n++; f.from = u; f.back = back; } f.heel = f.ball = f.toe = false; f.set = 0; f.to = back ? before(h, b, u) : next(h, b, u); f.u = clamp((u - f.from) / (back ? min(-.02, f.to - f.from) : max(.02, f.to - f.from)), 0, 1); f.flat = 0; } } // taken back in the air: it comes down where it was before
     this.hands[0] = on(H.left, u); this.hands[1] = on(H.right, u); this.free = on(c.meta.free, u); for (let k = 0; k < 2; k++) { let f = 0; for (const [g, much] of [[H, 1], [c.meta.tips, 1.2]]) for (const [a, b] of g?.[SIDES[k]] || []) f = max(f, much * clamp(1 - (max(a - u, u - b, 0) * T - .1) / .15, 0, 1)); this.flat[k] = f; }
   }
   /** Whether hardly anything is missing until she stands. */
@@ -148,8 +148,8 @@ export class Player {
   _stop() { this.mode = 'stand'; this.ended = true; this.leaving = false; this.clip = null; this.fresh = true; this.free = false; this.part = this.out1 = ''; this.hands[0] = this.hands[1] = false; this.flat[0] = this.flat[1] = 0; this.load = 0; this.pose.fill(0); this.root.fill(0); this.effort.fill(.03); this._rest(); }
   // ---------- every picture ----------
   /** Whether this is a movement of the arms alone that layer() knows. */
-  lays(id) { return id === 'arms_up'; }
-  layer(id, on) { if (this.lays(id)) this.wantUp = on ? 1 : 0; }
+  lays(id) { return id in OVER; }
+  layer(id, on) { if (!this.lays(id)) return; this.wantUp = on ? 1 : 0; if (on) this.over = OVER[id]; }
   /** Whether everything has died away. */
   calm() { return !this.offOn && abs(this.arm[0]) + abs(this.arm[1]) < 1e-3 && !this.wantUp && this.up[0] + this.up[2] < 1e-3 && abs(this.look[0]) + abs(this.look[2]) < 1e-3; }
   update(dt) {
@@ -158,17 +158,17 @@ export class Player {
   }
   /** Between two movements nothing is faded: how the body differs from the new one, and how fast that changes, is kept and dies away. */
   _settle(dt) {
-    const { pose: P, root: R, last: L, off: F, offV: V, vel, nP } = this, now = this.fresh; if (now) { this.fresh = false; this.offOn = true; const N = this._N ||= new Float32Array(nP + 3), h = .01; if (this.mode === 'move') { const c = this.clip; this._pick(c, this.t / c.seconds + h / c.seconds, N, N.subarray(nP), null); for (let i = 0; i < nP + 3; i++) N[i] = (N[i] - (i < nP ? P[i] : R[i - nP])) / h; } else N.fill(0); /* how fast the new one moves */ for (let i = 0; i < nP + 3; i++) L[i] += vel[i] * dt; /* where the old one would be by now */ for (let i = 0; i < nP; i += 3) { between(L, i, P, i, F, i); const l = hypot(F[i], F[i + 1], F[i + 2]), w = 4.7 / (this.isArm[i / 3] ? max(ARMS, l * .55) : max(SETTLE, l * .4)); for (let k = i; k < i + 3; k++) { V[k] = vel[k] - N[k]; this.w[k] = w; } } for (let k = 0; k < 3; k++) { F[nP + k] = L[nP + k] - R[k]; V[nP + k] = vel[nP + k] - N[nP + k]; this.w[nP + k] = 4.7 / .35; } }
+    const { pose: P, root: R, last: L, off: F, offV: V, vel, nP } = this, now = this.fresh; if (now) { this.fresh = false; this.offOn = true; const N = this._N ||= new Float32Array(nP + 3), h = .01; if (this.mode === 'move') { const c = this.clip; this._pick(c, (this.t + h * this.go[0]) / c.seconds, N, N.subarray(nP), null); for (let i = 0; i < nP + 3; i++) N[i] = (N[i] - (i < nP ? P[i] : R[i - nP])) / h; } else N.fill(0); /* how fast the new one moves: backwards too, when a movement is taken back */ for (let i = 0; i < nP + 3; i++) L[i] += vel[i] * dt; /* where the old one would be by now */ for (let i = 0; i < nP; i += 3) { between(L, i, P, i, F, i); const l = hypot(F[i], F[i + 1], F[i + 2]), w = 4.7 / (this.isArm[i / 3] ? max(ARMS, l * .55) : max(SETTLE, l * .4)); for (let k = i; k < i + 3; k++) { V[k] = vel[k] - N[k]; this.w[k] = w; } } for (let k = 0; k < 3; k++) { F[nP + k] = L[nP + k] - R[k]; V[nP + k] = vel[nP + k] - N[nP + k]; this.w[nP + k] = 4.7 / .35; } }
     if (this.offOn) { let m = 0; const h = now ? 0 : dt; for (let i = 0; i < nP + 3; i++) { const e = exp(-this.w[i] * h), c = V[i] + this.w[i] * F[i]; F[i] = (F[i] + c * h) * e; V[i] = (V[i] - this.w[i] * c * h) * e; m = max(m, abs(F[i])); } for (let i = 0; i < nP; i += 3) then(P, i, F, i, P, i); for (let k = 0; k < 3; k++) R[k] += F[nP + k]; if (m < 2e-4) { this.offOn = false; F.fill(0); V.fill(0); } }
     if (now) for (let i = 0; i < nP + 3; i++) L[i] -= vel[i] * dt; if (dt > 0) { for (let i = 0; i < nP; i++) { vel[i] = (P[i] - L[i]) / dt; L[i] = P[i]; } for (let k = 0; k < 3; k++) { vel[nP + k] = (R[k] - L[nP + k]) / dt; L[nP + k] = R[k]; } }
   }
   /** On the way to a place the head turns there first, then the chest. */
   _looks(dt, O) { const w = this.aim == null ? 0 : clamp(wrap(this.aim - this.yaw), -1.1, 1.1), a = follow(this.look, 0, w * .7, 7, 1, dt), b = follow(this.look, 2, w * .28, 4.5, 1, dt), A = this.at; if (abs(a) + abs(b) < 1e-5) return; O[A.spine_2 + 1] += b * .4; O[A.spine_3 + 1] += b * .6; O[A.neck + 1] += (a - b) * .45; O[A.head + 1] += (a - b) * .55; }
-  /** Both arms go up beside the head, on top of whatever goes on: each from its place in the swing, sideways and a little to the front, in about .65 s. A little of the swing is left. */
+  /** Both arms go up beside the head, on top of whatever goes on: each from its place in the swing, sideways and a little to the front (OVER), in about .65 s. An arm that is up already does not change its way. A little of the swing is left. */
   _raise(dt, O) {
     const { Q } = this; for (let k = 0; k < 2; k++) {
       const u = follow(this.up, k * 2, this.wantUp, 6.8 - k * .4, 1, dt); if (u < 1e-4) continue; const { arm: a, elbow: e } = this.arms[k], d = this.hang[k], f = k ? -1 : 1; // from where the arm hangs over (side, front) to nearly straight up: a turn about one axis
-      const sx = .82 * f, sz = .57; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] += u * (-.75 * O[e + i] - .19 * this.crook[k][i]); /* stretched further than when it hangs, or the hands would meet over the head */
+      if (u < .02) this.lane[k] = this.over; const sx = this.lane[k][0] * f, sz = this.lane[k][1]; let x = d[1] * sz, y = d[2] * sx - d[0] * sz, z = -d[1] * sx; const l = hypot(x, y, z); quat(O, a, Q, 0); axis(Q, 0, Q, 4); for (let i = 4; i < 7; i++) Q[i] *= 1 - .8 * u; quat(Q, 4, Q, 0); about(x / l, y / l, z / l, 2.82 * u, Q, 8); mul(Q, 8, Q, 0, Q, 12); about(d[0], d[1], d[2], -f * .5 * u, Q, 16); mul(Q, 12, Q, 16, Q, 12); axis(Q, 12, O, a); for (let i = 0; i < 3; i++) O[e + i] += u * (-.75 * O[e + i] - .19 * this.crook[k][i]); /* stretched further than when it hangs, or the hands would meet over the head */
     }
   }
   /** From 30 degrees on collar bone and shoulder take a fifth of an arm's lift, 24 degrees at most, and the arm keeps its direction in the room. Some movements bring collar bones of their own: these get what is missing. The shoulder blade turns further, by three tenths: that is in the shape of the raised arm (tools/bake_arms.py). */
@@ -186,7 +186,10 @@ export class Player {
   }
 }
 const BACK = ['spine_1', 'spine_2', 'spine_3'], HOME = [0];
+const OVER = { arms_up: [.82, .57], arms_out: [.97, .24] };   // which way arms go up over the head: how much to the side and to the front
 /** Whether a moment lies in one of the stretches [from, to], which may run over the seam of a loop. */
 const on = (L, u) => { if (L) for (const [a, b] of L) if (a <= b ? u >= a && u <= b : u >= a || u <= b) return true; return false; };
 /** The next moment at which heel or ball come down. */
 const next = (h, b, u) => { let m = 9; for (const L of [h, b]) for (const [a] of L) { const x = a > u ? a : a + 1; if (x < m) m = x; } return m; };
+/** The same looking back: the last moment at which heel or ball still stood. */
+const before = (h, b, u) => { let m = -9; for (const L of [h, b]) for (const [, e] of L) { const x = e < u ? e : e - 1; if (x > m) m = x; } return m; };

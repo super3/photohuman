@@ -23,7 +23,10 @@ export function ankleAt(rest, goal, lift = goal.lift || 0) { const q = lift ? qm
 export function solveLeg(rest, pelvis, goal) {
   const k = rest.hinge || X, u1 = sub(rest.knee, rest.leg), u2 = sub(rest.foot, rest.knee), D = reach(rest, goal, pelvis.p); let lift = goal.lift || 0, f, t, d;
   const place = l => { lift = l; f = ankleAt(rest, goal, l); t = sub(f.at, pelvis.p); d = hypot(t[0], t[1], t[2]); }; place(lift);
-  if (d > D + 1e-9) { let a = lift, b = max(lift, TIP); place(b); if (d <= D) { for (let i = 0; i < 20; i++) { place((a + b) / 2); if (d > D) a = lift; else b = lift; } place(b); } }
+  if (d > D + 1e-9) {
+    let a = lift, b = max(lift, TIP); place(b); if (d > D) { const g = .618; let x = a, y = b, u = y - g * (y - x), v = x + g * (y - x), at = l => { place(l); return d; }, du = at(u), dv = at(v); for (let i = 0; i < 24; i++) if (du < dv) { y = v; v = u; dv = du; u = y - g * (y - x); du = at(u); } else { x = u; u = v; du = dv; v = x + g * (y - x); dv = at(v); } place(b = (x + y) / 2); } // even on tiptoe too far: the heel that brings the foot nearest, or a leg one millimetre too short would throw it up all the way
+    if (d <= D) { for (let i = 0; i < 20; i++) { place((a + b) / 2); if (d > D) a = lift; else b = lift; } place(b); }
+  }
   let miss = max(0, d - D); d = min(d, D); const B1 = dot(u1, k), B2 = dot(u2, k), B = dot(u1, u2) - B1 * B2, C = dot(u1, cross(k, u2)), c = (d * d - dot(u1, u1) - dot(u2, u2)) / 2 - B1 * B2; // |u1 + turn(k, bend) u2| = d
   let bend = atan2(C, B) + acos(min(1, max(-1, c / hypot(B, C)))); if (bend > FOLD) { bend = FOLD; miss = hypot(...mad(u1, qrot(qaxis(k, bend), u2), 1)) - d; } if (Math.abs(bend) < 1e-7) bend = 0;
   const qk = qaxis(k, bend), v = mad(u1, qrot(qk, u2), 1), home = qinv(pelvis.q), tl = qrot(home, t); let ql = swing(v, tl);

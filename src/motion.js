@@ -9,8 +9,8 @@ export class Motion {
   on(name, f) { this.cbs.add(f); return () => this.cbs.delete(f); }
   /** Code and the list of movements, once. What did not arrive is asked for again with the next wish. */
   load() { return this.wait ||= import('./motion/run.js').then(m => m.open(this)).then(r => this.r = r).catch(e => { this.wait = null; throw e; }); }
-  /** Begins a movement: { speed } in metres a second for walk and run, { weight } in kilograms for curls. What is going on is finished first, or taken back. Resolves when the new one has begun, or when another wish has come between. */
-  async play(id, o = {}) { if (id === 'stand') return this.stop(); return this._wish(o, r => { if (!this.list.some(m => m.id === id && m.kind !== 'layer')) throw new Error('no such movement: ' + id); return r.play(id); }); }
+  /** Begins a movement, or lays one of the arms alone over the present one: { speed } in metres a second for walk and run, { weight } in kilograms for curls. What is going on is finished first, or taken back. Resolves when the new one has begun, or when another wish has come between. */
+  async play(id, o = {}) { if (id === 'stand') return this.stop(); const arms = () => this.list.some(m => m.id === id && m.kind === 'layer'); if (arms()) return this.layer(id); return this._wish(o, r => { if (!this.list.some(m => m.id === id)) throw new Error('no such movement: ' + id); return arms() ? this.layer(id) : r.play(id); }); }
   /** Back to standing. */
   async stop() { this.wish = {}; if (this.r) await this.r.stop(); }
   /** Walks to a place on the floor, [x, z] in metres as `place` counts. Resolves when she stands there. */
@@ -20,7 +20,7 @@ export class Motion {
   /** A movement of the arms alone, on top of the present one. */
   async layer(id, on = true) { (await this.load()).layer(id, on); }
   /** Speed, weight, paused or slow (half the speed), also while it runs; the phase is kept. */
-  set(o) { Object.assign(this.opts, o); this.r?.set(); }
+  set(o) { Object.assign(this.opts, o); this.r?.set(o); }
   /** At once as before the first movement: at rest and facing the front. */
   reset() { this.wish = {}; this.r?.reset(); }
   async _wish(o, f) { const my = this.wish = {}; Object.assign(this.opts, { speed: null }, o); const r = await this.load(); return f({ play: id => r.need(id).then(() => my === this.wish ? r.play(id) : null), goTo: (a, y) => r.need('walk').then(() => my === this.wish ? r.goTo(a, y) : null) }); }
