@@ -26,5 +26,5 @@ export function fingered(h, v, q = [0, 0, 0]) { const o = v * 4, c = h.cur, b = 
 /** How far flesh moves every point of body and clothes in the rest pose, as the shader works it out (FLESH in src/core/human.js). S: a Soft of src/motion/flesh.js whose `f` is up to date. */
 export function swung(h, S, covered) {
   const { data: D, way, f: { soft: X, lift: L } } = S, o = new Float32Array(h.nGeo * 3), N = X.length / 2, put = (at, { g, l, region, share }, way, n) => { for (let i = 0; i < n; i++) for (let c = i * 2; c < i * 2 + 2; c++) { const s = share[c] / 255, r = region[c] * 3, up = l[c] * 2.5e-5 * L[g[c]]; for (let k = 0; k < 3; k++) o[(at + i) * 3 + k] += up * way[i * 3 + k] + s * (X[r + k] + s * X[N + r + k]); } };
-  put(0, D, way, h.nBody); for (const g of h.extras) { const c = g.flesh ||= covered(D, way, h.template, g); put(g.off, c, c.way, g.n); } return o;
+  put(0, D, way, h.nBody); for (const g of h.extras) { const c = g.flesh ||= covered(D, way, h.template, g, h.a.ring); put(g.off, c, c.way, g.n); } return o;
 }

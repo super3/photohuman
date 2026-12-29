@@ -83,8 +83,13 @@ export function outwards({ nBody: n, a: { base: P, ring: R } }) {
   for (let i = 0; i < n; i++) { const o = i * 3; let x = 0, y = 0, z = 0; for (let k = 0; k < 8; k++) { const p = R[i * 8 + k] * 3, q = R[i * 8 + (k + 1 & 7)] * 3, a = P[p] - P[o], b = P[p + 1] - P[o + 1], c = P[p + 2] - P[o + 2], d = P[q] - P[o], e = P[q + 1] - P[o + 1], f = P[q + 2] - P[o + 2]; x += b * f - c * e; y += c * d - a * f; z += a * e - b * d; } unit(N, o, x, y, z); }
   for (let t = 0; t < 3; t++) { for (let i = 0; i < n; i++) { let x = N[i * 3] * 4, y = N[i * 3 + 1] * 4, z = N[i * 3 + 2] * 4; for (let k = i * 8; k < i * 8 + 8; k++) { const o = R[k] * 3; x += N[o]; y += N[o + 1]; z += N[o + 2]; } unit(M, i * 3, x, y, z); } [N, M] = [M, N]; } return N;
 }
+/** For cloth that only lies near the skin: breasts slide up towards the collar when somebody leans on their hands or lands, by up to 3 cm, and come out where the cloth above them stays behind. So it goes along as much as the skin two centimetres further on does. */
+function ahead(Q, H, R) {
+  const n = H.length / 2, o = Uint8Array.from(H); for (let r = 0; r < 2; r++) { const was = o.slice(); for (let i = 0; i < n; i++) for (let c = i * 2; c < i * 2 + 2; c++) if (H[c] && Q[c] < 2) for (let k = i * 8; k < i * 8 + 8; k++) { const j = R[k] * 2; for (let e = j; e < j + 2; e++) if (Q[e] === Q[c]) o[c] = max(o[c], was[e]); } } return o;
+}
 /** What a garment takes over from the skin it is bound to: the two muscles that lift it most and the two soft regions, less the third, so that nothing jumps where two change places. Cloth that hangs further off than 20 mm goes along less, from 80 mm on not at all. hold: how closely it lies on and around the chest, 1 = everywhere within 3 mm, 0 = 10 mm off and more. */
-export function covered({ g: G, l: L, region: Q, share: H }, N, P, { n, base, bindIdx: B, bindWgt: V }) {
+export function covered({ g: G, l: L, region: Q, share: H }, N, P, { n, base, bindIdx: B, bindWgt: V, snug }, ring) {
+  if (ring && !snug) H = ahead(Q, H, ring);
   const o = { g: new Uint8Array(n * 2), l: new Uint8Array(n * 2), region: new Uint8Array(n * 2), share: new Float32Array(n * 2), way: new Float32Array(n * 3), hold: 0 }, sum = new Float32Array(100), part = new Float32Array(REGIONS.length), used = [], order = REGIONS.map((_, i) => i); let chest = 0;
   for (let i = 0; i < n; i++) {
     used.length = 0; part.fill(0); let x = 0, y = 0, z = 0, a = base[i * 3], b = base[i * 3 + 1], c = base[i * 3 + 2];
@@ -116,7 +121,7 @@ export class Soft {
   _fit() {
     const { h, data: D } = this; if (this.seen !== h.shapeVersion) { this.seen = h.shapeVersion; this._lie(); }
     if (this.had?.length === h.extras.length && h.extras.every((g, i) => this.had[i] === g && this.at[i] === g.off)) return; this.had = [...h.extras]; this.at = h.extras.map(g => g.off); this.hold = 0;
-    for (const g of h.extras) { const c = g.flesh ||= covered(D, this.way, h.template, g); this.hold = max(this.hold, c.hold); this._put(g.off, g.n, pack(c, c.way, g.n)); }
+    for (const g of h.extras) { const c = g.flesh ||= covered(D, this.way, h.template, g, h.a.ring); this.hold = max(this.hold, c.hold); this._put(g.off, g.n, pack(c, c.way, g.n)); }
   }
   /** Called by human.update() when the joints are in place. Gives what the skinning needs, or null: nobody moves. */
   frame(dt) {
