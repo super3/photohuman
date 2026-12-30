@@ -147,7 +147,7 @@ engine.people.lost = async entry => {} // called when another tab has deleted so
 ```
 The little picture (`portrait()`) is taken when this person's own hair has grown; if that takes longer than half a minute the person is shown first and the picture follows (`later()`). While a part cannot say how far it is, the reported fraction creeps on.
 
-Somebody from a photo is first seen in `LIGHT` (person.js): the usual room with the window more in front and a little more exposure, near to how most photos are lit. add.js switches between `LIGHT` and `PLAIN` when people change, only while the place and its light are untouched.
+In the office, somebody from a photo is seen in `LIGHT` (person.js): the window more in front and a little more exposure, near to how most photos are lit. add.js switches between `LIGHT` and `PLAIN` when people change, only while that place and its light are untouched. The dark studio, where the app opens, has lamps that stand by the camera and suits everybody as it is.
 
 `choose` is only called when several faces are large enough. PhotoError has a ready sentence in `message`. What a visitor changes on a local person is stored with that person whenever the settings are saved (`stored` in store.js, a moment after each change), but not during the build-up, which borrows some of them.
 

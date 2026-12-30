@@ -124,7 +124,7 @@ vec4 cells(vec3 X,float fp,float tall,out vec3 G){const float S=.54,K=5.5;float 
  vec3 x=X/S,i=floor(x),f=x-i;float d1=9.,sw=1e-9,sz=0.;vec3 sg=vec3(0),q1=vec3(0),z1=vec3(0);
  for(int n=0;n<27;n++){int m=(n+13)%27;vec3 c=vec3(m%3,m/3%3,m/9)-1.,gap=max(vec3(0),max(c+.08-f,f-c-.92));if(dot(gap,gap)>d1+.85)continue;vec3 r=hash33(i+c+.25),v=c+.08+.84*r-f,z=fract(r.yzx*61.7+r.zxy*17.3);float l=dot(v,v),e=exp(-K*(l-.55*z.x));sw+=e;sg+=e*v;sz+=e*z.z;if(l<d1){d1=l;q1=v;z1=z;}}
  float h=1.+2.2*log(sw)/K,m=sqrt(d1)*S,A=near*1.25*tall*deep;sz/=sw;G+=A*4.4*sg/sw/S;float dip=smoothstep(0.,1.,(.62+.22*q.x-h)/.6)*(.4+.6*deep),ro=.075*(.7+.8*z1.z),r2=ro*ro+.12*fp*fp,po=step(z1.y,.16)*exp(-m*m/r2)*ro/sqrt(r2);
- G+=near*.2*ro*2.*m/r2*po*(-q1*S/max(m,1e-4));{vec4 t=gnoise(X/.16);G+=smoothstep(2.9,3.75,log2(S/fp))*.0115*(.5+.5*deep)/.16*t.yzw;}
+ G+=near*.2*ro*2.*m/r2*po*(-q1*S/max(m,1e-4));{float fine_=smoothstep(2.9,3.75,log2(S/fp));vec4 t=fine_>.001?gnoise(X/.16):vec4(0);G+=fine_*.0115*(.5+.5*deep)/.16*t.yzw;}
  return vec4(dip*near,po*near,mix(o.z,(.5+.6*pow(clamp(h,0.,1.3),1.5))*(.4+1.2*sz)*(1.-.8*po)*1.25,near*.55),mix(o.w,.65*n2+.42*q.x+.56*(sz-.5),near));}
 void surface(inout Out o){
  vec3 P=vP,Ng=normalize(vN);if(uLayA.x>8.&&uLayA.y>8.){clay(o,Ng,P,vec3(.42));return;}

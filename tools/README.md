@@ -56,7 +56,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `evaluate/app.mjs` | does "Show likeness" in the app come to the same percentage as the tool, and does it leave the picture alone? |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
-Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
+Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` (that of the dark studio shows its main lamp, drawn from the numbers in `src/core/studio.js`) and `assets/from2.bin` (carries over people saved with an earlier body).
 
 `head_to_body.npy` says which vertex of GNM's body model matches which vertex of its head model.
 
