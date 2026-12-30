@@ -38,7 +38,7 @@ float faceVis(vec3 d,float w){float a=(atan(d.y,d.x)/(2.*PI)+1.)*32.;int i=int(a
 float lidAO(vec3 p){vec2 g=max(lidGap(p),0.);return saturate(.5*g.x/sqrt(g.x*g.x+11.)+.5*g.y/sqrt(g.y*g.y+1.8))*mix(.62,1.,smoothstep(-.2,2.4,g.x));}
 `;
 const FS = `in vec2 vK;uniform int uPart;uniform sampler2D tIris,tSclera,tLight;
-uniform vec4 uToneA,uToneB,uToneC;/* iris tones; w: pupil radius mm, ring, redness */ uniform vec4 uWet;/* wetness, iris radius mm, iris turn, light gain */ uniform vec4 uCan;/* inner corner in head space, mm */ uniform vec4 uLamp[2];/* user lamps: direction, radius */ uniform vec4 uSoft;uniform vec3 uSoftC;/* a soft light in front of the person that only shows in the cornea: position, half its size; radiance */ uniform vec3 uFlesh,uSkinTone;
+uniform vec4 uToneA,uToneB,uToneC;/* iris tones; w: pupil radius mm, ring, redness */ uniform vec4 uWet;/* wetness, iris radius mm, iris turn, light gain */ uniform vec4 uCan;/* inner corner in head space, mm */ uniform vec4 uLamp[2];/* user lamps: direction, radius */ uniform float uBox;/* 1: the place has lamps of its own to mirror */uniform vec4 uSoft;uniform vec3 uSoftC;/* a soft light in front of the person that only shows in the cornea: position, half its size; radiance */ uniform vec3 uFlesh,uSkinTone;
 ${CLAY}${LIDS}
 const float RS=${RS},RC=${RC},ZC=${ZC},ZI=12.95;
 float zIris(float r){return ZI+.32*(1.-r/uWet.y);}
@@ -73,7 +73,7 @@ void surface(inout Out o){
  // ---- sclera
  float th=atan(rho,q.z);vec2 su=.5+.5*vec2(dir.x*flip,dir.y)*th/1.7453293;float ls=log2(max(pxm*40.2/max(NoV,.25),1e-3));vec3 S=textureLod(tSclera,su,ls).rgb;float red=uToneC.w;
  float corner=smoothstep(.56,1.2,th+.10*(S.g-.3)),can=length(h-uCan.xyz),plica=1.-smoothstep(2.6,6.2,can+1.2*(S.g-.4));
- float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.700,.660,.610),vec3(.430,.350,.265),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
+ float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.780,.715,.660),vec3(.500,.405,.315),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
  sa*=mix(vec3(.50,.52,.55),vec3(1),smoothstep(RL-.1,RL+1.9,rho));sa=mix(sa,uFlesh*vec3(1.05,1.1,1.1),plica*.85);
  sa*=mix(h.x*flip>0.?.78:.88,1.,smoothstep(.48,.94,h.z/length(h)));/* a ball: it turns away towards the corners, more so at the temple */
  o.albedo=sa;o.diffuse=D*lim;o.sss=lim>.01?.38*lim:0.;
@@ -105,13 +105,13 @@ void surface(inout Out o){
  else if(kind>.5){float f=smoothstep(.25,.75,vv);o.albedo=mix(sa,uFlesh,f);o.diffuse=mix(D*lim,D*mix(1.,.62,f),max(f,lim));o.sss=max(o.sss,.7*f);iris*=1.-f;lim=max(lim,f);rough=mix(rough,.07+.08*vv,smoothstep(0.,.3,vv));rough=mix(.35,rough,wet*.5+.5);sheen=mix(1.,gp.y<gp.x?1.35:1.1,wet);}
  NoV=saturate(dot(Ns,V))+1e-3;vec3 Rf=reflect(-V,Ns);float crv=2.*pxm/(mix(RC,RS,eyeW)*max(NoV,.2))*(uFlags.x>.5?.45:.8),rq=max(rough,sqrt(crv*.45));/* pixel footprint on the curved mirror as roughness */vec3 Rl=Rf*Rh;
  float vis=lidVis(h,Rl,.012+rough*.6+crv*.5,.8,1.)*mix(.12,1.,faceVis(Rl,.10+rough*.5));if(kind>.5)vis=max(vis,.35*(1.-smoothstep(-.2,1.,-Rl.y)));vis*=mix(1.,sao,.3);
- vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;if(kind<.5)sp*=mix(1.,.22,smoothstep(6.6,5.,rho)*front);/* whoever looks into an eye stands before it and darkens the room in its mirror: pupils are black in photos */
+ vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;if(kind<.5)sp*=mix(1.,uBox>.5?.75:.22,smoothstep(6.6,5.,rho)*front);/* whoever looks into an eye stands before it and darkens the room in its mirror: pupils are black in photos */
  float spot=kind<.5?mix(vis,smoothstep(-.1,.9,gp.x),.6*smoothstep(.04,.14,crv)):vis;/* from afar lashes are thinner than a pixel and would only dim a lamp */
  for(int i=0;i<min(lightCount(),2);i++)if(uLCol[i].w>.5){vec3 l=uLamp[i].xyz;float rad=uLamp[i].w,ed=max(rough*rough*2.2,crv*.7)+.006;vec3 t=normalize(cross(vec3(0,1,.001),l)),b=cross(l,t);vec2 a=abs(vec2(dot(Rf,t),dot(Rf,b)));float z=dot(Rf,l);
    float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*spot*sh[i]/(4.*sq(rad+ed*.6)));}
  if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.02+crv*.35)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,mix(length(a),sqrt(sqrt(dot(p,p))),.1))*(.86+.22*a.y)*spot*(1.-eyeW));}}
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
- float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.50,.455,.435),vec3(1),und)*mix(vec3(.62,.575,.555),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
+ float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.64,.56,.53),vec3(1),und)*mix(vec3(.76,.68,.65),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
  o.rough=rough;
  if(eyeOn<1.){Out c=o;bare(c,Ne,Re,q,kind,pxm);o.specular=mix(c.specular,o.specular,eyeOn);o.diffuse*=eyeOn;}
@@ -204,10 +204,10 @@ function outlook(env) {
   const has = ramp(.05, .24, shine), az = .38 * Math.tanh(1.5 * side / all + .3), r = Math.hypot(...mid) || 1;
   return Object.assign(g, { k, s, amb, lack: 1 - .67 * has /* never quite 0: from a few steps away a window with bars is only a grey patch in the eye */, at: [.8 * Math.sin(az), .37, .8 * Math.cos(az)].map((x, i) => x + (.88 * mid[i] / r - x) * has) });
 }
-/** The soft light that only shows in the cornea (O: outlook, c: the slider). It is about 24 times as bright as the face is lit: less looks grey instead of white in a face of normal size. Where a lamp of the user's shows in the eyes it moves onto that lamp and only adds what the lamp lacks: large ones are dim. */
+/** The soft light that only shows in the cornea (O: outlook, c: the slider). It is about 15 times as bright as the face is lit: more burns out to a white dot, less looks grey. In a studio it is the reflection of its main lamp. Where a lamp of the user's shows in the eyes it moves onto that lamp and only adds what the lamp lacks: large ones are dim. */
 function softLight(eng, O, c) {
   const { key: K, envIntensity } = eng.params, H = eng.human, A = outlook(eng.env).amb, Y = Math.max(1e-9, luma(A)), I = Math.max(.001, envIntensity * (eng.env.cur.meta.level || 1)), y = K.yaw * Math.PI / 180, q = K.pitch * Math.PI / 180, r = Math.tan(K.size * Math.PI / 180), L = [Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)], on = K.on ? K.power : 0, w = Math.min(1, on) * ramp(.2, .8, mirrored(L));
-  const lit = Y * I + on * Math.max(0, L[2]) / Math.PI, k = c < .6 ? c / .6 * O.lack : O.lack + (1.3 - O.lack) * (c - .6) / .4 /* the upper end of the slider brings it anywhere */, want = Math.max(0, 24 * lit * k - (eng.photo ? w * on / (8 * r * r) : 0)) / I /* half of a lamp's own mirror image is lost to the shade of brow and lashes, in the coarser shadows of the live view nearly all of it */, at = O.at.map((x, i) => x + (.88 * L[i] - x) * w);
+  const lit = Y * I + on * Math.max(0, L[2]) / Math.PI, k = c < .6 ? c / .6 * O.lack : O.lack + (1.3 - O.lack) * (c - .6) / .4 /* the upper end of the slider brings it anywhere */, box = eng.env.cur.meta.lamps && eng.env.toWorld(eng.env.cur.meta.lamps), want = Math.max(0, 15 * lit * k * (box ? 1.1 : 1) - (eng.photo ? w * on / (8 * r * r) : 0)) / I /* half of a lamp's own mirror image is lost to the shade of brow and lashes, in the coarser shadows of the live view nearly all of it */, at = (box ? box.map(x => .9 * x) : O.at).map((x, i) => x + (.88 * L[i] - x) * w);
   return { uSoft: [...at.map((x, i) => x + (H.eyes[0][i] + H.eyes[1][i]) / 2), .30 + (.88 * r - .30) * w], uSoftC: A.map(x => want * (x / Y + (1 - x / Y) * w)) };
 }
 /** Radius of the pupil in mm (Stanley and Davies 1995, age after Watson and Yellott 2012). */
@@ -240,7 +240,7 @@ export async function create(engine) {
       const breathe = 1 + .012 * Math.sin(eng.time * 1.7) + .008 * Math.sin(eng.time * 4.1 + 1), tone = eng.skin?.look?.mean || look || [.36, .22, .15]; u.uToneA = [...t[0], (pupil ?? 2.1) * breathe]; u.uToneB = [...t[1], Math.min(1, Math.max(0, +p.ring || 0))]; u.uToneC = [...t[2], Math.min(1, Math.max(0, +p.redness || 0))]; u.uLamp = lamp; u.uFlesh = [.20 + .68 * tone[0], .135 + .66 * tone[1], .130 + .70 * tone[2]]; u.uSkinTone = tone; return u;
     },
     draw(eng, p, pass) {
-      const P = eng.params.eyes; p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
+      const P = eng.params.eyes; p.set({ uBox: eng.env.cur.meta.lamps ? 1 : 0 }); p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
         const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.95 * (+P.irisSize || 1), e ? 2.1 : .35, 2.1] });
         gl.bindVertexArray(vBall.a); gl.drawElements(gl.TRIANGLES, vBall.n, gl.UNSIGNED_SHORT, 0); if (pass === 'SHADOW') continue; gl.bindVertexArray(S.vao.a); gl.drawElements(gl.TRIANGLES, S.vao.n, gl.UNSIGNED_SHORT, 0);
       } gl.bindVertexArray(null);
