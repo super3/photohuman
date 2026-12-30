@@ -1,6 +1,6 @@
 // Creates every module in order; one that fails is reported and skipped. `only` limits the set for tests, e.g. ['skin','eyes'].
 import { createClay } from './materials/clay.js';
-export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', acting: './acting/acting.js', glasses: './glasses.js', earrings: './earrings.js' };
+export const MODULES = { people: './people.js', skin: './materials/skin.js', eyes: './materials/eyes.js', hair: './hair/hair.js', clothes: './clothes.js', motion: './motion.js', acting: './acting/acting.js', glasses: './glasses.js', earrings: './earrings.js', muscles: './muscles.js' };
 /** One lost file is asked for again. Safari remembers an address that failed and answers from memory, so the last try has another ending. */
 async function fetchPart(url) { let lost; for (const end of ['', '', '?again']) try { return await import(url + end); } catch (e) { lost ||= e; await new Promise(r => setTimeout(r, 800)); } throw lost; }
 export async function assemble(engine, { only, onProgress, onStage = () => {}, person } = {}) {

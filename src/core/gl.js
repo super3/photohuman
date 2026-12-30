@@ -1,14 +1,14 @@
 // Thin WebGL2 layer: programs with named textures, render targets, a frame uniform block.
 export const F = {
-  RGBA32F: ['RGBA32F', 'RGBA', 'FLOAT'], RGBA16F: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], RG16F: ['RG16F', 'RG', 'HALF_FLOAT'], R16F: ['R16F', 'RED', 'HALF_FLOAT'],
-  RGBA8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], SRGB8: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], R8: ['R8', 'RED', 'UNSIGNED_BYTE'], RG8: ['RG8', 'RG', 'UNSIGNED_BYTE'],
+  RGBA32F: ['RGBA32F', 'RGBA', 'FLOAT'], RGBA16F: ['RGBA16F', 'RGBA', 'HALF_FLOAT'], RGBA16D: ['RGBA16F', 'RGBA', 'FLOAT'] /* kept as halves, handed over as floats */, RG16F: ['RG16F', 'RG', 'HALF_FLOAT'], R16F: ['R16F', 'RED', 'HALF_FLOAT'],
+  RGBA8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], RGBA8S: ['RGBA8_SNORM', 'RGBA', 'BYTE'], SRGB8: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], R8: ['R8', 'RED', 'UNSIGNED_BYTE'], RG8: ['RG8', 'RG', 'UNSIGNED_BYTE'],
   RGBA8UI: ['RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE'], RGBA32UI: ['RGBA32UI', 'RGBA_INTEGER', 'UNSIGNED_INT'], R11G11B10F: ['R11F_G11F_B10F', 'RGB', 'HALF_FLOAT'],
 };
 /** opts: filter 'nearest'|'linear'|'mip', wrap 'clamp'|'repeat'|'mirror', aniso */
 export function texture(gl, w, h, fmt, data = null, { filter = 'nearest', wrap = 'clamp', aniso = 0, target = gl.TEXTURE_2D, depth = 0 } = {}) {
   const [i, f, t] = F[fmt], tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-  if (target === gl.TEXTURE_3D) gl.texImage3D(target, 0, gl[i], w, h, depth, 0, gl[f], gl[t], data);
+  if (target === gl.TEXTURE_3D || target === gl.TEXTURE_2D_ARRAY) gl.texImage3D(target, 0, gl[i], w, h, depth, 0, gl[f], gl[t], data);
   else gl.texImage2D(target, 0, gl[i], w, h, 0, gl[f], gl[t], data);
   const o = { tex, target, w, h, depth, fmt }; sampling(gl, o, { filter, wrap, aniso }); return o;
 }
@@ -73,6 +73,8 @@ export function target(gl, w, h, formats, { depth = false, filter = 'nearest', s
 }
 export function freeTarget(gl, o) { if (!o) return; o.tex.forEach(t => gl.deleteTexture(t.tex)); o.rb.forEach(r => gl.deleteRenderbuffer(r)); if (o.depth) gl.deleteTexture(o.depth.tex); gl.deleteFramebuffer(o.fb); }
 
+/** Our uniform blocks and the places they are bound to. The cloth solver (nedo.js) keeps its network in 1 to 3. */
+const BLOCKS = { Frame: 0, Bones: 4 };
 const HEAD = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;precision highp usampler2D;precision highp sampler3D;precision highp samplerCube;\n';
 export class Program {
   constructor(gl, name, vs, fs, defines = {}) {
@@ -90,7 +92,7 @@ export class Program {
     gl.deleteShader(this.vs); gl.deleteShader(this.fs); this.u = {}; this.s = {}; let unit = 0; gl.useProgram(p);
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), S = new Set([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.SAMPLER_2D_ARRAY_SHADOW]);
     for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, a.name); if (!l) continue; const k = a.name.replace(/\[0\]$/, ''); if (S.has(a.type)) { this.s[k] = unit; gl.uniform1i(l, unit++); } else this.u[k] = { l, t: a.type, n: a.size }; }
-    const b = gl.getUniformBlockIndex(p, 'Frame'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0);
+    for (const k in BLOCKS) { const b = gl.getUniformBlockIndex(p, k); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, BLOCKS[k]); }
     this.ready = true; return this;
   }
   /** Make current, then set uniforms and textures by name. Unknown names are ignored. */
@@ -121,14 +123,16 @@ export function fullscreen(gl, prog, rt, vals, vp) {
   emptyVAO ||= gl.createVertexArray(); gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt.fb : null); const v = vp || (rt ? [0, 0, rt.w, rt.h] : [0, 0, gl.canvas.width, gl.canvas.height]); gl.viewport(...v);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); prog.use(vals); gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
 }
-/** std140 block made only of vec4 and mat4 members (and arrays of them). */
+/** std140 block made only of vec4 and mat4 members (and arrays of them). Its name says where it is bound (BLOCKS). */
 export class Block {
   constructor(gl, name, fields) {
-    this.gl = gl; let off = 0; this.f = {}; const lines = [];
+    this.gl = gl; this.at = BLOCKS[name]; let off = 0; this.f = {}; const lines = [];
     for (const [k, t, n] of fields) { const sz = t === 'mat4' ? 16 : 4; this.f[k] = { off, sz }; off += sz * (n || 1); lines.push(`${t} ${k}${n ? `[${n}]` : ''};`); }
     this.data = new Float32Array(off); this.glsl = `layout(std140) uniform ${name}{${lines.join('')}};\n`; this.buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.buf); gl.bufferData(gl.UNIFORM_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
   }
   set(k, v, i = 0) { const f = this.f[k]; this.data.set(v, f.off + i * f.sz); return this; }
   get(k, i = 0) { const f = this.f[k]; return this.data.subarray(f.off + i * f.sz, f.off + (i + 1) * f.sz); }
-  upload() { const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.data); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.buf); }
+  upload() { const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.data); this.bind(); }
+  /** Makes this buffer the one the programs read, where there are several of a kind. */
+  bind() { this.gl.bindBufferBase(this.gl.UNIFORM_BUFFER, this.at, this.buf); }
 }

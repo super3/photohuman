@@ -5,7 +5,7 @@ import { hexLinear } from '../core/math.js';
 import { VERTEX } from '../shaders/common.glsl.js';
 import { STRANDS, RIBBON_VS, RIBBON_FS, EDGE_VS, EDGE_FS, UNDER_FS } from './hair.glsl.js';
 import { SCALP, BEARD, scalpStyle, beardStyle, dressed } from './styles.js';
-import { Sim } from './sim.js';
+import { Sim, raised } from './sim.js';
 import { answered, startWorker } from '../photo/worker.js';
 export const KIND = { scalp: 0, beard: 1, brows: 2, lashes: 3, fuzz: 4 }, { min, max, sqrt, log, pow, hypot, abs } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 /** A beard's own values for one zone, all optional (null: like the rest). Density and length multiply the beard's; grey, -1..1, makes a zone whiter or darker than the beard as a whole. */
@@ -63,7 +63,7 @@ class Hair {
   constructor(engine) {
     this.engine = engine; const gl = this.gl = engine.gl; this.layers = {}; this.keys = {}; this.busy = null; this.waiting = []; this.dt = 0; this.jobId = 0; this.frame = 0; this.fresh = false; this.dens = 0;
     this.pStrand = new Program(gl, 'hair strands', FULL_VS, engine.prefix + VERTEX + STRANDS); this.pRibbon = new Program(gl, 'hair ribbons', engine.prefix + RIBBON_VS, engine.prefix + RIBBON_FS); this.pEdge = new Program(gl, 'hair edges', EDGE_VS, engine.prefix + EDGE_FS); this.pUnder = new Program(gl, 'hair under', FULL_VS, UNDER_FS); this.under = null; this.underMap = null; this.underRT = null; this.vao = gl.createVertexArray(); this.zero = texture(gl, 1, 1, 'RGBA16F', new Uint16Array(4)); this.vol = null;
-    this.material = { name: 'hair', kind: 'hair', visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine).map(c => fitted(engine, c));
+    this.material = { name: 'hair', kind: 'hair', views: ['skin', 'muscles'], visible: () => Object.values(this.layers).some(Boolean), prepare: (e, sh) => this.prepare(sh), drawHair: (e, sh) => this.draw(sh) }; engine.addMaterial(this.material); engine.addModule(this); this.controls = controls(engine).map(c => fitted(engine, c));
   }
   // ---- worker ----
   async start() {
@@ -140,7 +140,7 @@ class Hair {
     const q = P.hairSamples < 4 ? .8 : 1; for (const L of Object.values(this.layers)) {
       if (!L) continue; const px = L.width * ppm; // pixels per strand; below ~half a pixel fewer, wider strands look the same and cost less
       const lk = lookOf(P, L); let f = 1; if (!photo) { const want = lk.want / q; f = clamp(px / want, lk.minf * clamp(.4 + px * 9, .5, 1) * (P.hairSamples < 4 ? .8 : 1), 1); } if (!photo && L.frac) f = L.frac + (f - L.frac) * (abs(f - L.frac) < .002 ? 1 : 1 - Math.exp(-min(.1, this.dt || .016) * 7)); L.frac = f; L.grown = grown(P, L.kind); L.drawn = f >= .999 ? L.n : Math.ceil(L.n * f); L.wide = (L.n - L.fine) / max(1, L.drawn - L.fine); const near = L.kind === 4 ? clamp((ppm - (photo ? 1700 : 1900)) / 1500) : 1; if (near <= 0 || !L.grown || L.kind === 4 && P.fuzz <= .01) { L.drawn = 0; continue; } // from further away fuzz is only noise
-      if (L.sim) { if (this.dt > 0 && !photo) { L.sim.stamp = this.frame; L.sim.step(this.dt, H.J[5], H.J[3], +P.hair.wind, e.time); } e.hairVolume.density = this._dens() * Math.exp(-max(0, L.sim.loose - .002) * 75); } // the shadow volume keeps the groomed shape: fade it on the skin while hair is elsewhere
+      if (L.sim) { if (this.dt > 0 && !photo) { L.sim.stamp = this.frame; L.sim.step(this.dt, H.J[5], H.J[3], +P.hair.wind, e.time, raised(H)); } e.hairVolume.density = this._dens() * Math.exp(-max(0, L.sim.loose - .002) * 75); } // the shadow volume keeps the groomed shape: fade it on the skin while hair is elsewhere
       const rows = Math.ceil(L.drawn / L.per), S = L.sim, fz = L.kind === 4 ? max(0, P.fuzz * 2) * near : 1;
       fullscreen(gl, this.pStrand, L.rt, { ...sh, tPts: L.pts, tA: L.A, tB: L.B, tVol: this.vol || e.dummy3D, tSim: S ? S.now : this.zero, tSimPrev: S ? photo ? S.now : S.last : this.zero, uLay: [L.K, L.per, L.drawn, L.kind], uLod: [fz * L.wide, f, L.grown, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, e.skin?.look?.melanin),
         uLook: lk.look, uSleek: L.sleek, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,

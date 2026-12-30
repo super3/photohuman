@@ -56,7 +56,7 @@ const BULGE = .75;
 
 /** The surface of the body in two: without the hands, and the hands alone. */
 export function handsOf(H, s) {
-  const own = H.meta.joints.map(n => /_hand$/.test(n)), g = H.a.rGeo, at = v => { let w = 0; for (let k = g[v] * 4; k < g[v] * 4 + 4; k++) if (own[H.a.skinIdx[k]]) w += H.a.skinWgt[k]; return w > 127; }, two = [[], []];
+  const own = Array.from(H.main, j => /_hand(_|$)/.test(H.names[j])) /* with its fingers */, g = H.a.rGeo, at = v => { let w = 0; for (let k = g[v] * 4; k < g[v] * 4 + 4; k++) if (own[H.a.skinIdx[k]]) w += H.a.skinWgt[k]; return w > 127; }, two = [[], []];
   for (let t = 0; t < s.idx.length; t += 3) { const q = [s.idx[t], s.idx[t + 1], s.idx[t + 2]]; two[+(at(q[0]) && at(q[1]) && at(q[2]))].push(...q); } return two.map(idx => ({ ...s, idx: Uint32Array.from(idx) }));
 }
 /** Places for both hands in one picture (0..1, top left first), one above the other, each as large as it goes. U: their places in the picture of the body, left of the middle .75 the right hand. */

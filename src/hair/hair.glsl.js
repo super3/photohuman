@@ -13,7 +13,7 @@ uniform float uSleek; /* hair pulled smooth over the head as far as the tie: its
 uniform vec2 uLeak;    /* light finds gaps between small tufts: 1/size, how much every strand differs */
 uniform float uDens;   /* hair area per volume, 1/m */
 uniform vec4 uSimOn;  /* on, guides, points per guide, reach per strand length */
-uniform sampler3D tSdfH,tSdfB;uniform vec4 uSdf[2];uniform mat4 uBodyM,uPrevBodyM,uHeadI,uBodyI; /* outward direction and distance to head and to body with clothes (grid origin, 1/cell); body and head matrices, inverses */
+uniform sampler3D tSdfH,tSdfB;uniform vec4 uSdf[2],uArm[4]; /* raised arms: shoulder and radius, elbow and radius, radius 0 while they hang */ uniform mat4 uBodyM,uPrevBodyM,uHeadI,uBodyI; /* outward direction and distance to head and to body with clothes (grid origin, 1/cell); body and head matrices, inverses */
 vec4 sdf(sampler3D t,vec4 b,vec3 p){return textureLod(t,((p-b.xyz)*b.w+.5)/vec3(textureSize(t,0)),0.);}
 /* ---- one fibre: surface reflection (R), light through it (TT) and one inner bounce (TRT), after Marschner 2003 with Karis' 2016 fits. T points to the tip. */
 float lobe(float b,float x){return exp(-.5*x*x/(b*b))/(2.5066283*b);}
@@ -56,7 +56,8 @@ void main(){
   vec4 Da=AT(tSim,sa,ga),Db=AT(tSim,sb,gb),Ea=AT(tSim,sa+da,ga),Eb=AT(tSim,sb+db,gb);w=mix(w,step(.5,w),smoothstep(.015,.045,distance(Da.xyz,Db.xyz))); /* guides that part ways: follow the nearer one */
   float c0=mix(REST(Db,sb),REST(Da,sa),w),c1=mix(REST(Eb,sb+db),REST(Ea,sa+da),w);vec3 D=mix(Db.xyz,Da.xyz,w),rp=(uHeadI*vec4(P,1.)).xyz,rn=(uHeadI*vec4(P+T*.5,1.)).xyz,P1=mix(P+T*.5,(uBodyM*vec4(rn,1.)).xyz,c1)+mix(Eb.xyz,Ea.xyz,w);
   P=mix(P,(uBodyM*vec4(rp,1.)).xyz,c0)+D;Pq=mix(Pq,(uPrevBodyM*vec4(rp,1.)).xyz,c0)+mix(AT(tSimPrev,sb,gb).xyz,AT(tSimPrev,sa,ga).xyz,w);T=(P1-P)*2.;away=smoothstep(.01,.07,length(D));
-  float mv=smoothstep(.0004,.004,length(D)+c0*distance(P,F))*step(.5,float(k));if(mv>0.){vec3 O=P;vec4 e=sdf(tSdfH,uSdf[0],(uHeadI*vec4(P,1.)).xyz);if(e.a<.0015)P+=mat3(uHeadM)*e.xyz*(.0015-e.a)*mv;vec3 b=(uBodyI*vec4(P,1.)).xyz;e=sdf(tSdfB,uSdf[1],b);float in0=min(.002,sdf(tSdfB,uSdf[1],rp).a); /* no further out than it was groomed: the grid is coarse, and hair below the top layer must not come up through it */ if(e.a<in0)P+=mat3(uBodyM)*e.xyz*(in0-e.a)*mv*smoothstep(.0,.02,uSdf[1].y+float(textureSize(tSdfB,0).y)/uSdf[1].w-b.y);Pq+=P-O;}}
+  float mv=smoothstep(.0004,.004,length(D)+c0*distance(P,F))*step(.5,float(k));if(mv>0.){vec3 O=P;vec4 e=sdf(tSdfH,uSdf[0],(uHeadI*vec4(P,1.)).xyz);if(e.a<.0015)P+=mat3(uHeadM)*e.xyz*(.0015-e.a)*mv;vec3 b=(uBodyI*vec4(P,1.)).xyz;e=sdf(tSdfB,uSdf[1],b);float in0=min(.002,sdf(tSdfB,uSdf[1],rp).a); /* no further out than it was groomed: the grid is coarse, and hair below the top layer must not come up through it */ if(e.a<in0)P+=mat3(uBodyM)*e.xyz*(in0-e.a)*mv*smoothstep(.0,.02,uSdf[1].y+float(textureSize(tSdfB,0).y)/uSdf[1].w-b.y);
+   for(int i=0;i<4;i+=2)if(uArm[i].w>0.){vec3 u=uArm[i+1].xyz-uArm[i].xyz,q=P-uArm[i].xyz;float s=clamp(dot(q,u)/dot(u,u),0.,1.),r=mix(uArm[i].w,uArm[i+1].w,s),l;q-=u*s;l=length(q);if(l<r)P+=q*(r/max(l,1e-4)-1.)*mv;}Pq+=P-O;}}
  T=normalize(T+1e-9);float s=t/float(K-1);if(ahead>0.)s=max(s,.5); /* a piece from the middle of a braid */
  /* width: tapers to the tip; strands near the level-of-detail limit fade out so nothing pops */
  bool one=float(id)<uMore.x;float full=one?1.:uLod.y,many=one?1.:full*uMore.z,rank=(float(id)+.5)/max(uLay.z,1.)*uLod.y,keep=one||uLod.y>=.999?1.:1.-smoothstep(uLod.y*.86,uLod.y,rank);float tip=float(k)/float(K-1);float hw=.5*B.y*(one?1.:uLod.x)*keep*mix(1.,uLod.w>=.99?.12:.35,pow(tip,2.2)*uLod.w);

@@ -214,7 +214,9 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "sneakers": {
 "kind": "shoes",
@@ -348,7 +350,8 @@
 "dtype": "uint8",
 "off": 776712
 }
-}
+},
+"rig": 1
 },
 "jeans": {
 "kind": "bottom",
@@ -492,7 +495,9 @@
 "dtype": "uint8",
 "off": 453368
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "tee": {
 "kind": "top",
@@ -709,7 +714,9 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "turtleneck": {
 "kind": "top",
@@ -926,7 +933,9 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "shirt": {
 "kind": "top",
@@ -1143,7 +1152,9 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "chinos": {
 "kind": "bottom",
@@ -1287,7 +1298,9 @@
 "dtype": "uint8",
 "off": 458820
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "hoodie": {
 "kind": "top",
@@ -1504,7 +1517,9 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "shorts": {
 "kind": "bottom",
@@ -1651,7 +1666,8 @@
 "dtype": "uint8",
 "off": 355116
 }
-}
+},
+"rig": 1
 },
 "singlet": {
 "kind": "top",
@@ -1868,10 +1884,13 @@
 "scale": 0.0625
 }
 }
-}
+},
+"rig": 1,
+"bend": 1
 },
 "minidress": {
 "kind": "top",
+"dress": 1,
 "hem": 0.636406668864735,
 "map": "minidress.jpg",
 "stance": 3,
@@ -2016,10 +2035,12 @@
 "dtype": "uint8",
 "off": 610952
 }
-}
+},
+"rig": 1
 },
 "gown": {
 "kind": "top",
+"dress": 1,
 "hem": 0.029230128866340393,
 "map": "gown.jpg",
 "stance": 3,
@@ -2164,7 +2185,8 @@
 "dtype": "uint8",
 "off": 669428
 }
-}
+},
+"rig": 1
 },
 "pumps": {
 "kind": "shoes",
@@ -2301,7 +2323,8 @@
 "dtype": "uint8",
 "off": 432536
 }
-}
+},
+"rig": 1
 },
 "flats": {
 "kind": "shoes",
@@ -2437,6 +2460,314 @@
 ],
 "dtype": "uint8",
 "off": 428480
+}
+},
+"rig": 1
+},
+"tank": {
+"kind": "top",
+"hem": 0.895,
+"map": "tank.jpg",
+"snug": 1,
+"stance": 3,
+"main": 5415,
+"n": 6889,
+"nr": 8492,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 1.0219288339244397,
+"arrays": {
+"pos": {
+"shape": [
+6889,
+3
+],
+"scale": 1.6789339508847368e-05,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+6889,
+8
+],
+"dtype": "uint16",
+"off": 41336
+},
+"bindIdx": {
+"shape": [
+6889,
+4
+],
+"dtype": "uint16",
+"off": 151560
+},
+"bindWgt": {
+"shape": [
+6889,
+4
+],
+"dtype": "uint16",
+"off": 206672
+},
+"least": {
+"shape": [
+5415
+],
+"scale": 1.2817773522883785e-07,
+"dtype": "int16",
+"off": 261784
+},
+"mateIdx": {
+"shape": [
+1474,
+3
+],
+"dtype": "uint16",
+"off": 272616
+},
+"mateWgt": {
+"shape": [
+1474,
+3
+],
+"dtype": "uint16",
+"off": 281460
+},
+"turn": {
+"shape": [
+1474,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 290304
+},
+"rims": {
+"shape": [
+458
+],
+"dtype": "uint16",
+"off": 296200
+},
+"rGeo": {
+"shape": [
+8492
+],
+"dtype": "uint16",
+"off": 297116
+},
+"rUV": {
+"shape": [
+8492,
+2
+],
+"dtype": "float32",
+"off": 314100
+},
+"rTan": {
+"shape": [
+8492
+],
+"dtype": "uint16",
+"off": 382036
+},
+"rAng": {
+"shape": [
+8492,
+2
+],
+"scale": 9.587636008704956e-05,
+"dtype": "int16",
+"off": 399020
+},
+"rSeam": {
+"shape": [
+8492,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 432988
+},
+"rInfo": {
+"shape": [
+8492,
+2
+],
+"dtype": "uint8",
+"off": 466956
+},
+"idx": {
+"shape": [
+12420,
+3
+],
+"dtype": "uint16",
+"off": 483940
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 558460
+}
+}
+},
+"trunks": {
+"kind": "bottom",
+"map": "trunks.jpg",
+"snug": 1,
+"stance": 3,
+"main": 3328,
+"n": 4068,
+"nr": 5241,
+"centre": [
+0.0,
+0.9,
+0.0
+],
+"size": 0.8420969682429859,
+"arrays": {
+"pos": {
+"shape": [
+4068,
+3
+],
+"scale": 7.793019490553373e-06,
+"dtype": "int16",
+"off": 0
+},
+"ring": {
+"shape": [
+4068,
+8
+],
+"dtype": "uint16",
+"off": 24408
+},
+"bindIdx": {
+"shape": [
+4068,
+4
+],
+"dtype": "uint16",
+"off": 89496
+},
+"bindWgt": {
+"shape": [
+4068,
+4
+],
+"dtype": "uint16",
+"off": 122040
+},
+"least": {
+"shape": [
+3328
+],
+"scale": 1.5259254396927675e-07,
+"dtype": "int16",
+"off": 154584
+},
+"mateIdx": {
+"shape": [
+740,
+3
+],
+"dtype": "uint16",
+"off": 161240
+},
+"mateWgt": {
+"shape": [
+740,
+3
+],
+"dtype": "uint16",
+"off": 165680
+},
+"turn": {
+"shape": [
+740,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 170120
+},
+"rims": {
+"shape": [
+202
+],
+"dtype": "uint16",
+"off": 173080
+},
+"rGeo": {
+"shape": [
+5241
+],
+"dtype": "uint16",
+"off": 173484
+},
+"rUV": {
+"shape": [
+5241,
+2
+],
+"dtype": "float32",
+"off": 183968
+},
+"rTan": {
+"shape": [
+5241
+],
+"dtype": "uint16",
+"off": 225896
+},
+"rAng": {
+"shape": [
+5241,
+2
+],
+"scale": 9.58763161067557e-05,
+"dtype": "int16",
+"off": 236380
+},
+"rSeam": {
+"shape": [
+5241,
+2
+],
+"scale": 3.051850947599719e-05,
+"dtype": "int16",
+"off": 257344
+},
+"rInfo": {
+"shape": [
+5241,
+2
+],
+"dtype": "uint8",
+"off": 278308
+},
+"idx": {
+"shape": [
+7541,
+3
+],
+"dtype": "uint16",
+"off": 288792
+},
+"hidden": {
+"shape": [
+4639
+],
+"dtype": "uint8",
+"off": 334040
 }
 }
 }

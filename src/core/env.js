@@ -37,7 +37,7 @@ export class Environment {
   floor() { const c = this.cur; return c.wait ||= imageTexture(this.gl, `${this.url}${c.meta.id}_floor.webp`, { wrap: 'mirror', aniso: 8 }).then(async t => { while (this.hold) await this.hold; return c.floor = t; }).catch(e => { console.warn(e); setTimeout(() => { c.wait = null; }, 15000); /* asked for on every frame, so not at once */ return null; }); }
   get maxMip() { return MIPS - 1; }
   /** cos/sin of the rotation that turns world directions into environment directions; extra = user rotation in radians */
-  rot() { const t = -((this.cur.meta.behind - .5) * 2 * Math.PI + this.yaw); return [Math.cos(t), Math.sin(t)]; }
+  rot(place = this.cur) { const t = -((place.meta.behind - .5) * 2 * Math.PI + this.yaw); return [Math.cos(t), Math.sin(t)]; }
   toWorld(d) { const [c, s] = this.rot(); return [c * d[0] - s * d[2], d[1], s * d[0] + c * d[2]]; }
   /** Draws a direction proportional to brightness. u,v in 0..1. Returns world direction and radiance/pdf. */
   sample(u, v) {

@@ -13,7 +13,7 @@ Needs numpy, scipy and node with Playwright; `sweatshirt` and `count` also asset
 import base64, json, os, subprocess, sys, tempfile
 import numpy as np
 from scipy.spatial import cKDTree
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from cloth_ref import Sheet, Net, Sim, norm
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig; from cloth_ref import Sheet, Net, Sim, norm
 FOLLOW = .25                                  # as `follow` in CLOTH
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ASSETS = os.environ.get('CLOTH_ASSETS', ROOT + '/assets'); BIN = ROOT + '/assets/cloth/nedo.bin'; PICTURES, CACHE = os.environ.get('CLOTH_PICTURES'), os.environ.get('CLOTH_CACHE')
 
@@ -86,10 +86,8 @@ def shirt(seconds=1.5, fps=60, name='sweatshirt'):
     """The sweatshirt's sheet on the body, which turns its trunk quickly to one side and back while the arms swing: targets for every picture, and the skin."""
     if not os.path.exists(f'{ASSETS}/garments/{name}_sim.bin'): sys.exit(f'{ASSETS}/garments/{name}_sim.bin is missing: tools/bake_garments.py makes it')
     m = json.load(open(ASSETS + '/human.json')); h = unpack(m, ASSETS + '/human.bin'); g = json.load(open(ASSETS + '/garments/index.json'))[name]; G = unpack(g, f'{ASSETS}/garments/{name}.bin'); S = unpack(g['sim'], f'{ASSETS}/garments/{name}_sim.bin')
-    T = S['tri'].astype(np.int64); n = len(S['at']); at, w = S['at'].astype(int), S['atWgt']; w = w / w.sum(1, keepdims=True); rest = ((G['pos'] + g['centre'])[at] * w[:, :, None]).sum(1); W = np.zeros((n, 16)); gw = G['skinWgt'] / G['skinWgt'].sum(1, keepdims=True).astype(float)
-    for k in range(3):
-        for c in range(4): np.add.at(W, (np.arange(n), G['skinIdx'][at[:, k], c].astype(int)), w[:, k] * gw[at[:, k], c])
-    B = h['base'].astype(float); bw = h['skinWgt'] / h['skinWgt'].sum(1, keepdims=True).astype(float); BW = np.zeros((len(B), 16)); [np.add.at(BW, (np.arange(len(B)), h['skinIdx'][:, c].astype(int)), bw[:, c]) for c in range(4)]
+    T = S['tri'].astype(np.int64); n = len(S['at']); at, w = S['at'].astype(int), S['atWgt']; w = w / w.sum(1, keepdims=True); rest = ((G['pos'] + g['centre'])[at] * w[:, :, None]).sum(1); gw = rig.fold(rig.spread(G['skinIdx'], G['skinWgt'])); W = sum(gw[at[:, k]] * w[:, k:k + 1] for k in range(3))      # trunk and arms are enough here
+    B = h['base'].astype(float); BW = rig.fold(rig.spread(h['skinIdx'], h['skinWgt']))
     F = h['rGeo'][h['idx_skinBody']].reshape(-1, 3).astype(int); u = np.unique(F); u = u[cKDTree(rest).query(B[u])[0] < .07]; arm = BW[:, 9:12].sum(1) + BW[:, 13:].sum(1); part = np.where(arm > .5, np.where(B[:, 0] > 0, 1, 2), 0); J0, up = h['joints'].astype(float), m['parents']
     def pose(t):
         a = 1.1 * np.sin(np.pi * min(1, max(0, t - .1) / .5)) ** 2; R = dict(spine_1=turned((0, 1, 0), .5 * a), spine_2=turned((0, 1, 0), .4 * a), left_arm=turned((1, 0, 0), -.5 * a), right_arm=turned((1, 0, 0), .4 * a), left_elbow=turned((1, 0, 0), -.6 * a)); J = []

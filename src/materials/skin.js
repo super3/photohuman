@@ -55,16 +55,22 @@ const FS_PROBE = `out vec4 o;uniform sampler2D tIn;void main(){int i=int(gl_Frag
  vec2 p=i<4?vec2(i%2==0?.485:.515,i<2?.4815:.4635):i<8?vec2(i%2==0?.415:.585,i<6?.535:.72):vec2(.08+float(i-8)*.12,.052);
  o=vec4(textureLod(tIn,vec2(p.x,1.-p.y),i<4?3.:6.).rgb,1);}`;
 
-const VS = `layout(location=0) in uint aGeo;layout(location=1) in vec2 aUV;flat out uint vGeo;out vec3 vRest;out vec4 vA,vB,vW;out float vLift;uniform sampler2D tVerts;uniform vec2 uLift;uniform float uTall; /* template height over this person's height */
-void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geoNrm(aGeo);Q=geoPrev(aGeo);uv=aUV;vGeo=aGeo;vRest=vec3(0);vLift=0.;vA=vB=vW=vec4(0);
+const VS = `layout(location=0) in uint aGeo;layout(location=1) in vec2 aUV;flat out uint vGeo;out vec3 vRest;out vec4 vA,vB,vW;out float vFree;uniform sampler2D tVerts;uniform vec4 uFree;uniform vec2 uLift;uniform float uTall; /* template height over this person's height */
+#ifdef CUT
+uniform sampler2D tKeep;out float vKeep;
+#endif
+void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geoNrm(aGeo);Q=geoPrev(aGeo);uv=aUV;vGeo=aGeo;vRest=vec3(0);vA=vB=vW=vec4(0);vFree=0.;
+#ifdef CUT
+ vKeep=texelFetch(tKeep,gt(aGeo),0).r;
+#endif
 #ifdef SHADE
  vRest=geoRest(aGeo);ivec2 g=gt(aGeo);vA=texelFetch(tVerts,g,0);vA.xy=vA.xy*2.-1.;vB=texelFetch(tVerts,g+ivec2(0,74),0);vW=texelFetch(tVerts,g+ivec2(0,148),0)*4.-2.;
  mat3 h=mat3(uHeadM);vW.xyz=mix(vW.xyz,h*vW.xyz,smoothstep(1.40,1.50,vRest.y)); /* open directions turn with the head */
- vLift=(vRest.x>0.?uLift.x:uLift.y)*smoothstep(.09,.125,abs(vRest.x))*smoothstep(.9,1.,vRest.y*uTall)*smoothstep(1.44,1.36,vRest.y*uTall);vW=mix(vW,vec4(0,0,0,1),vLift); /* the shade between arm and side was worked out with the arms down: a raised arm leaves it */
+ vec2 q=abs(vRest.xy),f=vRest.x>0.?uFree.xz:uFree.yw;vFree=max(f.x*smoothstep(.09,.14,q.x)*smoothstep(.66,.78,q.y)*(1.-smoothstep(1.40,1.46,q.y)),f.y*(1.-smoothstep(.86,.98,q.y))*(1.-smoothstep(.20,.24,q.x)));vFree=max(vFree,(vRest.x>0.?uLift.x:uLift.y)*smoothstep(.09,.125,q.x)*smoothstep(.9,1.,vRest.y*uTall)*smoothstep(1.44,1.36,vRest.y*uTall));vW=mix(vW,vec4(0,0,0,1),vFree); /* the shade between arm and side and between the thighs goes when they part, see parting() */
 #endif
 }`;
 
-const FS = `in vec3 vRest;in vec4 vA,vB,vW;in float vLift; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
+const FS = `in vec3 vRest;in vec4 vA,vB,vW;in float vFree; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
 uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tLips,tWrk,tBody,tUnder;uniform sampler2DArray tFine;
 uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
 uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
@@ -195,7 +201,7 @@ void surface(inout Out o){
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
  float a1=sqrt(min(sq(rough*rough)+var,.55)),a2=sqrt(min(sq(rough*rough*.38)+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=.18+.20*oil+.25*max(lips*.7,wet);float F0=mix(.028,.036,oil)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.);
  float NoV=saturate(dot(Ns,V))+1e-3,NoVg=saturate(dot(Ng,V));vec2 e1=envBRDF(rA,NoV),e2=envBRDF(rB,NoV);
- float open_=mix(M1.a,1.,vLift*.94),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
+ float open_=mix(M1.a,1.,vFree),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
  vec3 chestN=normalize(vec3(0,.55,1)+mat3(uHeadM)[2]),up_=envDiffuse(chestN); /* light on the chest, which comes back up under the chin and jaw */
  vec3 bounce=aoBounce(ao,alb);bounce=mix(bounce,vec3(luma(bounce)),.55*(1.-ao)); /* deep folds stay brown, not orange */float hairA=mix(.35,1.,hairAmbient(P,Ng));
  float thin=M1.b*(1.-.55*uS2.w)*(1.-pit);float soft=mix(1.,.6,uS2.w)*(1.-.5*wet)*min(uS3.w,1.5);vec3 scat=vec3(.11,.085,.075)*soft; /* light bends a little round the edge of shade, red hardly further: the blur over the skin (SSS) lets it spread already */
@@ -235,6 +241,18 @@ void main(){vec3 A=geoPos(aEdge.x),B=geoPos(aEdge.y);vP=(gl_VertexID&1)==0?A:B;f
 const FS_WIRE = `in float vD,vL;in vec3 vP;uniform float uWide;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL/7.))*(uLayA.x>-5.?1.-layer(uLayA.x,vP):1.);o0=o1=vec4(0,0,0,a*.86);}`;
 
+/** The shade in the armpits and between the thighs is painted for somebody who stands with the arms down. How far each upper arm and thigh has turned away from there, in radians: left arm, right arm, left thigh, right thigh. */
+const turned = H => [['left_arm', 'left_elbow', 'spine_3'], ['right_arm', 'right_elbow', 'spine_3'], ['left_leg', 'left_knee', 'hips'], ['right_leg', 'right_knee', 'hips']].map(n => {
+  const [a, b, c] = n.map(k => H.jointIndex[k]), A = H.J[a], C = H.J[c], q = H.joints, d = [0, 1, 2].map(k => q[b * 3 + k] - q[a * 3 + k]); let s = 0, l = 0; for (let k = 0; k < 3; k++) { let u = 0, v = 0; for (let i = 0; i < 3; i++) { u += A[i * 4 + k] * d[i]; v += C[i * 4 + k] * d[i]; } s += u * v; l += d[k] * d[k]; }
+  return Math.acos(Math.min(1, s / l));
+});
+const ease = (w, from, over) => { const t = Math.min(1, Math.max(0, (w - from) / over)); return t * t * (3 - 2 * t); };
+/** How much of that shade is gone. `free` is for everybody: nothing at rest, all of it at 46 degrees. `lift` is for the armpits beside a top without sleeves, which show how coarse the shade is: at rest half of it is gone already, at 20 degrees all of it. */
+const parting = (e, H) => {
+  const worn = e.clothes?.worn || [], bare = worn.some(g => g.def.sleeveless); if (bare && e.clothes.still) return { uFree: [0, 0, 0, 0], uLift: [1, 1] }; /* a 3D file: its arms may go anywhere */
+  const w = turned(H), free = w.map(x => ease(x, .15, .65)); if (worn.some(g => g.def.snug && g.def.sleeveless)) for (const i of [0, 1]) free[i] = Math.max(.6, free[i]); /* beside a close top without sleeves one sees the inside of the arms, and the cloth throws light on them */
+  return { uFree: free, uLift: bare ? [0, 1].map(i => .45 + .55 * ease(w[i], .05, .3)) : [0, 0] };
+};
 /** Makes the two textures of the fine skin from the three pictures, which are not needed after that. */
 function fineTextures(gl, fine, lines, lips) {
   const p = new Program(gl, 'skin fine', FULL_VS, FS_FINE), fb = gl.createFramebuffer(), make = (target, w, h, n) => { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex); n ? gl.texStorage3D(target, 10, gl.RGBA8, w, h, n) : gl.texStorage2D(target, 11, gl.RGBA8, w, h); return { tex, target, w, h }; }, tFine = make(gl.TEXTURE_2D_ARRAY, FINE, FINE, 4), tLips = make(gl.TEXTURE_2D, lips.w, lips.h);
@@ -261,12 +279,10 @@ export async function create(engine) {
     const dif = Math.abs(Math.log(lum(lip) / lum(face))) + 2 * Math.abs(Math.log((lip[0] / lip[1]) / (face[0] / face[1]))); look.plain = Math.max(0, Math.min(1, 1 - (dif - .04) / .14)); look.mean = look.plain > .5 ? rim.map((x, k) => .65 * x + .35 * face[k]) : rim; /* the baker ends the neck in one even tone: the body takes over exactly that */ look.lip = look.plain > .5 ? face.map((x, k) => x * [.90, .64, .66][k]) : lip; look.base = lum(face);
   };
   const P = () => engine.params.skin; const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  /** How far each upper arm has left the side it hung at, up to 1 at 20 degrees. Not less than about half: bare armpits show how coarse that shade is. Asked only when a top without sleeves shows them. */
-  const lift = H => ['left', 'right'].map(s => { const i = H.jointIndex, a = i[s + '_arm'], b = i[s + '_elbow'], d = [0, 1, 2].map(k => H.joints[b * 3 + k] - H.joints[a * 3 + k]), turn = M => [0, 1, 2].map(k => M[k] * d[0] + M[4 + k] * d[1] + M[8 + k] * d[2]), u = turn(H.J[a]), v = turn(H.J[i.spine_3]), c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2), t = clamp((Math.acos(clamp(c, -1, 1)) - .05) / .3, 0, 1); return .45 + .55 * t * t * (3 - 2 * t); });
   const uniforms = (e, pass) => {
     if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
     const arm = e.human.jointIndex.left_arm * 3 + 1; /* the shoulder says how much higher the armpits of this person are than those of the template */
-    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], uLift: e.clothes?.worn.some(g => g.def.sleeveless) ? e.clothes.still ? [1, 1] /* a 3D file: its arms may go anywhere */ : lift(e.human) : [0, 0], ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: hexLinear(s.lipColor), uStub: [...hexLinear(s.stubbleColor), s.scalp * Math.min(1, engine.params.layers.hair)], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], ...parting(e, H), ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: hexLinear(s.lipColor), uStub: [...hexLinear(s.stubbleColor), s.scalp * Math.min(1, engine.params.layers.hair)], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };
@@ -286,6 +302,8 @@ export async function create(engine) {
     material, look, ink, textures: T, lineGain: 1.4, foldGain: 1.4,
     setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); T.tInk = ink.tex || none; T.uInk = ink.tex ? 1 : 0; T.uInkBox = ink.box; },
+    /** The same skin, only where `tKeep` has it (one number per vertex, soft edges), for the muscle view. Compiled when that is asked for. */
+    kept: (tKeep, draw) => new MeshMaterial(engine, { name: 'muscles skin', views: ['muscles'], defines: { CUT: 1 }, clip: 'in float vKeep;void clip_(){if(vKeep<=ign(gl_FragCoord.xy,uTime.z))discard;}\n', vertex: VS, fragment: FS, uniforms: (e, pass) => ({ ...uniforms(e, pass), tKeep }), draw }),
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
       range('shine', 'Shine', 0, 2, 'Surface'), range('pores', 'Pores', 0, 2, 'Surface'), range('relief', 'Lines and creases', 0, 2, 'Surface', 'The lines that are always there'), range('wrinkles', 'Expression lines', 0, 2, 'Surface', 'Lines that appear when the face moves'), range('softness', 'Softness', 0, 2, 'Surface', 'How far light spreads under the skin'), range('fuzz', 'Fine fuzz', 0, 2, 'Surface'),

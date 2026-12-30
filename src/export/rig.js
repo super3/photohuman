@@ -1,4 +1,4 @@
-// Names, skeleton and weights of an exported person: what other programs expect to find, made from what ours has. Follows human.meta, so new joints and expressions come along by themselves.
+// Names, skeleton and weights of an exported person: what other programs expect to find, made from what ours has. Follows the skeleton of src/core/human.js, so new joints and expressions come along by themselves.
 
 /** Apple's 52 face shapes (ARKit, also used by most face tracking and avatar software) from our expressions. */
 const both = (a, l) => [[l + 'Left', a.map(n => n + '_l')], [l + 'Right', a.map(n => n + '_r')]], ARKIT = Object.fromEntries([
@@ -14,7 +14,7 @@ export function shapes(names) {
 }
 
 // Names that Unity, Mixamo, Ready Player Me and most retargeting tools recognise.
-const BONES = { hips: 'Hips', spine_1: 'Spine', spine_2: 'Spine1', spine_3: 'Spine2', neck: 'Neck', head: 'Head', eye: 'Eye', shoulder: 'Shoulder', arm: 'Arm', elbow: 'ForeArm', hand: 'Hand', wrist: 'Hand', upper_leg: 'UpLeg', hip: 'UpLeg', thigh: 'UpLeg', knee: 'Leg', shin: 'Leg', ankle: 'Foot', foot: 'Foot', toe: 'ToeBase', toes: 'ToeBase' };
+const BONES = { hips: 'Hips', spine_1: 'Spine', spine_2: 'Spine1', spine_3: 'Spine2', leg: 'UpLeg', toe_base: 'ToeBase', neck: 'Neck', head: 'Head', eye: 'Eye', shoulder: 'Shoulder', arm: 'Arm', elbow: 'ForeArm', hand: 'Hand', wrist: 'Hand', upper_leg: 'UpLeg', hip: 'UpLeg', thigh: 'UpLeg', knee: 'Leg', shin: 'Leg', ankle: 'Foot', foot: 'Foot', toe: 'ToeBase', toes: 'ToeBase' };
 const camel = s => s.split('_').map(w => w[0].toUpperCase() + w.slice(1)).join('');
 export function boneName(n) { const m = /^(left|right)_(.+)$|^(.+)_(l|r)$/.exec(n), side = m ? /^l/.test(m[1] || m[4]) ? 'Left' : 'Right' : '', k = m ? m[2] || m[3] : n; return side + (BONES[k] || camel(k)); }
 
@@ -22,7 +22,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 /** The skeleton in the current shape: {bones: [{name, own, parent, at}], weigh(i4, w4, x, y, z)}. A person without leg joints gets them here: hip, knee, ankle and ball of the foot, found from the
  *  body's own cross sections, and weigh() hands the pelvis's share of every point below on to them. */
 export function skeleton(H) {
-  const { joints, parents } = H.meta, at = j => [H.joints[j * 3], H.joints[j * 3 + 1], H.joints[j * 3 + 2]], bones = joints.map((n, j) => ({ name: boneName(n), own: n, parent: parents[j], at: at(j) }));
+  const joints = H.names, { parents } = H, at = j => [H.joints[j * 3], H.joints[j * 3 + 1], H.joints[j * 3 + 2]], bones = joints.map((n, j) => ({ name: boneName(n), own: n, parent: parents[j], at: at(j) }));
   if (joints.some(n => /leg|knee|thigh|shin/.test(n))) return { bones, weigh: () => {}, added: false };
   const root = parents.indexOf(-1), R = bones[root].at, B = []; for (let i = H.nHead; i < H.nBody; i++) { const x = H.rest[i * 3], y = H.rest[i * 3 + 1], z = H.rest[i * 3 + 2]; if (y < R[1] && Math.abs(x) < .22 && !arm(H, i)) B.push([x, y, z]); }
   const cut = (y, d, side) => { let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (const p of B) if (Math.abs(p[1] - y) < d && p[0] * side > 0) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); } return x1 > x0 ? [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0] : null; };

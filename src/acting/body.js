@@ -2,7 +2,7 @@
 // Every channel is a target that a spring follows; arms have the softer ones, so they trail behind the trunk and swing out.
 import { smooth, ident } from '../core/math.js';
 import { spring, gauss, rand } from './idle.js';
-/** Channels: [spring rate, damping]. twist, bow, side: trunk to their left, forwards, to their left side;
+/** Channels: [spring rate, damping]. twist, bow, side: trunk to their left, forwards, to their left side; the pelvis takes its share of each and the legs follow, because the feet stay where they stand (feet.js);
  *  out, fwd, roll, bend: arm away from the body, forwards, about its own length (hand outwards), elbow; lift: collarbone. Those of the arms are pairs, left and right. rise, shift: metres. All angles in radians. */
 const CHANNELS = { twist: [8, .85], bow: [7, .9], side: [6, .9], rise: [9, .9], shift: [6, .9], outL: [6.2, .72], outR: [6.2, .72], fwdL: [5.6, .66], fwdR: [5.6, .66], rollL: [7, .85], rollR: [7, .85], bendL: [6, .75], bendR: [6, .75], liftL: [7, .9], liftR: [7, .9] };
 export const NAMES = Object.keys(CHANNELS), OTHER = n => n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n, SIDED = new Set(['twist', 'side', 'shift']);
@@ -14,11 +14,11 @@ export function both(a, b) {
 }
 export class Body {
   constructor() { this.s = Object.fromEntries(NAMES.map(n => [n, { x: 0, v: 0 }])); this.busy = 0; this.next = rand(2, 5); this.pose = {}; this.frame = ident(); this.yaw = 0; this.last = 0; }
-  /** moves: [{m, t, k, s}] as kept by acting.js; calm: 0..1, how much idle life; stiff: clothes that cannot move are worn, which would tear at the shoulder in a wide movement. */
-  update(dt, moves, calm, stiff) {
+  /** moves: [{m, t, k, s}] as kept by acting.js; calm: 0..1, how much idle life; legs: 0..1, whether the legs are in the picture: then the weight goes over to one of them for all to see, otherwise only as far as shoulders and head show it; stiff: clothes that cannot move are worn, which would tear at the shoulder in a wide movement. */
+  update(dt, moves, calm, stiff, legs = 0) {
     const goal = {}; let busy = 0; for (const m of moves) if (m.m.body) { const b = m.m.body(m.t), e = smooth(0, 1, m.k), k = e * (stiff ? m.m.stiff || 1 : 1), S = m.s; busy = Math.max(busy, e * smooth(0, .3, m.t) * (1 - smooth(m.m.d - .8, m.m.d, m.t))); for (const n of NAMES) { const v = b[n]; if (v) { const o = S < 0 ? OTHER(n) : n; goal[o] = (goal[o] || 0) + v * k * (S < 0 && SIDED.has(n) ? -1 : 1); } } }
     this.busy = busy; if ((this.next -= dt) < 0) { // weight goes to the other leg, the arms settle anew
-      const s = this.side = -(this.side || (rand() < .5 ? 1 : -1)), a = rand(.5, 1); this.next = rand(5, 13); this.pose = { shift: .011 * s * a, side: -.013 * s * a, twist: -.045 * s * a + gauss() * .015, bow: gauss() * .006, outL: rand(0, .035), outR: rand(0, .035), fwdL: gauss() * .035, fwdR: gauss() * .035, bendL: rand(0, .09), bendR: rand(0, .09), liftL: gauss() * .008, liftR: gauss() * .008 };
+      const s = this.side = -(this.side || (rand() < .5 ? 1 : -1)), a = rand(.5, 1); this.next = rand(5, 13); this.pose = { shift: (.011 + .015 * legs) * s * a, side: -(.013 + .037 * legs) * s * a, twist: -.045 * s * a + gauss() * .015, bow: gauss() * .006, outL: rand(0, .035) + Math.max(0, s) * .02 * legs, outR: rand(0, .035) + Math.max(0, -s) * .02 * legs, /* the hip comes towards that hand */ fwdL: gauss() * .035, fwdR: gauss() * .035, bendL: rand(0, .09), bendR: rand(0, .09), liftL: gauss() * .008, liftR: gauss() * .008 };
     }
     const idle = calm * (1 - busy); for (const n of NAMES) { const [w, z] = CHANNELS[n], s = busy ? 1 : .42; spring(this.s[n], (goal[n] || 0) + idle * (this.pose[n] || 0), w * s, z, dt); }
     const yaw = this.s.twist.x; this.swing = yaw - this.yaw; this.yaw = yaw; const c = Math.cos(yaw), q = Math.sin(yaw); this.frame.set([c, 0, -q, 0, 0, 1, 0, 0, q, 0, c, 0, 0, 0, 0, 1]); return this;

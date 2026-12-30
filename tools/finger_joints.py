@@ -1,23 +1,23 @@
-"""assets/fingers.bin: what the 3D model file needs to give a person finger joints, which the app itself does not have (src/export/stance.js reads it).
+"""assets/fingers.bin: the finger joints of a person in a 3D model file (src/export/stance.js reads it). The app moves fingers by joints of its own (tools/rig.py), which do for hanging hands.
 Weights and joints start from the hands of the GNM body model, made for the very mesh in assets/human.bin. Taken as they are, they bend badly: the knuckles sit about a centimetre too far out,
 so a finger folds in its own middle, and a finger's weights end all at once, so the palm and the web of the thumb crease. Hence the second half of this file:
 - the four knuckles move towards the wrist and up under the skin of the back;
 - around a knuckle the skin goes along little by little, and two neighbours share what lies between them by the distance to their lines;
 - the ball of the thumb and its web go along with the thumb over their whole width.
 
-  python tools/finger_joints.py human.json human.bin     a human.* of the same mesh whose skeleton has finger joints (branch human-in-motion, tools/rig.py makes it)
+  python tools/finger_joints.py        needs numpy and assets/human.*
 
 File, little endian: uint32 vertices n, uint32 joints m (thumb, index, middle, ring, pinky with three each, left hand first); float32 [m,16] and uint16 [m,16]: each joint as a sum of 16 vertices, which
 follows every body; uint16 [n]: the vertices that fingers move, uint8 [n,4] joints, uint8 [n,4] weights (of 255; what is missing stays with the hand)."""
-import json, os, sys, numpy as np
+import json, os, numpy as np
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
 def load(j, b):
     m = json.load(open(j)); d = open(b, 'rb').read(); o = {}
     for k, a in m['arrays'].items(): x = np.frombuffer(d, a['dtype'], int(np.prod(a['shape'])), a['off']).reshape(a['shape']); o[k] = x * a['scale'] if a.get('scale') else x
     return m, o
-(m, a), (m0, a0) = load(*sys.argv[1:3]), load(f'{HERE}/human.json', f'{HERE}/human.bin')
-assert a['base'].shape == a0['base'].shape and np.abs(a['base'] - a0['base']).max() < 1e-5 and (a['rGeo'] == a0['rGeo']).all(), 'another mesh'
-names = m['joints'] + m['rig']['joints']; F = [names.index(f'{s}_hand_{f}_{k}') for s in ('left', 'right') for f in ('thumb', 'index', 'middle', 'ring', 'pinky') for k in (1, 2, 3)]
+m, a = load(f'{HERE}/human.json', f'{HERE}/human.bin'); names = m['joints'] + m['rig']['joints']; main = np.array(list(range(len(names))) + [names.index(h['of']) for h in m['rig']['helpers']])   # the joint a helper against twisting belongs to
+whole = np.array([names.index(names[j].split('_hand_')[0] + '_hand') if '_hand_' in names[j] else j for j in main]); a0, m0 = {**a, 'skinIdx': whole[a['skinIdx']]}, m   # the same body with hands in one piece
+F = [names.index(f'{s}_hand_{f}_{k}') for s in ('left', 'right') for f in ('thumb', 'index', 'middle', 'ring', 'pinky') for k in (1, 2, 3)]
 I, W = a['skinIdx'].astype(int), a['skinWgt'].astype(float); W = W * 255 / W.sum(1, keepdims=True); S = np.stack([(W * (I == j)).sum(1) for j in F], 1)
 hand = sum((a0['skinWgt'].astype(float) * (a0['skinIdx'] == m0['joints'].index(f'{s}_hand'))).sum(1) for s in ('left', 'right')); v = np.where(S.sum(1) >= 1)[0]; assert (S[v].sum(1) <= hand[v] + 3).all(), 'fingers hold more than the hand does'
 o = np.argsort(-S[v], 1)[:, :4]; w = np.round(np.take_along_axis(S[v], o, 1)).astype(np.uint8); o[w == 0] = 0; f = [names.index(n) - len(m['joints']) for n in (names[j] for j in F)]

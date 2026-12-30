@@ -6,7 +6,7 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 
 | What | Source | Licence | How it is used |
 |---|---|---|---|
-| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `assets/fingers.bin` (finger joints), made by `tools/finger_joints.py`; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
+| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `assets/fingers.bin` (finger joints), made by `tools/finger_joints.py`; `assets/bend.*`, the shape of bent knees, worked out from that body by `tools/bake_bend.py`, with bones that are simple solids of our own; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
 | Photo-to-mesh fitting | [Google GNM Prediction](https://github.com/google/GNM) (GLR v4, GMR v4) | Apache 2.0 | Offline only, `tools/people/fit.py` |
 | Head points in visitors' photos | GNM Landmark Regressor (GLR small) from [Google GNM Prediction](https://github.com/google/GNM) | Apache 2.0 | `assets/photo/glr.*`: the published network rebuilt as ONNX with 12-bit weights by `tools/photo/convert_glr.py`; runs on the device |
 | Finding faces in photos | BlazeFace (short range) by Google, taken from the MediaPipe Face Landmarker model in `vendor/mediapipe/` | Apache 2.0 | `assets/photo/faces.onnx`, converted by `tools/photo/convert_glr.py`; runs on the device |
@@ -28,12 +28,18 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Skin maps (pores, masks, wrinkles) | Procedural, placed with the mesh, regions and skinning weights of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 | `assets/tex/skin_*`, made by `tools/bake_skin.py` and `tools/bake_fine.py` |
 | Tiles of skin without visible repeats | [Practical Real-Time Hex-Tiling](https://jcgt.org/published/0011/03/05/) by Morten S. Mikkelsen, with his [sample code](https://github.com/mmikk/hextile-demo) | MIT, text below | the grid of hexagons and the blend of three neighbours in `fineSkin()` in `src/materials/skin.js`, written anew |
 | Eye and mouth maps | Procedural, placed with the mesh of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (mesh) | `assets/tex/eye_*`, `assets/tex/mouth_*`, made by `tools/bake_eyes.py` |
+| Which leg muscle pulls how hard and at what lever | The model RajagopalLaiUhlrich2023 of [OpenSim](https://github.com/opensim-org/opensim-models) by Stanford University (Rajagopal et al. 2016; Lai, Arnold, Wakeling 2017; Uhlrich et al. 2022) | MIT, text below | `LEG` in `src/motion/strength.js`: fitted to our own body, added up to the groups of the panel and rounded |
+| How strong people are | Single numbers from published studies, listed under "Muscle effort" below | facts, with their sources | `src/motion/strength.js` |
+| Which muscle lifts which skin | Thicknesses measured in the muscles of [Écorché](https://github.com/Charleeh/ecorche), based on [BodyParts3D](https://lifesciencedb.jp/bp3d/) © The Database Center for Life Science (CC BY 4.0) and [Z-Anatomy](https://www.z-anatomy.com/) by Gauthier Kervyn (CC BY-SA 4.0) | **CC BY-SA 4.0** | `assets/anatomy/flesh.bin`, made by `tools/motion/bake_flesh.py`; see `flesh.txt` there |
 | Two noise functions for the shaders | [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins | MIT, text below | `hash2` and `hash33` in `src/shaders/common.glsl.js`, renamed and shortened |
 | Tattoo drawings | Lines worked out in code for this project by NandaIda ([pull request 24](https://github.com/super3/photohuman/pull/24)) | MIT | `src/tattoo.js` |
 | Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project (singlet, shorts, dresses, flats and high heels: patterns by NandaIda, [pull request 24](https://github.com/super3/photohuman/pull/24)) on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
 | Moving cloth: solver | [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Öztürk, after [NeDO](https://github.com/zhojyu/nedo), the Neural Deformable Optimizer by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen ([paper](https://zhoujingyu.com/nedo/)) | Apache 2.0, notice below | `src/cloth/nedo.js`: energies, network and step control rewritten as WebGL2 fragment passes. Changed: folds rest at the angle they were draped with and get harder the sharper they are, vertices can be held partly, contact planes move within a step, the first guess can go along with the body, a sheet torn far apart is taken back, no contact of cloth with itself. `tools/cloth_ref.py` is the same in Python, for tests |
 | Moving cloth: network | `public/nedo-48.bin` of three-drape, a network half as wide as NeDO's (29,142 weights instead of 113,574), trained by its author with NeDO's code and data (clothes of HOOD and ContourCraft, movements of VTO-Dataset, bodies of SMPL) | Apache 2.0, notice below | `assets/cloth/nedo.bin`, made by `tools/convert_nedo.py`: 16-bit instead of 32-bit numbers in another order, layer norms multiplied into the matrices behind them, otherwise unchanged |
+| Bones and muscles | [Écorché](https://github.com/Charleeh/ecorche), based on [BodyParts3D](https://lifesciencedb.jp/bp3d/) © The Database Center for Life Science (CC BY 4.0) and [Z-Anatomy](https://www.z-anatomy.com/) by Gauthier Kervyn (CC BY-SA 4.0) | **CC BY-SA 4.0** | `assets/anatomy/`: changed, see `LICENSE.md` there. Made by `tools/anatomy/`. The one folder of this project that is not under a permissive licence: whoever changes these files and passes them on must do so under the same licence, with this credit. The code that reads them is MIT |
 | Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
+| Muscles of the legs for the movement solver: paths, strengths, tendons | [OpenSim model RajagopalLaiUhlrich2023](https://github.com/opensim-org/opensim-models) (Rajagopal et al. 2016; Lai, Arnold, Wakeling 2017; Uhlrich et al. 2022), Stanford University | MIT, text below | `tools/motion/data/muscles.npz`: fitted and scaled to our own body. The muscles of the trunk in the same file are our own. Used only while the movements in `assets/motion/` are worked out |
+| Averages of published measurements of walking, running and squatting | Seven open data sets, listed below | CC BY 4.0 each | `tools/motion/data/averages.json`: means and spreads over many people, worked out by us. They guide the solver weakly and are what its results are compared with; no recording of a person is contained or played back |
 
 ## 3D models people save
 
@@ -86,9 +92,54 @@ parts of a collider, and the demos.
 
 (What Photohuman changed is in the table above. The collider, the self-contact and the demos of three-drape are not used.)
 
+## Muscle effort
+
+Numbers in `src/motion/strength.js` and where they were read. "Assumed" in that file means that nobody was found who measured it.
+
+| Source | Licence of the paper | What it gave |
+|---|---|---|
+| Barrue-Belou S et al. (2024), PMC10823066 | see there | knee, trained women and men |
+| Alvarenga G et al. (2019), PMC6442714 | CC BY | hip of women, forwards and back |
+| PMC6405087 | CC BY 4.0 | hip of women, to the side |
+| Avin KG et al. (2010), PMC2917609 | see there | ankle, elbow |
+| Moreno Catalá M et al. (2018) Front Neurosci 12:436, [doi](https://doi.org/10.3389/fnins.2018.00436) | CC BY 4.0 | trunk, 5 women and 9 men |
+| Anders C et al. (2026) J Funct Morphol Kinesiol 11(2):212, [doi](https://doi.org/10.3390/jfmk11020212) | CC BY 4.0 | back, standing |
+| Lecoq L et al. (2021) Maximum isometric strength of the trunk muscles, poster, Belgian Back Society, [hdl](https://hdl.handle.net/2268/267839) | none stated | trunk of 23 women |
+| Vasavada AN et al. (2001) | publisher | neck |
+| Aronis G et al. (2026) J Funct Morphol Kinesiol 11(1):20, [doi](https://doi.org/10.3390/jfmk11010020) | CC BY 4.0 | raised arm, 90 to 160 degrees |
+| Kritzer TD et al. (2024) PeerJ 12:e16968 | see there | arms of women against men |
+| Holzbaur KRS et al. (2005) and (2007) | publisher | pull and levers of the arm muscles, shoulder, wrist |
+| Donkers MJ et al. (1993) J Biomech 26:625 | publisher | elbow in the push-up |
+| Muyor JM et al. (2020) PLoS One 15(4):e0230841 | CC BY 4.0 | way down against way up |
+| de Leva P (1996) J Biomech 29:1223 | publisher | weights of the parts of a body (only for bodies without a shape) |
+| Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) Sci Data 10:924, [data](https://doi.org/10.35090/gatech/70296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | how active leg muscles are in walking, running and squatting, averaged by us: only to set how high the estimate for the legs is (`LEGS`), no curve is stored |
+| Deering RE et al. (2017), PMC5393031 | CC BY 4.0 | for comparison |
+| Hodges PW et al. (2003) Muscle Nerve 27:682, [doi](https://doi.org/10.1002/mus.10375) | publisher (abstract read) | a muscle changes its shape mostly below 30 % of its force: `rise()` in `src/motion/flesh.js` |
+| Gibson TM et al. (2019) Int J Exerc Sci 12:402, [doi](https://doi.org/10.70252/BFXI5607) | [PMC6413842](https://pmc.ncbi.nlm.nih.gov/articles/PMC6413842/) | how far a chest moves against the trunk in a walk and a run in sports tops: a check of the springs in `src/motion/flesh.js`, no data taken over |
+
+## OpenSim leg model
+
+Copyright (c) 2015, 2016, 2020, Stanford University. The MIT License, with the same permission text as above ("Tongue of the GNM head").
+
 ## Hash without Sine
 
 Copyright (c) 2014 David Hoskins. The MIT License, with the same permission text as above.
+
+## Muscles of the legs
+
+Copyright (c) 2015, 2016, 2020, Stanford University. The MIT License, with the same permission text as above. The full notice is in `tools/motion/data/MUSCLES-LICENSE.txt`.
+
+## Averages of measured movements
+
+All seven are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed by us: averaged over the people of each study, brought to one length of the cycle and to our own zero of each joint.
+
+- Fukuchi CA, Fukuchi RK, Duarte M (2018) A public dataset of overground and treadmill walking kinematics and kinetics in healthy individuals. PeerJ 6:e4640. [Data](https://doi.org/10.6084/m9.figshare.5722711). Used for walking: joint angles, joint torques, floor forces (42 people).
+- Fukuchi RK, Fukuchi CA, Duarte M (2017) A public dataset of running biomechanics and the effects of running speed on lower extremity kinematics and kinetics. PeerJ 5:e3298. [Data](https://doi.org/10.6084/m9.figshare.4543435). Used for running: legs and floor forces (28 to 39 people).
+- Lencioni T, Carpinella I, Rabuffetti M, Marzegan A, Ferrarin M (2019) Human kinematic, kinetic and EMG data during different walking and stair ascending and descending tasks. Sci Data 6:309. [Data](https://doi.org/10.6084/m9.figshare.c.4494755). Used for walking: step length and rhythm by speed, when muscles work (29 people).
+- Schreiber C, Moissenet F (2019) A multimodal dataset of human gait at different walking speeds established on injury-free adult participants. Sci Data 6:111. [Data](https://doi.org/10.6084/m9.figshare.7734767). Used for walking: trunk, arms and pelvis, when muscles work (49 people).
+- Scherpereel K, Molinaro D, Inan O, Shepherd M, Young A (2023) A human lower-limb biomechanics and wearable sensors dataset during cyclic and non-cyclic activities. Sci Data 10:924. [Data](https://doi.org/10.35090/gatech/70296). Used for squat, how strongly muscles work (12 people).
+- Reimer LM, Kapsecker M, Fukushima T, Jonas SM (2022) Evaluating 3D human motion capture on mobile devices. Appl Sci 12(10):4806 (data: ARKit-Vicon). [Data](https://doi.org/10.5281/zenodo.6527283). Used for posture in the squat (9 to 10 people).
+- Carter J et al. (2024) Dataset of full-body running and walking markers. University of Bath, BATH-01341. [Data](https://doi.org/10.15125/BATH-01341). Used for running: arms (angles, and where the wrist is), trunk and pelvis (29 people).
 
 ## Practical Real-Time Hex-Tiling
 
