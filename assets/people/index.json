@@ -5,6 +5,7 @@
   "age": 27,
   "far": 0.919,
   "pitch": 8.4,
+  "smile": 0.17,
   "scale": 5.232107321261267e-05,
   "thumb": "mei/thumb.jpg",
   "mesh": "mei/mesh.bin",
@@ -14,12 +15,12 @@
    "hair": {
     "style": "bob",
     "length": 1.05,
-    "volume": 0.12,
+    "volume": 0.15,
     "frizz": 0,
     "part": 1,
     "ears": 1,
     "hairline": 0,
-    "temples": 0.1,
+    "temples": 1.15,
     "corners": 0.4,
     "density": 1.4,
     "melanin": 1,
@@ -59,7 +60,9 @@
     "scalp": 1,
     "stubbleColor": "#1c1614",
     "lipTint": 0.22,
-    "lipColor": "#c4524e"
+    "lipColor": "#c4524e",
+    "lipGloss": 0.35,
+    "warmth": -0.35
    },
    "clothes": {
     "top": "tee",
@@ -159,6 +162,7 @@
   "age": 31,
   "far": 0.818,
   "pitch": 9.2,
+  "smile": 0.12,
   "scale": 5.2131737902527675e-05,
   "thumb": "ingrid/thumb.jpg",
   "mesh": "ingrid/mesh.bin",
@@ -180,7 +184,7 @@
     "melanin": 0.54,
     "redness": 1,
     "grey": 0,
-    "dye": "#743f14",
+    "dye": "#774617",
     "dyeAmount": 0.85,
     "shine": 0.28,
     "roughness": 0.6
@@ -211,11 +215,12 @@
     "shine": 0.7,
     "softness": 0.8,
     "freckles": 0.06,
-    "warmth": 0.1,
+    "warmth": 0.05,
     "scalp": 0.4,
     "stubbleColor": "#6b3216",
     "lipTint": 0.15,
-    "lipColor": "#c0544c"
+    "lipColor": "#c0544c",
+    "lipGloss": 0.35
    },
    "clothes": {
     "top": "tee",
