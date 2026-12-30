@@ -82,7 +82,7 @@ export const TONEMAP = `in vec2 vUV; out vec4 o; uniform sampler2D tIn,tBloom; u
 uniform sampler2D tSkin,tAlb,tHairV;float red(vec3 c){return (c.r-c.g)/max(luma(c),1e-4);}
 vec3 film(vec3 x){x+=.0045;x=mix(vec3(luma(x)),x,.91);vec3 y=x*(1.2236*x+.0298)/(x*(1.1879*x+.0492)+.0999);float bare=smoothstep(0.,.05,textureLod(tSkin,vUV,0.).a)*(1.-textureLod(tHairV,vUV,0.).a);
  if(bare>0.){float L=luma(x),own=max(red(textureLod(tAlb,vUV,0.).rgb),.25);y=mix(y,x*(1.2236*L+.0298)/(L*(1.1879*L+.0492)+.0999),.85*bare*smoothstep(1.05,1.8,red(y)/own)*(1.-smoothstep(1.8,2.5,red(x)/own)));}
- float l=luma(y);return toSRGB(saturate(mix(vec3(l),y,.89*uGrade.z*(1.-mix(.8,.5,bare)*smoothstep(.5,.9,l))*mix(1.,mix(.78,1.,smoothstep(.02,.3,l)),bare))));}
+ float l=luma(y);return toSRGB(saturate(mix(vec3(l),y,.89*uGrade.z*(1.-mix(.8,.5,bare)*smoothstep(.5,.9,l))*mix(1.,mix(.85,1.,smoothstep(.02,.3,l)),bare))));}
 void main(){vec2 tx=1./vec2(textureSize(tIn,0));vec3 c=textureLod(tIn,vUV,0.).rgb;
  if(uFin.w>0.){float s=0.,w=0.,mn=1e3,mx=0.,y=sqrt(max(luma(c),1e-6));for(int i=0;i<9;i++){vec2 q=vec2(i%3-1,i/3-1);float v=sqrt(max(luma(textureLod(tIn,vUV+q*tx,0.).rgb),1e-6)),k=exp(-dot(q,q)*.617);s+=v*k;w+=k;mn=min(mn,v);mx=max(mx,v);}
   float z=clamp(y+(y-s/w)*uFin.w*1.7,mix(mn,y,.6),mix(mx,y,.6)+.02);c*=z*z/(y*y);} /* like a camera: only the brightness, on a scale close to that of the eye, against a blur of .9 pixels ("Nobody", kamera.wgsl), so no coloured fringes; kept near what lies around it, so no dark line round a head */
