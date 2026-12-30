@@ -181,7 +181,7 @@ void surface(inout Out o){
  oil=saturate(oil+(un.z*.14-dent*.8)*skinny); /* pores do not shine, and the skin between them is not evenly greasy */
  vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.7)*relOn),Nr=normalize(Ng-(gR*.62+gF*.35)*relOn);
  float bv=dot(Ns,V);if(bv<.04)Ns=normalize(Ns+V*(.04-bv));
- float film_=mix(1.6,1.,smoothstep(.12,.45,length(gR)))*skinny+1.-skinny;vec3 Nn=normalize(Ng-(gR+gF)*film_*relOn),Nw=normalize(Ng-(gR+gF)*mix(1.,.6,skinny)*relOn);bv=dot(Nn,V);if(bv<.04)Nn=normalize(Nn+V*(.04-bv));bv=dot(Nw,V);if(bv<.04)Nw=normalize(Nw+V*(.04-bv)); /* two lobes, two surfaces: the sharp one is the film of oil that follows every pore, the wide one the scatter of the horny layer, which sees them blurred */
+ float film_=mix(1.6,1.,smoothstep(.12,.45,length(gR)))*skinny+1.-skinny;vec3 Nn=normalize(Ng-(gR*2.1+gF)*film_*relOn),Nw=normalize(Ng-(gR*mix(1.,2.1,skinny)+gF)*mix(1.,.6,skinny)*relOn);bv=dot(Nn,V);if(bv<.04)Nn=normalize(Nn+V*(.04-bv));bv=dot(Nw,V);if(bv<.04)Nw=normalize(Nw+V*(.04-bv)); /* two lobes, two surfaces: the sharp one is the film of oil that follows every pore, the wide one the scatter of the horny layer, which sees them blurred */
  var=(var+fs.y*.5*pore*pore/max(own*own,1.)+li.w)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
  float cavity=clamp(1.+min(cav,.12)*1.6-dent*.6-li.z*.22,.45,1.1);
  vec3 Nc=normalize(Ng-(gR*1.5+gF*(.4+.4/lift))*relOn);float dq=cavity+li.z*.14,dig=mix(1.,dq*(dq+dent*.45),relOn); /* a sculptor's emphasis: lines have to read without colour. Pores and the grooves of the lips less so, squared they would be black specks and stitches */
@@ -222,7 +222,7 @@ void surface(inout Out o){
  /* ---- surface response ---- */
  float shine=uS0.w,wet=max(wetLid*.9,max(sock,inner*.3));float rough=head?mix(.50,.35,oil):.50;rough=mix(rough,.44,M1.b);rough=mix(rough,.40,lid*.5);rough=mix(rough,mix(.47,.22,uS3.z),lips);rough=mix(rough,.24,wet*.8);rough=mix(rough,.26,nail);rough=mix(rough,.58,root.a*.8);
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
- float oily=smoothstep(.1,.9,oil),a_=mix(rough*rough,(.276-(shine-1.)*.06)*(1.+(n2-.5)*.2),skinny*(1.-root.a)),a1=sqrt(min(sq(a_+.16*skinny)+var,.55)),a2=sqrt(min(sq(a_*mix(.38,.92-.27*oily,skinny))+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=mix(.18+.20*oil+.25*max(lips*.7,wet),mix(.34+.3*oil,.8,oily),skinny);float F0=mix(mix(.028,.036,oil),.028*(.8+.4*oil)*1.15*1.7,skinny)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.)*cel.z;
+ float oily=smoothstep(.1,.9,oil),a_=mix(rough*rough,(.276-(shine-1.)*.06)*(1.+(n2-.5)*.2),skinny*(1.-root.a)),a1=sqrt(min(sq(a_+.16*skinny)+var,.55)),a2=sqrt(min(sq(a_*mix(.38,(.46-.13*oily),skinny))+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=mix(.18+.20*oil+.25*max(lips*.7,wet),mix(.34+.3*oil,.8,oily),skinny);float F0=mix(mix(.028,.036,oil),.028*(.8+.4*oil)*1.15*1.7,skinny)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.)*cel.z*mix(1.,1.5,skinny);
  float NoV=saturate(dot(Ns,V))+1e-3,NoVg=saturate(dot(Ng,V));float NVn=saturate(dot(Nn,V))+1e-3,NVw=saturate(dot(Nw,V))+1e-3;vec2 e1=envBRDF(rA,NVw),e2=envBRDF(rB,NVn);
  float open_=mix(M1.a,1.,vLift*.94),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
  vec3 chestN=normalize(vec3(0,.55,1)+mat3(uHeadM)[2]),up_=envDiffuse(chestN); /* light on the chest, which comes back up under the chin and jaw */
