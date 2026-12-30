@@ -27,10 +27,8 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   // nobody guesses from a face what body belongs to it: the visitor can say so while the photo is being read, or later in the Body tab
   const figure = choice(S, { label: 'Body', options: [{ value: -1, label: 'Woman' }, { value: 0, label: 'Neutral' }, { value: 1, label: 'Man' }], get: () => run?.figure || 0, set: v => { if (run) run.figure = v; } }); btns.before(figure.el);
 
-  // somebody from a photo is first seen in the light the likeness shows best in; the cast keeps the light it was made for, and light the visitor has chosen is left alone
+  // in the office, somebody from a photo is seen in the light the likeness shows best in; the cast keeps the light it was made for, and light the visitor has chosen is left alone
   let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
-
-  S.own = p => p?.local && S.get('env') === S.scene.env ? LIGHT : null; S.rebase(); // Reset leads back to that light
 
   const buttons = (...b) => btns.replaceChildren(...b.filter(Boolean).map(([l, f, main]) => h(main ? 'button.main' : 'button', { onclick: f }, l)));
   function open(file) {

@@ -89,7 +89,7 @@ export async function fromPhoto(engine, source, opts = {}) {
     const th = grown && !hair?.busy && await creep('hair', 1, portrait(engine, signal), 20).catch(() => null); if (th) await engine.people.setThumb(entry.id, th); else later(engine, entry.id); if (!signal?.aborted) step('done', 1, { entry }); return entry;
   } catch (e) { if (entry && !shown) await engine.people.remove(entry.id); const x = asError(e); if (/^(model|memory|failed)$/.test(x.code)) console.warn(x.cause?.cause?.stack || x.cause?.stack || x.cause || x); throw x; } finally { info.photo = info.fit = null; }
 }
-/** The light somebody from a photo is first shown in: the window of the usual room more in front and a little brighter, close to how most photos are lit. PLAIN is the room as the cast has it. */
+/** The light somebody from a photo is shown in at the office: the window more in front and a little brighter, close to how most photos are lit. PLAIN is that room as the cast has it. The studio's lamps stand by the camera and suit everybody. */
 export const PLAIN = { envYaw: 0, exposure: 1 }, LIGHT = { envYaw: 25, exposure: 1.2 }, litBy = (P, L) => P.env === 'office' && P.envIntensity === 1 && !P.key.on && !P.rim.on && P.envYaw === L.envYaw && P.exposure === L.exposure;
 /** The little picture once this person's hair is there, which takes a slow computer a minute, and nothing else is going on. */
 async function later(engine, id) {
