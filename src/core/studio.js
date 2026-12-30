@@ -8,7 +8,7 @@ export const LAMPS = [
   { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .42, tint: [.99, 1, 1.02], parts: 1 },
   { name: 'card', yaw: 14, pitch: -36, w: 1.7, h: 1.0, far: 1.0, power: .12, tint: [1.02, 1, .97], parts: 0 }]; // not his: the white card photographers lay in front of a face so that eye sockets and chin do not go black
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
-const EXPOSE = (y = .32) => .96 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
+const EXPOSE = (y = .32) => Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
 /** The same camera in a room: more contrast and quieter colours than the bare film curve, which leaves skin flat and orange in light from all sides. */
 export const CAMERA = { contrast: 1.25, saturation: .87, exposure: (y, light) => EXPOSE(y) * 1.16 * Math.min(1.6, Math.max(.85, Math.pow(.52 / light, .55))) /* light: how much of it reaches the face there */ };
 const ROOM = [[.0204, .0199, .0192], [.0329, .0345, .0378]].map(c => c.map(v => v * 1.05)); // radiance of the room in front of and behind the person
@@ -29,5 +29,5 @@ export function studio([w, h]) {
     const m = Math.max(...c), e = Math.ceil(Math.log2(m / 255)), i = (y * w + x) * 4; for (let j = 0; j < 3; j++) o[i + j] = Math.max(0, Math.min(255, c[j] / 2 ** e - .5)); o[i + 3] = e + 136;
   }
   const lights = parts.map(p => { const s = Math.hypot(...p.dir), { l } = p; return { dir: scale(p.dir, 1 / s), irr: p.irr, rad: Math.atan(Math.sqrt(l.w * l.h / l.parts / Math.PI) / l.far) }; });
-  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: EXPOSE, contrast: 1.27, saturation: .95, wall: [.0160, .0164, .0179], pool: 1.9 };
+  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: EXPOSE, contrast: 1.27, saturation: .95, pale: .12, wall: [.0160, .0164, .0179], pool: 1.9 };
 }

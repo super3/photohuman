@@ -92,7 +92,7 @@ The picture goes into `portrait-tests/` in the root of the repository, which git
 
 The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
-Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
+Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `smile` is the light smile somebody rests in. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
 
 **Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
 
