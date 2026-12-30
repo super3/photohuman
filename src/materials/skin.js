@@ -198,7 +198,7 @@ void surface(inout Out o){
  if(head){vec4 rg=texture(tFine,vec3(TUV(vUV),4))*2.-1.;rg*=skinny*(1.-wetLid)*(1.-pit)*reach;float worn=mix(.7,1.25,smoothstep(.8,1.3,own));hb+=rg.x*.42+rg.z*.21*worn;ml+=rg.y*.42+rg.w*.09*worn;}
  /* skin is mottled everywhere, as in "Nobody" (deri_renk): patches of 12, 5 and 2 mm with more or less blood and brown. The photo brings its own on the face, the rest of the head, the neck and the body are otherwise one flat colour */
  {vec2 q=vec2(abs(hq.x-.5),1.-hq.y);float shown=head?smoothstep(.30,.20,q.x)*smoothstep(.15,.25,q.y)*smoothstep(.72,.60,q.y):0.,amt=mix(1.,.45,shown)*(head?1.:mix(1.,.6,smoothstep(.0,.05,rimD)))*skinny*(1.-wetLid)*(1.-palm)*(1.-nail)*(1.-far_*.5),m1=vnoise(p3*84.+1.7),m2=vnoise(p3*210.+4.3),m3=vnoise(p3*520.+8.1),m4=vnoise(p3*130.+13.),m5=vnoise(p3*340.+21.);
-  hb+=((m1-.5)*.62+(m2-.5)*.46+(m3-.5)*.34)*amt*uMott.x;ml+=((m4-.5)*.34+(m5-.5)*.30+max(m3*m5-.42,0.)*.9)*amt*uMott.y;}
+  hb+=((m1-.5)*.62+(m2-.5)*.46+(m3-.5)*.34)*amt*uMott.x;ml+=((m4-.5)*.34+(m5-.5)*.30+max(m3*m5-.42,0.)*.6)*amt*uMott.y;}
  if(head){hb+=plain*lid*.10;ml+=plain*lid*.10;alb=mix(alb,alb*vec3(.90,.64,.66),lips*plain);}
  else{hb+=B.b*.30;ml+=.05*(1.-smoothstep(1.1,1.3,vRest.y))*smoothstep(.1,.2,rimD);}
  float smile=vUV.x>.5?uExprB.x:uExprB.y,flush=vB.y*smile*.16+clamp(uExprB.z,0.,1.)*vB.y*.10-bump*.5;
@@ -240,8 +240,8 @@ void surface(inout Out o){
  {float neck=smoothstep(1.33,1.39,vRest.y)*smoothstep(1.54,1.46,vRest.y);if(neck>0.)dif+=up_*mix(uMean,vec3(luma(uMean)),.75)*(.22+.58*(1.-hairA))*neck*saturate(.6-.6*Ng.y)*smoothstep(-.7,.2,dot(Ng,mat3(uHeadM)[2]))*(1.-sock);} /* chest and collar light the neck from the front; most of it counts below a beard, which is no lid: light also comes through and round it */
  vec3 R=reflect(-V,Ns);float hz=saturate(1.+1.4*dot(R,Ng));hz*=hz*sq(saturate(vW.w+dot(vW.xyz,R)));
  if(head&&uS2.z<1.&&uLipX.y>uLipX.x&&abs(vRest.x)<.07){ /* seen from the side, the rim of the cheek mirrors what is behind it: that is the nose and the lips, not the bright room. Where the ray meets the middle of the head, is it inside the profile? */
-  vec3 r=R*mat3(uHeadM);float t=-vRest.x/(abs(r.x)>1e-3?r.x:1e-3);vec2 q=vRest.yz+r.yz*t-uLipO.yz;float n=(q.x-.033)/.020,in_=step(0.,t)*smoothstep(.003,.010,abs(vRest.x))*smoothstep(.10,.07,t)*smoothstep(.045,-.004,q.y+.010-.021*exp(-n*n))*smoothstep(-.06,-.03,vRest.y-uLipO.y)*smoothstep(-.07,-.05,vRest.z-uLipO.z)*(1.-uS2.z);hz*=1.-.92*in_;fz*=1.-.7*in_;}vec3 S1=envSpecular(reflect(-V,Nw),rA)*(F0*e1.x+e1.y),S2=envSpecular(reflect(-V,Nn),rB)*(F0*e2.x+e2.y);
- spc+=mix(S1,S2,mixB)*level*specOcc(NoVg,aoS,rA)*specShadow(R,rA,sh)*hz*mix(hairA,1.,.3)*(sock>.01?mix(1.,open_,sock):1.);
+  vec3 r=R*mat3(uHeadM);float t=-vRest.x/(abs(r.x)>1e-3?r.x:1e-3);vec2 q=vRest.yz+r.yz*t-uLipO.yz;float n=(q.x-.033)/.020,in_=step(0.,t)*smoothstep(.003,.010,abs(vRest.x))*smoothstep(.10,.07,t)*smoothstep(.045,-.004,q.y+.010-.021*exp(-n*n))*smoothstep(-.06,-.03,vRest.y-uLipO.y)*smoothstep(-.07,-.05,vRest.z-uLipO.z)*(1.-uS2.z);hz*=1.-.92*in_;fz*=1.-.7*in_;}vec3 Nq=normalize(mix(Ns,Nn,.25)),S1=envSpecular(reflect(-V,normalize(mix(Ns,Nw,.25))),rA)*(F0*e1.x+e1.y),S2=envSpecular(reflect(-V,Nq),mix(rB,1.,.3))*(F0*e2.x+e2.y); /* a room shines from all sides: on the deep relief that breaks the light of a lamp it would lie like dust */
+ spc+=mix(S1,S2,mixB)*level/mix(1.,1.+.2*uCell.w,skinny)*specOcc(NoVg,aoS,rA)*specShadow(R,rA,sh)*hz*mix(hairA,1.,.3)*(sock>.01?mix(1.,open_,sock):1.);
  fz+=envDiffuse(normalize(Ng+V*.3+vW.xyz*.6))*ao*hairA;spc+=fz*rimF*.11*mix(vec3(1),alb/max(luma(alb),.02),.45)*mix(.05,1.,sqrt(luma(alb)));
  dif*=(1.-(F0*e1.x+e1.y)*level)*(1.-.68*pit);spc*=1.-.9*pit;
  if(sock>.01&&uLipX.y>uLipX.x){mat3 Rh=mat3(uHeadM);vec3 m=(vRest-uLipO.xyz)*1e3,Nh=Ng*Rh,Z=normalize(vec3(m.x*.6,0.,lipAt(m.x).z+3.)-m),Fr=envDiffuse(Rh*vec3(0,0,1));float sky=lipSky(m);vec3 In=envDiffuse(Rh*Z)*sky*(.3+.7*saturate(dot(Nh,Z)));
@@ -313,7 +313,7 @@ export async function create(engine) {
   const range = (key, label, min, max, group, hint, step = .01) => ({ tab: 'Skin', group, key: 'skin.' + key, label, type: 'range', min, max, step, hint });
   const self = {
     material, look, ink, textures: T, lineGain: 1.4, foldGain: 1.4,
-    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); const old = clamp(((p?.age || 35) - 35) / 30, 0, 1); look.mottled = .20 + .54 * old; look.rough = 1.15 + .85 * old + .2 * look.melanin; look.tall = .62 + .3 * old + .2 * look.melanin; look.celled = .18 + .40 * old + .35 * look.melanin; /* skin gets patchier with the years, and dark skin shows its fine pattern more */ },
+    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); const old = clamp(((p?.age || 35) - 35) / 30, 0, 1); look.mottled = .20 + .38 * old; look.rough = 1.15 + .85 * old + .2 * look.melanin; look.tall = .62 + .3 * old + .2 * look.melanin; look.celled = .18 + .40 * old + .35 * look.melanin; /* skin gets patchier with the years, and dark skin shows its fine pattern more */ },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); T.tInk = ink.tex || none; T.uInk = ink.tex ? 1 : 0; T.uInkBox = ink.box; },
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
