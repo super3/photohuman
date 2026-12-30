@@ -6,11 +6,11 @@ export const LAMPS = [
   { name: 'main', yaw: -44, pitch: 43, w: 1.25, h: 2.1, far: 1.3, power: 1, tint: [1.0, 1.0, .945], parts: 2 },
   { name: 'side', yaw: 87, pitch: 15, w: 3.6, h: 2.4, far: 1.7, power: .13, tint: [.985, 1, 1.035], parts: 0 },
   { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .42, tint: [.99, 1, 1.02], parts: 1 },
-  { name: 'card', yaw: 14, pitch: -36, w: 1.7, h: 1.0, far: 1.0, power: .15, tint: [1.02, 1, .97], parts: 0 }]; // not his: the white card photographers lay in front of a face so that eye sockets and chin do not go black
+  { name: 'card', yaw: 14, pitch: -36, w: 1.7, h: 1.0, far: 1.0, power: .12, tint: [1.02, 1, .97], parts: 0 }]; // not his: the white card photographers lay in front of a face so that eye sockets and chin do not go black
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
-const EXPOSE = (y = .32) => 1.18 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
+const EXPOSE = (y = .32) => .96 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
 /** The same camera in a room: more contrast and quieter colours than the bare film curve, which leaves skin flat and orange in light from all sides. */
-export const CAMERA = { contrast: 1.25, saturation: .87, exposure: (y, light) => EXPOSE(y) * .95 * Math.min(1.6, Math.max(.85, Math.pow(.52 / light, .55))) /* light: how much of it reaches the face there */ };
+export const CAMERA = { contrast: 1.25, saturation: .87, exposure: (y, light) => EXPOSE(y) * 1.16 * Math.min(1.6, Math.max(.85, Math.pow(.52 / light, .55))) /* light: how much of it reaches the face there */ };
 const ROOM = [[.0204, .0199, .0192], [.0329, .0345, .0378]].map(c => c.map(v => v * 1.05)); // radiance of the room in front of and behind the person
 /** Light of a rectangle w x h at distance d straight ahead, per radiance. */
 const facing = (w, h, d) => { const x = w / 2 / d, y = h / 2 / d, p = Math.sqrt(1 + x * x), q = Math.sqrt(1 + y * y); return 2 * (x / p * Math.atan(y / p) + y / q * Math.atan(x / q)); };
