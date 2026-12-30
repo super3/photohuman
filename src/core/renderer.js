@@ -27,7 +27,7 @@ const FRAME_FIELDS = [
   ['uExprA', 'vec4'], ['uExprB', 'vec4'],                           // wrinkle drivers: brow raise, brow lower, squint L, squint R | smile L, smile R, nose wrinkle, jaw open
 ];
 export const DEFAULTS = {
-  env: 'office', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
+  env: 'studio', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
   aperture: 11, backdrop: 'room', backdropColor: [.032, .036, .042],
   key: { on: false, yaw: 40, pitch: 35, power: 2, size: 8, warm: .3 }, rim: { on: false, yaw: 205, pitch: 25, power: 3, size: 6, warm: 0 },
   scale: 1, strands: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
@@ -187,7 +187,7 @@ export class Engine {
   _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
   _finish(src, out, ow, oh) {                            // bloom + tone map into out (null = canvas)
     const gl = this.gl, P = this.params, B = this.rt.bl; let s = src; B.forEach((b, i) => { fullscreen(gl, this.post.DOWN, b[0], { tIn: s, tVel: this.rt.c.tex[1], uTx: [.5 / b[0].w, .5 / b[0].h, i ? 0 : .7] }); s = b[0].tex[0]; }); for (let i = B.length - 2; i >= 0; i--) { fullscreen(gl, this.post.UP, B[i][1], { tIn: s, tAdd: B[i][0].tex[0], uTx: [1 / B[i + 1][0].w, 1 / B[i + 1][0].h, .5] }); s = B[i][1].tex[0]; }
-    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure * (this.env.cur.meta.exposure?.(this.skinTone) || 1), P.contrast * (this.env.cur.meta.contrast || 1), P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
+    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure * (this.env.cur.meta.exposure?.(this.skinTone, this.env.onFace()) || 1), P.contrast * (this.env.cur.meta.contrast || 1), P.saturation * (this.env.cur.meta.saturation || 1), P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
   }
   /** Advances modules and deforms the human. */
   step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }

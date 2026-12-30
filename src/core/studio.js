@@ -8,6 +8,8 @@ export const LAMPS = [
   { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .3, tint: [.99, 1, 1.02], parts: 1 }];
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
 const EXPOSE = (y = .32) => 1.24 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
+/** The same camera in a room: more contrast and quieter colours than the bare film curve, which leaves skin flat and orange in light from all sides. */
+export const CAMERA = { contrast: 1.25, saturation: .87, exposure: (y, light) => EXPOSE(y) * .87 * Math.min(1.6, Math.max(.85, Math.pow(.52 / light, .55))) /* light: how much of it reaches the face there */ };
 const ROOM = [[.0204, .0199, .0192], [.0329, .0345, .0378]].map(c => c.map(v => v * 1.05)); // radiance of the room in front of and behind the person
 /** Light of a rectangle w x h at distance d straight ahead, per radiance. */
 const facing = (w, h, d) => { const x = w / 2 / d, y = h / 2 / d, p = Math.sqrt(1 + x * x), q = Math.sqrt(1 + y * y); return 2 * (x / p * Math.atan(y / p) + y / q * Math.atan(x / q)); };

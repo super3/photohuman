@@ -2,7 +2,7 @@
 import { Program, fullscreen, FULL_VS, imageTexture, sampling, freeTex, download } from './gl.js';
 import { fetchBytes } from './human.js';
 import { loadModel, freeModel } from './room.js';
-import { studio } from './studio.js';
+import { studio, CAMERA } from './studio.js';
 const N = 256, MIPS = 6, KEEP = 2;          // cube size, roughness levels, places whose pictures stay on the graphics chip (up to 45 MB each)
 const PRE_FS = `uniform sampler2D tEq; uniform int uFace; uniform float uRough; in vec2 vUV; out vec4 o;
 #define PI 3.14159265359
@@ -16,7 +16,7 @@ void main(){vec3 n=fdir(vUV); if(uRough<.01){o=vec4(textureLod(tEq,uvOf(n),0.).r
  o=vec4(c/w,1);}`;
 export class Environment {
   constructor(gl, base) { this.gl = gl; this.url = base + 'env/'; this.pPre = new Program(gl, 'prefilter', FULL_VS, PRE_FS); this.cache = {}; this.used = []; this.yaw = 0; this.view = 0; /* direction of the camera round the person, in radians */ this.version = 0; this.hold = null; /* a promise while a photo is made: what has arrived meanwhile waits for its end */ }
-  async load() { this.index = await download(this.url + 'index.json', r => r.json()); this.list = this.index.envs; if (!this.list.some(e => e.id === 'studio')) this.list.unshift({ id: 'studio', label: 'Dark studio', height: 1.6, make: studio }); }
+  async load() { this.index = await download(this.url + 'index.json', r => r.json()); this.list = this.index.envs; for (const m of this.list) Object.assign(m, CAMERA); if (!this.list.some(e => e.id === 'studio')) this.list.unshift({ id: 'studio', label: 'Dark studio', height: 1.6, make: studio }); }
   /** Loads and activates an environment. Resolves once it is on the GPU. */
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
@@ -39,6 +39,11 @@ export class Environment {
   get maxMip() { return MIPS - 1; }
   /** cos/sin of the rotation that turns world directions into environment directions; extra = user rotation in radians */
   rot() { const t = -((this.cur.meta.behind - .5) * 2 * Math.PI + this.yaw + (this.cur.meta.follow ? this.view - (1 - this.cur.meta.follow) * Math.sin(this.view) : 0)); /* the lamps of a studio stand by the camera: walking round somebody is like turning them on their chair */ return [Math.cos(t), Math.sin(t)]; }
+  /** How bright a white face would be here, cheek to cheek, from which a camera finds its exposure. */
+  onFace() {
+    const { sh, lights } = this.cur.meta, [c, s] = this.rot(); let y = 0; for (const a of [-.7, 0, .7]) { const n = [Math.sin(a), 0, Math.cos(a)], d = [c * n[0] + s * n[2], 0, c * n[2] - s * n[0]], Y = [.282095, 0, .488603 * d[2], .488603 * d[0], 0, 0, .315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], .546274 * d[0] * d[0]], lum = v => .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
+      for (let i = 0; i < 9; i++) y += lum(sh[i]) * Y[i]; for (const l of lights) y += lum(l.irr) / Math.PI * Math.max(0, d[0] * l.dir[0] + d[2] * l.dir[2]); } return Math.max(y / 3, .01) * (this.cur.meta.level || 1);
+  }
   toWorld(d) { const [c, s] = this.rot(); return [c * d[0] - s * d[2], d[1], s * d[0] + c * d[2]]; }
   /** Draws a direction proportional to brightness. u,v in 0..1. Returns world direction and radiance/pdf. */
   sample(u, v) {
