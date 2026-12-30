@@ -76,7 +76,7 @@ void main(){
  float alone=mix(1.,.36+.64*share,white); /* a white hair between dark ones gets no light from its neighbours */
  if(kind==4)open=.5; float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
- vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
+ vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.22)));vec3 col=vec3(0);
  /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
  float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
