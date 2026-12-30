@@ -2,6 +2,7 @@
  {
   "id": "mei",
   "name": "Mei",
+  "smile": 0.17,
   "age": 27,
   "params": {
    "hair": {
@@ -75,8 +76,7 @@
    }
   },
   "far": 0.919,
-  "pitch": 8.4,
-  "smile": 0.17
+  "pitch": 8.4
  },
  {
   "id": "samuel",
@@ -150,6 +150,7 @@
  {
   "id": "ingrid",
   "name": "Ingrid",
+  "smile": 0.12,
   "age": 31,
   "params": {
    "hair": {
@@ -225,8 +226,7 @@
    }
   },
   "far": 0.818,
-  "pitch": 9.2,
-  "smile": 0.12
+  "pitch": 9.2
  },
  {
   "id": "rosa",

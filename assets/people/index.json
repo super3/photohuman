@@ -2,10 +2,10 @@
  {
   "id": "mei",
   "name": "Mei",
+  "smile": 0.17,
   "age": 27,
   "far": 0.919,
   "pitch": 8.4,
-  "smile": 0.17,
   "scale": 5.232107321261267e-05,
   "thumb": "mei/thumb.jpg",
   "mesh": "mei/mesh.bin",
@@ -159,10 +159,10 @@
  {
   "id": "ingrid",
   "name": "Ingrid",
+  "smile": 0.12,
   "age": 31,
   "far": 0.818,
   "pitch": 9.2,
-  "smile": 0.12,
   "scale": 5.2131737902527675e-05,
   "thumb": "ingrid/thumb.jpg",
   "mesh": "ingrid/mesh.bin",
