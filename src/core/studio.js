@@ -1,11 +1,12 @@
-// A dark portrait studio with three soft boxes, worked out here instead of photographed: a large main light in front and above, a low wide one from the side, a narrow strip from behind.
+// A dark portrait studio with three soft boxes and a white card, worked out here instead of photographed: a large main light in front and above, a low wide one from the side, a narrow strip from behind.
 // Directions, sizes and strengths of the lamps, their brighter middle and the dim room around them are those of "Nobody" by Ediz Ege Mercan (studyo.ts, renk.ts, temel.wgsl; MIT License, see docs/CREDITS.md), who measured them from studio portraits.
 import { DEG, norm, cross, dot, scale } from './math.js';
 /** yaw: degrees from the front, + = to the right in the picture; pitch: up; w, h, far in metres; power: light on a surface that faces the lamp, 1 = white comes out white; tint: colour. */
 export const LAMPS = [
   { name: 'main', yaw: -44, pitch: 43, w: 1.25, h: 2.1, far: 1.3, power: 1, tint: [1.0, 1.0, .945], parts: 2 },
   { name: 'side', yaw: 87, pitch: 15, w: 3.6, h: 2.4, far: 1.7, power: .13, tint: [.985, 1, 1.035], parts: 0 },
-  { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .42, tint: [.99, 1, 1.02], parts: 1 }];
+  { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .42, tint: [.99, 1, 1.02], parts: 1 },
+  { name: 'card', yaw: 14, pitch: -36, w: 1.7, h: 1.0, far: 1.0, power: .15, tint: [1.02, 1, .97], parts: 0 }]; // not his: the white card photographers lay in front of a face so that eye sockets and chin do not go black
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
 const EXPOSE = (y = .32) => 1.3 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
 /** The same camera in a room: more contrast and quieter colours than the bare film curve, which leaves skin flat and orange in light from all sides. */

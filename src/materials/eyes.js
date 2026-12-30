@@ -60,7 +60,7 @@ void surface(inout Out o){
  float rho=length(q.xy),nz=ign(gl_FragCoord.xy,uTime.z),NoV=saturate(dot(N,V))+1e-3,front=step(0.,q.z);vec2 dir=q.xy/max(rho,1e-3);float flip=uPart==0?1.:-1.;
  float wob=.10*sin(dir.x*5.+dir.y*3.+uWet.z)+.07*sin(dir.y*9.-dir.x*4.),RL=uWet.y-.12+wob,lim=mix(1.,smoothstep(RL-.38-pxm*.6,RL+.42+pxm*.6,rho),front);
  // ---- lighting shared by all parts
- float gapAO=lidAO(h),sao=screenAO(gl_FragCoord.xy),ao=gapAO*mix(1.,sao,.45);vec2 gp=lidGap(h);
+ float gapAO=lidAO(h),sao=screenAO(gl_FragCoord.xy),ao=mix(gapAO,sqrt(gapAO),.55)*mix(1.,sao,.45);vec2 gp=lidGap(h);
 #ifdef PICTURE
  if(kind<.5){gp=max(gp,vec2(2.2,1.5));ao=max(ao,.6);} /* for a 3D file the eyeball is painted once and then turns: what the lids shade now must not come along as a dark stain */
 #endif
@@ -73,9 +73,9 @@ void surface(inout Out o){
  // ---- sclera
  float th=atan(rho,q.z);vec2 su=.5+.5*vec2(dir.x*flip,dir.y)*th/1.7453293;float ls=log2(max(pxm*40.2/max(NoV,.25),1e-3));vec3 S=textureLod(tSclera,su,ls).rgb;float red=uToneC.w;
  float corner=smoothstep(.56,1.2,th+.10*(S.g-.3)),can=length(h-uCan.xyz),plica=1.-smoothstep(2.6,6.2,can+1.2*(S.g-.4));
- float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.780,.715,.660),vec3(.500,.405,.315),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
+ float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.830,.770,.720),vec3(.500,.405,.315),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
  sa*=mix(vec3(.50,.52,.55),vec3(1),smoothstep(RL-.1,RL+1.9,rho));sa=mix(sa,uFlesh*vec3(1.05,1.1,1.1),plica*.85);
- sa*=mix(h.x*flip>0.?.78:.88,1.,smoothstep(.48,.94,h.z/length(h)));/* a ball: it turns away towards the corners, more so at the temple */
+ sa*=mix(h.x*flip>0.?.88:.95,1.,smoothstep(.48,.94,h.z/length(h)));/* a ball: it turns away towards the corners, more so at the temple */
  o.albedo=sa;o.diffuse=D*lim;o.sss=lim>.01?.38*lim:0.;
  // ---- iris seen through the cornea
  vec3 iris=vec3(0);
@@ -110,6 +110,8 @@ void surface(inout Out o){
  for(int i=0;i<min(lightCount(),2);i++)if(uLCol[i].w>.5){vec3 l=uLamp[i].xyz;float rad=uLamp[i].w,ed=max(rough*rough*2.2,crv*.7)+.006;vec3 t=normalize(cross(vec3(0,1,.001),l)),b=cross(l,t);vec2 a=abs(vec2(dot(Rf,t),dot(Rf,b)));float z=dot(Rf,l);
    float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*spot*sh[i]/(4.*sq(rad+ed*.6)));}
  if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.02+crv*.35)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,mix(length(a),sqrt(sqrt(dot(p,p))),.1))*(.86+.22*a.y)*spot*(1.-eyeW));}}
+ /* the lit chest, table or wall below the camera mirrors dimly in the lower half of the cornea: without it an eye looks dry */
+ if(kind<.5){vec3 d=normalize(vec3(.04,-.40,1.));float z=dot(Rl,d);if(z>.2){vec2 a=vec2(Rl.x-d.x*z,(Rl.y-d.y*z)*1.5)/z;float k=smoothstep(.30,.20,length(a));sp+=luma(D0)*vec3(.92,.97,1.)*k*1.5*vis*(1.-eyeW);}}
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
  float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.64,.56,.53),vec3(1),und)*mix(vec3(.76,.68,.65),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
@@ -237,7 +239,7 @@ export async function create(engine) {
     name: 'eyes', vertex: VS, fragment: FS, cull: false,
     uniforms(eng, pass) {
       refresh(); const u = { tIris, tSclera, tLight }; if (pass !== 'SHADE') return u; const p = eng.params.eyes, t = irisTones(p.color), D = Math.PI / 180, lamp = [], add = l => { const y = l.yaw * D, q = l.pitch * D; lamp.push(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q), Math.tan(l.size * D)); }; if (eng.params.key.on) add(eng.params.key); if (eng.params.rim.on) add(eng.params.rim); while (lamp.length < 8) lamp.push(0, 0, 1, .1);
-      const breathe = 1 + .012 * Math.sin(eng.time * 1.7) + .008 * Math.sin(eng.time * 4.1 + 1), tone = eng.skin?.look?.mean || look || [.36, .22, .15]; u.uToneA = [...t[0], (pupil ?? 2.1) * breathe]; u.uToneB = [...t[1], Math.min(1, Math.max(0, +p.ring || 0))]; u.uToneC = [...t[2], Math.min(1, Math.max(0, +p.redness || 0))]; u.uLamp = lamp; u.uFlesh = [.20 + .68 * tone[0], .135 + .66 * tone[1], .130 + .70 * tone[2]]; u.uSkinTone = tone; return u;
+      const breathe = 1 + .012 * Math.sin(eng.time * 1.7) + .008 * Math.sin(eng.time * 4.1 + 1), tone = eng.skin?.look?.mean || look || [.36, .22, .15]; u.uToneA = [...t[0], (pupil ?? 2.1) * breathe]; u.uToneB = [...t[1], Math.min(1, Math.max(0, +p.ring || 0))]; u.uToneC = [...t[2], Math.min(1, Math.max(0, +p.redness || 0))]; u.uLamp = lamp; u.uFlesh = [.21 + .68 * tone[0], .165 + .66 * tone[1], .160 + .70 * tone[2]]; u.uSkinTone = tone; return u;
     },
     draw(eng, p, pass) {
       const P = eng.params.eyes; p.set({ uBox: eng.env.cur.meta.lamps ? 1 : 0 }); p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
