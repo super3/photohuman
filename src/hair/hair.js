@@ -47,7 +47,7 @@ export function uniformsOf(P, kind, skin = .2) {
 const seen = sa => sa.map(x => Math.exp(-sqrt(x) * 5.89));
 function underColor(P, kind) {
   const { uPig: [eu, ph, grey], uDye: d } = uniformsOf(P, kind), clear = [.0082, .0086, .0101], mixDye = (sa, w) => sa.map((x, i) => x + (d[i] - x) * d[3] * w); const dark = seen(mixDye([.419 * eu + .187 * ph + .0082, .697 * eu + .4 * ph + .0086, 1.37 * eu + 1.05 * ph + .0101], 1)), light = seen(mixDye(clear, .8));
-  return { dark: dark.map(v => v * .62 + .004), light: light.map(v => v * .34), grey };
+  return { dark: dark.map(v => v * .62 + .004), light: light.map((v, i) => v * (kind === 1 ? [.20, .155, .125][i] : .34)) /* between white bristles one looks into their shadow on the skin */, grey };
 }
 /** Shading and level-of-detail numbers for one layer. want: strand width in pixels to aim for, minf: least share of strands drawn. params.strands 2 (ui/quality.js) draws up to twice as many, half as wide: softer hair without wiry single strands. */
 export function lookOf(P, L) {

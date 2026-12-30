@@ -3,11 +3,11 @@
 import { DEG, norm, cross, dot, scale } from './math.js';
 /** yaw: degrees from the front, + = to the right in the picture; pitch: up; w, h, far in metres; power: light on a surface that faces the lamp, 1 = white comes out white; tint: colour. */
 export const LAMPS = [
-  { name: 'main', yaw: -44, pitch: 43, w: 1.25, h: 2.1, far: 1.3, power: 1, tint: [.985, 1, 1.035], parts: 2 },
-  { name: 'side', yaw: 87, pitch: 15, w: 3.6, h: 2.4, far: 1.7, power: .10, tint: [.985, 1, 1.035], parts: 0 },
-  { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .5, tint: [.99, 1, 1.02], parts: 1 }];
+  { name: 'main', yaw: -44, pitch: 43, w: 1.25, h: 2.1, far: 1.3, power: 1, tint: [1.0, 1.0, .945], parts: 2 },
+  { name: 'side', yaw: 87, pitch: 15, w: 3.6, h: 2.4, far: 1.7, power: .13, tint: [.985, 1, 1.035], parts: 0 },
+  { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .42, tint: [.99, 1, 1.02], parts: 1 }];
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
-const EXPOSE = (y = .32) => 1.08 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
+const EXPOSE = (y = .32) => 1.3 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
 /** The same camera in a room: more contrast and quieter colours than the bare film curve, which leaves skin flat and orange in light from all sides. */
 export const CAMERA = { contrast: 1.25, saturation: .87, exposure: (y, light) => EXPOSE(y) * .87 * Math.min(1.6, Math.max(.85, Math.pow(.52 / light, .55))) /* light: how much of it reaches the face there */ };
 const ROOM = [[.0204, .0199, .0192], [.0329, .0345, .0378]].map(c => c.map(v => v * 1.05)); // radiance of the room in front of and behind the person
@@ -28,5 +28,5 @@ export function studio([w, h]) {
     const m = Math.max(...c), e = Math.ceil(Math.log2(m / 255)), i = (y * w + x) * 4; for (let j = 0; j < 3; j++) o[i + j] = Math.max(0, Math.min(255, c[j] / 2 ** e - .5)); o[i + 3] = e + 136;
   }
   const lights = parts.map(p => { const s = Math.hypot(...p.dir), { l } = p; return { dir: scale(p.dir, 1 / s), irr: p.irr, rad: Math.atan(Math.sqrt(l.w * l.h / l.parts / Math.PI) / l.far) }; });
-  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: EXPOSE, contrast: 1.3, wall: [.0160, .0164, .0179], pool: 1.9 };
+  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: EXPOSE, contrast: 1.27, saturation: .95, wall: [.0160, .0164, .0179], pool: 1.9 };
 }
