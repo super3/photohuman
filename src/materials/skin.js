@@ -44,10 +44,20 @@ void main(){if(uHas<0.){float s=0.;for(int i=0;i<1600;i++)s+=abs(own(vec2(.28+.4
  o=texture(tWrk,vUV);o.a=mix(o.a,.5+h*(1.-.35*eye),uHas);o.b=mix(o.b,.5+h*.5,uHas*eye);}`;
 /* The pictures of tools/bake_fine.py -> what the skin shader reads. Layers of tFine: 0 pored skin and 1 the net of fine lines, each xy slope *.5+.5, z how dark a pore or furrow is, w squared slope (mips of it tell what roughness was averaged away); 2 unevenness of brown, red and shine; 3 where what lies (skin_lines, never filtered). Layer 4 = the lips: slope in shares of LIPMM, depth of a groove, squared slope. */
 const FINE = 512, LIP = [.434, .437, .132, .075], LIPMM = .6; // window of the lips: u, v, width, height
+/* Layer 5, "regions", is worked out here: how much more blood (x) and brown (y) than in the cheek the skin has at each place of a face, as amounts for blood() and melanin(), and how both vary over a few millimetres (z, w). The shares of blood, melanin and oxygen per region are those of "Nobody" by Ediz Ege Mercan (renk.ts, table TEN; MIT License, see docs/CREDITS.md), turned into amounts with that project's two-layer model of skin. All *.5+.5 */
 const FS_FINE = `out vec4 o;uniform sampler2D tIn;uniform int uLayer;
+float hs(vec2 p){uvec2 q=uvec2(ivec2(p)+4096)*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;n^=n>>15;n*=2798796415u;return float(n>>8)/16777216.;}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}
+float bl(vec2 p,vec2 c,vec2 r){vec2 d=(vec2(abs(p.x-.5),p.y)-c)/r;return exp(-dot(d,d));}
+vec4 regions(vec2 p){ /* p: head UV, rows from the top; both halves of a face are alike, their blotches are not */
+ float tip=bl(p,vec2(0,.455),vec2(.030,.032)),ala=bl(p,vec2(.045,.472),vec2(.020,.020)),ridge=bl(p,vec2(0,.405),vec2(.020,.045)),apple=bl(p,vec2(.112,.452),vec2(.058,.048)),bone=bl(p,vec2(.150,.405),vec2(.050,.030)),brow=bl(p,vec2(0,.250),vec2(.115,.060)),under=bl(p,vec2(.070,.402),vec2(.036,.014)),lid=bl(p,vec2(.070,.352),vec2(.034,.014)),chin=bl(p,vec2(0,.578),vec2(.045,.026)),fold=bl(p,vec2(.072,.500),vec2(.018,.030)),lipS=bl(p,vec2(0,.503),vec2(.045,.012));
+ vec2 e=(vec2(abs(p.x-.5),p.y)-vec2(.305,.395))/vec2(.055,.095);float ear=1.-smoothstep(.75,1.1,length(e));
+ float b=.42*max(tip,ala)+.24*ridge+.30*apple+.13*bone+.08*brow+.16*under+.12*lid+.10*chin+.12*fold-.05*lipS+.42*ear,m=.16*brow+.22*under+.16*lid+.10*ridge-.05*ear;
+ vec2 w=p+.006*vec2(vn(p*60.)-.5,vn(p*60.+7.)-.5);float n1=vn(w*38.+3.),n2=vn(w*83.+11.),n3=vn(w*170.+23.),n4=vn(w*vec2(330.,290.)+5.);float blot=(n1-.5)*.8+(n2-.5)*.9+(n3-.5)*.7+(n4-.5)*.5,brown=(vn(w*24.+41.)-.5)*.8+(vn(w*66.+17.)-.5)*.8+(vn(w*140.+29.)-.5)*.6;
+ float hot=.35+.9*max(max(tip,ala),max(apple,ear))+.4*bone+.35*chin+.25*brow;return vec4(b,m,blot*hot,brown);}
 vec4 at(int x,int y){ivec2 n=textureSize(tIn,0);return texelFetch(tIn,(ivec2(gl_FragCoord.xy)+ivec2(x,y)+n)%n,0);}
 float h(int x,int y){vec4 c=at(x,y);return uLayer==4?c.r*.32-.24:(uLayer==0?c.r:c.g)*.24-.17;} /* mm */
-void main(){if(uLayer==3){ivec2 p=ivec2(gl_FragCoord.xy);o=all(lessThan(p,textureSize(tIn,0)))?texelFetch(tIn,p,0):vec4(0);return;}if(uLayer==2){o=vec4(at(0,0).b,at(197,311).b,at(358,145).b,1);return;}
+void main(){if(uLayer==5){o=clamp(regions(vec2(gl_FragCoord.x,gl_FragCoord.y)/vec2(${FINE}))*.5+.5,0.,1.);return;}if(uLayer==3){ivec2 p=ivec2(gl_FragCoord.xy);o=all(lessThan(p,textureSize(tIn,0)))?texelFetch(tIn,p,0):vec4(0);return;}if(uLayer==2){o=vec4(at(0,0).b,at(197,311).b,at(358,145).b,1);return;}
  vec2 s=vec2(h(1,0)-h(-1,0),h(0,1)-h(0,-1))*.5;float d=-h(0,0);if(uLayer==4){s*=vec2(textureSize(tIn,0))*vec2(1,-1)/vec2(${LIP[2] * LIPMM * 1e3},${LIP[3] * LIPMM * 1e3});d=clamp(d/.12,0.,1.);}else{s*=${FINE / 16}.;d=pow(clamp((d-.012)/.09,0.,1.),1.1);}
  o=vec4(clamp(s*.5+.5,0.,1.),d,min(dot(s,s),1.));}`;
 /* Average colours at a few places of the albedo: 0-3 lips, 4-7 skin around them and cheeks, 8-15 along the neck rim. */
@@ -67,7 +77,7 @@ void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geo
 const FS = `in vec3 vRest;in vec4 vA,vB,vW;in float vLift; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
 uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tLips,tWrk,tBody,tUnder;uniform sampler2DArray tFine;
 uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
-uniform vec3 uLipC,uMean,uLipM;uniform vec4 uTry;uniform vec4 uStub;uniform float uUnder;
+uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
 uniform sampler2D tInk;uniform float uInk;uniform vec4 uInkBox; /* tattoos, src/tattoo.js */
 ${CLAY}${LIPS}
 const vec4 WIN=vec4(.2,.6,.36,.6); /* wrinkle window: u0, du, v0, dv */
@@ -158,7 +168,7 @@ void surface(inout Out o){
  oil=saturate(oil+(un.z*.14-dent*.8)*skinny); /* pores do not shine, and the skin between them is not evenly greasy */
  vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.7)*relOn),Nr=normalize(Ng-(gR*.62+gF*.35)*relOn);
  float bv=dot(Ns,V);if(bv<.04)Ns=normalize(Ns+V*(.04-bv));
- float film_=mix(uTry.x,1.,smoothstep(.12,.45,length(gR)))*skinny+1.-skinny;vec3 Nn=normalize(Ng-(gR+gF)*film_*relOn),Nw=normalize(Ng-(gR+gF)*mix(1.,uTry.y,skinny)*relOn);bv=dot(Nn,V);if(bv<.04)Nn=normalize(Nn+V*(.04-bv));bv=dot(Nw,V);if(bv<.04)Nw=normalize(Nw+V*(.04-bv)); /* two lobes, two surfaces: the sharp one is the film of oil that follows every pore, the wide one the scatter of the horny layer, which sees them blurred */
+ float film_=mix(1.6,1.,smoothstep(.12,.45,length(gR)))*skinny+1.-skinny;vec3 Nn=normalize(Ng-(gR+gF)*film_*relOn),Nw=normalize(Ng-(gR+gF)*mix(1.,.6,skinny)*relOn);bv=dot(Nn,V);if(bv<.04)Nn=normalize(Nn+V*(.04-bv));bv=dot(Nw,V);if(bv<.04)Nw=normalize(Nw+V*(.04-bv)); /* two lobes, two surfaces: the sharp one is the film of oil that follows every pore, the wide one the scatter of the horny layer, which sees them blurred */
  var=(var+fs.y*.5*pore*pore/max(own*own,1.)+li.w)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
  float cavity=clamp(1.+min(cav,.12)*1.6-dent*.6-li.z*.22,.45,1.1);
  vec3 Nc=normalize(Ng-(gR*1.5+gF*(.4+.4/lift))*relOn);float dq=cavity+li.z*.14,dig=mix(1.,dq*(dq+dent*.45),relOn); /* a sculptor's emphasis: lines have to read without colour. Pores and the grooves of the lips less so, squared they would be black specks and stitches */
@@ -166,11 +176,13 @@ void surface(inout Out o){
  /* ---- colour ---- */
  vec3 alb,rim=textureLod(tAlb,TUV(vec2(su,.062)),5.).rgb;float edge=head?1.-smoothstep(.0,.05,rimD):1.;
  if(head)alb=mix(uLayB.y<.26?noBrows(texture(tAlb,TUV(vUV)).rgb,TUV(vUV)):texture(tAlb,TUV(vUV)).rgb,rim,1.-smoothstep(.0,.012,rimD));else alb=mix(rim,uMean,smoothstep(.0,.13,rimD)*.9);
+ if(head){vec3 low=textureLod(tAlb,TUV(vUV),4.6).rgb;float r=luma(alb)/max(luma(low),.004);alb=mix(alb,low*mix(.92,1.,r),.8*smoothstep(.015,.09,-cav)*smoothstep(1.02,.78,r)*skinny*(1.-wetLid)*(1.-pit)*(1.-.4*lid)*reach);} /* a photo shows a line in the skin dark because light does not get into it; the relief does that here already, and twice would look like a line drawn with a pen */
  vec3 p3=vRest;float n1=vnoise(p3*46.),n2=vnoise(p3*vec3(150.,120.,150.)+9.),n3=vnoise(p3*17.+3.);float uneven=mix(.35,.26,edge),plain=uS2.z;
  float mask=1.-uS2.w*.45; /* blood shows less through dark skin */
  float hb=((n1-.5)*.16+(n2-.5)*.13)*max(uneven,plain)+(head?0.:(n3-.5)*.03*smoothstep(.0,.05,rimD)),ml=((n3-.5)*(head?.10:mix(.10,.05,smoothstep(.0,.05,rimD)))+(n2-.5)*.05)*max(uneven,plain);
  hb+=vB.y*(.34*plain+1.0*uS2.y+.12*uS0.y)-.05*plain;
  {float a=1.3*skinny*mix(.8,1.2,saturate(own-.6));hb+=un.y*.10*a+dent*.35;ml+=un.x*.06*a+dent*.30;hb+=li.z*.28;} /* fine unevenness between the pores, which are darker and browner; grooves of the lips are redder */
+ if(head){vec4 rg=texture(tFine,vec3(TUV(vUV),4))*2.-1.;rg*=skinny*(1.-wetLid)*(1.-pit)*reach;float worn=mix(.7,1.25,smoothstep(.8,1.3,own));hb+=rg.x*.42+rg.z*.21*worn;ml+=rg.y*.42+rg.w*.09*worn;}
  if(head){hb+=plain*lid*.10;ml+=plain*lid*.10;alb=mix(alb,alb*vec3(.90,.64,.66),lips*plain);}
  else{hb+=B.b*.30;ml+=.05*(1.-smoothstep(1.1,1.3,vRest.y))*smoothstep(.1,.2,rimD);}
  float smile=vUV.x>.5?uExprB.x:uExprB.y,flush=vB.y*smile*.16+clamp(uExprB.z,0.,1.)*vB.y*.10-bump*.5;
@@ -194,7 +206,7 @@ void surface(inout Out o){
  /* ---- surface response ---- */
  float shine=uS0.w,wet=max(wetLid*.9,max(sock,inner*.3));float rough=head?mix(.50,.35,oil):.50;rough=mix(rough,.44,M1.b);rough=mix(rough,.40,lid*.5);rough=mix(rough,mix(.47,.22,uS3.z),lips);rough=mix(rough,.24,wet*.8);rough=mix(rough,.26,nail);rough=mix(rough,.58,root.a*.8);
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
- float oily=smoothstep(.1,.9,oil),a_=mix(rough*rough,(.276-(shine-1.)*.06)*(1.+(n2-.5)*.2),skinny*uTry.w*(1.-root.a)),a1=sqrt(min(sq(a_+.16*skinny*uTry.w)+var,.55)),a2=sqrt(min(sq(a_*mix(.38,.92-.27*oily,skinny*uTry.w))+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=mix(.18+.20*oil+.25*max(lips*.7,wet),mix(.34+.3*oil,.8,oily),skinny*uTry.w);float F0=mix(mix(.028,.036,oil),.028*(.8+.4*oil)*1.15*uTry.z,skinny*uTry.w)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.);
+ float oily=smoothstep(.1,.9,oil),a_=mix(rough*rough,(.276-(shine-1.)*.06)*(1.+(n2-.5)*.2),skinny*(1.-root.a)),a1=sqrt(min(sq(a_+.16*skinny)+var,.55)),a2=sqrt(min(sq(a_*mix(.38,.92-.27*oily,skinny))+var*.5,.55)),rA=sqrt(a1),rB=sqrt(a2),mixB=mix(.18+.20*oil+.25*max(lips*.7,wet),mix(.34+.3*oil,.8,oily),skinny);float F0=mix(mix(.028,.036,oil),.028*(.8+.4*oil)*1.15*1.7,skinny)*mix(1.,1.35,uS3.z*lips);float level=mix(.80,1.,max(oil,max(lips,wet)))*(shine<1.?mix(.35,1.,shine):1.);
  float NoV=saturate(dot(Ns,V))+1e-3,NoVg=saturate(dot(Ng,V));float NVn=saturate(dot(Nn,V))+1e-3,NVw=saturate(dot(Nw,V))+1e-3;vec2 e1=envBRDF(rA,NVw),e2=envBRDF(rB,NVn);
  float open_=mix(M1.a,1.,vLift*.94),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
  vec3 chestN=normalize(vec3(0,.55,1)+mat3(uHeadM)[2]),up_=envDiffuse(chestN); /* light on the chest, which comes back up under the chin and jaw */
@@ -238,8 +250,8 @@ void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL
 
 /** Makes the two textures of the fine skin from the three pictures, which are not needed after that. */
 function fineTextures(gl, fine, lines, lips) {
-  const p = new Program(gl, 'skin fine', FULL_VS, FS_FINE), fb = gl.createFramebuffer(), make = (target, w, h, n) => { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex); n ? gl.texStorage3D(target, 10, gl.RGBA8, w, h, n) : gl.texStorage2D(target, 11, gl.RGBA8, w, h); return { tex, target, w, h }; }, tFine = make(gl.TEXTURE_2D_ARRAY, FINE, FINE, 4), tLips = make(gl.TEXTURE_2D, lips.w, lips.h);
-  [fine, fine, fine, lines, lips].forEach((tIn, i) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); i < 4 ? gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tFine.tex, 0, i) : gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tLips.tex, 0); fullscreen(gl, p, { fb, w: i < 4 ? FINE : lips.w, h: i < 4 ? FINE : lips.h }, { tIn, uLayer: i }); });
+  const p = new Program(gl, 'skin fine', FULL_VS, FS_FINE), fb = gl.createFramebuffer(), make = (target, w, h, n) => { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex); n ? gl.texStorage3D(target, 10, gl.RGBA8, w, h, n) : gl.texStorage2D(target, 11, gl.RGBA8, w, h); return { tex, target, w, h }; }, tFine = make(gl.TEXTURE_2D_ARRAY, FINE, FINE, 5), tLips = make(gl.TEXTURE_2D, lips.w, lips.h);
+  [fine, fine, fine, lines, lips, fine].forEach((tIn, n) => { const i = n === 5 ? 4 : n === 4 ? 9 : n; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); i < 5 ? gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tFine.tex, 0, i) : gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tLips.tex, 0); fullscreen(gl, p, { fb, w: i < 5 ? FINE : lips.w, h: i < 5 ? FINE : lips.h }, { tIn, uLayer: n }); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); for (const t of [fine, lines, lips]) freeTex(gl, t); sampling(gl, tFine, { filter: 'mip', wrap: 'repeat', aniso: 4 }); sampling(gl, tLips, { filter: 'mip', aniso: 4 }); return { tFine, tLips };
 }
 
@@ -267,7 +279,7 @@ export async function create(engine) {
   const uniforms = (e, pass) => {
     if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
     const arm = e.human.jointIndex.left_arm * 3 + 1; /* the shoulder says how much higher the armpits of this person are than those of the template */
-    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], uLift: e.clothes?.worn.some(g => g.def.sleeveless) ? e.clothes.still ? [1, 1] /* a 3D file: its arms may go anywhere */ : lift(e.human) : [0, 0], ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uTry: e.params.try || engine.params.try || [1.6, .6, 1.7, 1], uLipC: hexLinear(s.lipColor), uStub: [...hexLinear(s.stubbleColor), s.scalp * Math.min(1, engine.params.layers.hair)], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], uLift: e.clothes?.worn.some(g => g.def.sleeveless) ? e.clothes.still ? [1, 1] /* a 3D file: its arms may go anywhere */ : lift(e.human) : [0, 0], ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: hexLinear(s.lipColor), uStub: [...hexLinear(s.stubbleColor), s.scalp * Math.min(1, engine.params.layers.hair)], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };

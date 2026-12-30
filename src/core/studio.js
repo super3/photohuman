@@ -7,7 +7,7 @@ export const LAMPS = [
   { name: 'side', yaw: 87, pitch: 15, w: 3.6, h: 2.4, far: 1.7, power: .13, tint: [.985, 1, 1.035], parts: 0 },
   { name: 'strip', yaw: 129, pitch: 27, w: .3, h: 1.4, far: 1.4, power: .3, tint: [.99, 1, 1.02], parts: 1 }];
 /** A photographer sets the exposure for the face: darker skin gets more light into the camera, though it stays darker. y: brightness of the skin's own colour. */
-const EXPOSE = (y = .32) => .95 * Math.min(1.8, Math.max(1, Math.pow(.32 / Math.max(y, .02), .4)));
+const EXPOSE = (y = .32) => 1.24 * Math.min(1.5, Math.max(1, Math.pow(.32 / Math.max(y, .02), .23)));
 const ROOM = [[.0204, .0199, .0192], [.0329, .0345, .0378]].map(c => c.map(v => v * 1.05)); // radiance of the room in front of and behind the person
 /** Light of a rectangle w x h at distance d straight ahead, per radiance. */
 const facing = (w, h, d) => { const x = w / 2 / d, y = h / 2 / d, p = Math.sqrt(1 + x * x), q = Math.sqrt(1 + y * y); return 2 * (x / p * Math.atan(y / p) + y / q * Math.atan(x / q)); };
@@ -26,5 +26,5 @@ export function studio([w, h]) {
     const m = Math.max(...c), e = Math.ceil(Math.log2(m / 255)), i = (y * w + x) * 4; for (let j = 0; j < 3; j++) o[i + j] = Math.max(0, Math.min(255, c[j] / 2 ** e - .5)); o[i + 3] = e + 136;
   }
   const lights = parts.map(p => { const s = Math.hypot(...p.dir), { l } = p; return { dir: scale(p.dir, 1 / s), irr: p.irr, rad: Math.atan(Math.sqrt(l.w * l.h / l.parts / Math.PI) / l.far) }; });
-  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, exposure: EXPOSE, contrast: 1.3, wall: [.0215, .0232, .0262] };
+  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, exposure: EXPOSE, contrast: 1.3, wall: [.0172, .0186, .0210] };
 }
