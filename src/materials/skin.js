@@ -195,7 +195,7 @@ void surface(inout Out o){
  float hb=((n1-.5)*.16+(n2-.5)*.13)*max(uneven,plain)+(head?0.:(n3-.5)*.03*smoothstep(.0,.05,rimD)),ml=((n3-.5)*(head?.10:mix(.10,.05,smoothstep(.0,.05,rimD)))+(n2-.5)*.05)*max(uneven,plain);
  hb+=vB.y*(.34*plain+1.0*uS2.y+.12*uS0.y)-.05*plain;
  {float a=1.3*skinny*mix(.8,1.2,saturate(own-.6));hb+=un.y*.10*a+dent*.35;ml+=un.x*.06*a+dent*.30;hb+=li.z*.28;float r=(cel.x-.18*step(.001,cel.x))*.38+cel.y*.6-cel.w*.45;ml+=r*.55*uCell.z;hb+=r*.75*uCell.z;} /* fine unevenness between the pores, which are darker and browner; grooves of the lips are redder */
- if(head){vec4 rg=texture(tFine,vec3(TUV(vUV),4))*2.-1.;rg*=skinny*(1.-wetLid)*(1.-pit)*reach;float worn=mix(.7,1.25,smoothstep(.8,1.3,own));hb+=rg.x*.42+rg.z*.21*worn;ml+=rg.y*.42+rg.w*.09*worn;}
+ if(head){vec4 rg=texture(tFine,vec3(TUV(vUV),4))*2.-1.;rg*=skinny*(1.-wetLid)*(1.-pit)*reach;float worn=mix(.35,1.25,smoothstep(.7,1.3,own));hb+=rg.x*.42+rg.z*.21*worn;ml+=rg.y*.42+rg.w*.09*worn;}
  /* skin is mottled everywhere, as in "Nobody" (deri_renk): patches of 12, 5 and 2 mm with more or less blood and brown. The photo brings its own on the face, the rest of the head, the neck and the body are otherwise one flat colour */
  {vec2 q=vec2(abs(hq.x-.5),1.-hq.y);float shown=head?smoothstep(.30,.20,q.x)*smoothstep(.15,.25,q.y)*smoothstep(.72,.60,q.y):0.,amt=mix(1.,.45,shown)*(head?1.:mix(1.,.6,smoothstep(.0,.05,rimD)))*skinny*(1.-wetLid)*(1.-palm)*(1.-nail)*(1.-far_*.5),m1=vnoise(p3*84.+1.7),m2=vnoise(p3*210.+4.3),m3=vnoise(p3*520.+8.1),m4=vnoise(p3*130.+13.),m5=vnoise(p3*340.+21.);
   hb+=((m1-.5)*.62+(m2-.5)*.46+(m3-.5)*.34)*amt*uMott.x;ml+=((m4-.5)*.34+(m5-.5)*.30+max(m3*m5-.42,0.)*.6)*amt*uMott.y;}
@@ -313,7 +313,7 @@ export async function create(engine) {
   const range = (key, label, min, max, group, hint, step = .01) => ({ tab: 'Skin', group, key: 'skin.' + key, label, type: 'range', min, max, step, hint });
   const self = {
     material, look, ink, textures: T, lineGain: 1.4, foldGain: 1.4,
-    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); const old = clamp(((p?.age || 35) - 35) / 30, 0, 1); look.mottled = .20 + .38 * old; look.rough = 1.15 + .85 * old + .2 * look.melanin; look.tall = .62 + .3 * old + .2 * look.melanin; look.celled = .18 + .40 * old + .35 * look.melanin; /* skin gets patchier with the years, and dark skin shows its fine pattern more */ },
+    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); const old = clamp(((p?.age || 35) - 35) / 30, 0, 1); look.mottled = .13 + .45 * old; look.rough = 1.15 + .85 * old + .2 * look.melanin; look.tall = .62 + .3 * old + .2 * look.melanin; look.celled = .18 + .40 * old + .35 * look.melanin; /* skin gets patchier with the years, and dark skin shows its fine pattern more */ },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); T.tInk = ink.tex || none; T.uInk = ink.tex ? 1 : 0; T.uInkBox = ink.box; },
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
