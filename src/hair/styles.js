@@ -32,7 +32,7 @@ export const SCALP = {
 };
 export const BEARD = {
   none: null,
-  stubble: { name: 'Stubble', len: [.0014, .0011, .0012], area: 'full', lift: .5, r: 0, adv: 1, per: 135, K: 4, w: 60, coh: 0, tuft: [.003, 0], frizz: .1 },
+  stubble: { name: 'Stubble', len: [.0014, .0011, .0012], area: 'full', lift: .5, r: 0, adv: 1, per: 190, K: 4, w: 44, coh: 0, tuft: [.003, 0], frizz: .1 },
   short: { name: 'Short beard', len: [.0165, .0095, .0095], area: 'full', lift: .6, r: .00125, adv: .66, flat: .7, per: 165, K: 12, w: 80, coh: .2, tuft: [.003, .16], frizz: .6 },
   full: { name: 'Full beard', len: [.044, .026, .019], area: 'full', lift: .6, r: .0034, adv: .9, per: 135, K: 16, w: 80, coh: .6, tuft: [.006, .5], frizz: .36 },
   goatee: { name: 'Goatee', len: [.017, .009, .0095], area: 'goatee', lift: .55, r: .0022, adv: .85, per: 150, K: 12, w: 82, coh: .3, tuft: [.004, .35], frizz: .4 },
