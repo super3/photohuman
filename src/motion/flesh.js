@@ -72,10 +72,18 @@ export class Flesh {
 // ---- which skin takes part ----
 const PLACE = REGIONS.map(({ name }) => REGIONS.findIndex(r => r.name === name.replace(/^left|^right/, s => s === 'left' ? 'right' : 'left')));   // the region on the other side
 /** assets/anatomy/flesh.bin (tools/motion/bake_flesh.py): for each vertex of the body two muscles with the lift each gives at full effort, in steps of the file, and two soft regions with their shares. */
-export function decode(buf, { nBody: n, a: { base, mirror } }) {
+export function decode(buf, human) {
+  const { nBody: n, a: { base, mirror } } = human;
   const b = new Uint8Array(buf), h = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + 12)), k = h[3]; if (h[0] !== 2 || h[1] !== n || b.length !== 12 + 8 * k) throw new Error('flesh.bin is made for another body'); const o = { g: new Uint8Array(n * 2), l: new Uint8Array(n * 2), region: new Uint8Array(n * 2), share: new Uint8Array(n * 2) }, was = new Uint8Array(8);
   for (let v = 0, i = 0; v < n; v++) { const r = mirror[v], x = base[v * 3], y = base[r * 3]; if (!(x > y || x === y && v <= r)) continue; for (let c = 0; c < 8; c++) was[c] += b[12 + c * k + i]; i++; for (const w of r === v ? [v] : [v, r]) { const s = w === v ? 0 : 1; for (let c = 0; c < 2; c++) { const p = w * 2 + c, q = c * 2; if (was[q] < 255) { o.g[p] = was[q] ^ s; o.l[p] = was[q + 1]; } if (was[4 + q] < 255) { o.region[p] = s ? PLACE[was[4 + q]] : was[4 + q]; o.share[p] = was[5 + q]; } } } }
-  return o;
+  return near(o, human);
+}
+/** The file was made for shoulders that stood further back (human.fore()). Where they press the skin in front of the armpits together, neighbours that are now close take part alike, or the smallest triangles would fold over. */
+function near(o, h) {
+  if (!h.fore) return o; const { nBody: n, a: { base: B, ring: R, mirror } } = h, G = h.fore().skin, close = new Set(), w = new Float64Array(n * 8), S = new Map(), get = (v, r) => S.get(v)?.[r] ?? (o.region[v * 2] === r ? o.share[v * 2] : 0) + (o.region[v * 2 + 1] === r ? o.share[v * 2 + 1] : 0);
+  for (let v = 0; v < n; v++) { let less = 1; for (let k = v * 8; k < v * 8 + 8; k++) { const j = R[k], x = B[v * 3] - B[j * 3], y = B[v * 3 + 1] - B[j * 3 + 1], z = B[v * 3 + 2] - B[j * 3 + 2], l = x * x + y * y + z * z, m = x * x + y * y + (z + G[v] - G[j]) ** 2; if (l < 1e-12) continue; w[k] = 1 / Math.max(m, 1e-7); less = Math.min(less, m / l); } if (less < .7) close.add(v).add(mirror[v]); }
+  for (let t = 0; t < 40; t++) for (const [v, a] of [...close].map(v => { let s = 0; const a = {}; for (let k = v * 8; k < v * 8 + 8; k++) s += w[k]; for (let c = v * 2; c < v * 2 + 2; c++) { const r = o.region[c]; if (r in a) continue; a[r] = 0; for (let k = v * 8; k < v * 8 + 8; k++) a[r] += w[k] / s * get(R[k], r); } return [v, a]; })) S.set(v, a);
+  for (const v of close) for (let c = v * 2; c < v * 2 + 2; c++) if (o.share[c]) o.share[c] = Math.round((S.get(v)[o.region[c]] + get(mirror[v], o.region[mirror[v] * 2 + c % 2])) / 2); return o;
 }
 /** Which way each point of the body is lifted: straight out, evened out a little so that folds do not send neighbours apart. */
 export function outwards({ nBody: n, a: { base: P, ring: R } }) {

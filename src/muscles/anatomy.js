@@ -41,7 +41,7 @@ export function places(an) {
   for (let i = 0, k = 0; k < an.n * 3; i += 4, k += 3) { let x = an.normal[k], y = an.normal[k + 1]; const z = an.normal[k + 2], l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; x /= l; y /= l; if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x >= 0 ? 1 : -1), (1 - Math.abs(x)) * (y >= 0 ? 1 : -1)]; o[i] = an.rest[k]; o[i + 1] = an.rest[k + 1]; o[i + 2] = an.rest[k + 2]; o[i + 3] = q(x) + 4096 * q(y); }
   return o;
 }
-const K = 8, R = 24, NEAR = .003, FOREARM = ['radius', 'ulna'];
+const K = 8, R = 24, NEAR = .0035, FOREARM = ['radius', 'ulna'];
 /** Bones that must not bend but do not simply follow one joint either: an.idx counts them behind the 70 joints and helpers. */
 export const STIFF = [{ name: 'left_humerus', of: 'left_arm' }, { name: 'right_humerus', of: 'right_arm' }, { name: 'left_patella', of: 'left_leg' }, { name: 'right_patella', of: 'right_leg' }, ...FOREARM.flatMap(b => ['left', 'right'].map(s => ({ name: s + '_' + b, of: s + '_elbow' })))];
 /** Their matrices for the present pose, 16 numbers each, column by column. Call after human.update() (it needs human.J) and give them to the shader behind uJ[70].
@@ -67,14 +67,14 @@ export function stiff(human, an, seat = .8, out = new Float32Array(STIFF.length 
   } return out;
 }
 /** What Fit needs of the human, as plain data that can be sent to a worker. */
-export const plain = h => ({ a: Object.fromEntries(['joints', 'joints2', 'ring', 'skinIdx', 'skinWgt', 'mirror', 'bodyDelta', 'bodyJoint', 'bodyJoint2', 'mixIdx', 'mixDelta'].map(k => [k, h.a[k]])), template: h.template, names: h.names, jointIndex: h.jointIndex, helpers: h.helpers.map(({ of }) => ({ of })), nBody: h.nBody, sliders: h.meta.bodySliders, mix: (h.meta.bodyMix || []).map(m => m.name) });
+export const plain = h => ({ a: Object.fromEntries(['joints', 'joints2', 'ring', 'skinIdx', 'skinWgt', 'mirror', 'bodyDelta', 'bodyJoint', 'bodyJoint2', 'mixIdx', 'mixDelta'].map(k => [k, h.a[k]])), template: h.template, fore: h.fore(), names: h.names, jointIndex: h.jointIndex, helpers: h.helpers.map(({ of }) => ({ of })), nBody: h.nBody, sliders: h.meta.bodySliders, mix: (h.meta.bodyMix || []).map(m => m.name) });
 /** The person as they stand now. */
 export const state = h => ({ rest: h.rest.slice(0, h.nBody * 3), joints: h.joints.slice(), amounts: h.meta.bodySliders.map(n => h.amount(n)), mixed: h.mixed() });
 export class Fit {
   /** human: plain(). Then bind() once, and run(state()) for every new shape. */
   constructor(human, an) { this.h = human; this.an = an; }
   *bind() {
-    const { h: human, an } = this, { a, template: B } = human, I = human.jointIndex, J = human.names, H = this.H = Uint16Array.from(an.meta.handles), nh = H.length, touch = [], tb = Uint8Array.from(atob(an.meta.touch), c => c.charCodeAt(0));
+    const { h: human, an } = this, { a, template: B, fore } = human, I = human.jointIndex, J = human.names, H = this.H = Uint16Array.from(an.meta.handles), nh = H.length, touch = [], tb = Uint8Array.from(atob(an.meta.touch), c => c.charCodeAt(0));
     for (let i = 0; i < human.nBody; i++) if (tb[i >> 3] >> (i & 7) & 1) touch.push(i); yield;
     const next = this.next = new Int16Array(J.length).fill(-1), link = (x, y) => { if (x in I && y in I) next[I[x]] = I[y]; };
     for (const s of ['left', 'right']) { for (const [x, y] of [['leg', 'knee'], ['knee', 'foot'], ['foot', 'toe_base'], ['shoulder', 'arm'], ['arm', 'elbow'], ['elbow', 'hand'], ['hand', 'hand_middle_1']]) link(`${s}_${x}`, `${s}_${y}`); for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (const i of [1, 2]) link(`${s}_hand_${f}_${i}`, `${s}_hand_${f}_${i + 1}`); }
@@ -96,8 +96,10 @@ export class Fit {
       const c = G(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 4, n4, .07, LA, i); far[i] = c ? Math.hypot(P[i * 3] - B[n4[0][0] * 3], P[i * 3 + 1] - B[n4[0][0] * 3 + 1], P[i * 3 + 2] - B[n4[0][0] * 3 + 2]) : 9; s = 0; for (let k = 0; k < c; k++) { const w = 1 / (Math.sqrt(n4[1][k]) + 1e-4) ** 2; this.nw[i * 4 + k] = w; s += w; } for (let k = 0; k < c; k++) { const v = n4[0][k]; this.nw[i * 4 + k] /= s; this.nv[i * 4 + k] = v; this.nv[(n + i) * 4 + k] = a.mirror[v]; this.nw[(n + i) * 4 + k] = this.nw[i * 4 + k]; }   // deeper than 7 cm: never near the skin, no weights
     }
     yield; this.d0 = new Float32Array(an.n); for (let i = 0; i < an.n; i++) this.d0[i] = this.nw[i * 4] && this._even(N0, i) && far[i % n] < .07 ? this._depth(B, N0, P, i) : -9; for (let i = 0; i < an.n; i++) if (this.d0[i] < (far[i % n] > .02 ? .4 * far[i % n] : 0)) this.d0[i] = -9;      // -9: the nearest skin looks in different directions, lies more beside than above, or is too far away: nothing is pressed there
+    // everybody's shoulders and arms are further forward than on the template the muscles were fitted to (human.js, fore()): muscles and bones go along with the skin around them, before anything else
+    const S = this.B = B.slice(), F = new Float32Array(nh); this.P = an.base.slice(); for (let i = 0; i < human.nBody; i++) S[i * 3 + 2] += fore.skin[i]; fore.joints.forEach((d, j) => { this.J0[j * 3 + 2] += d; }); for (let k = 0; k < nh * R; k++) F[k / R | 0] += this.hw[k] * fore.skin[this.hv[k]]; for (let k = 0; k < an.n * K; k++) this.P[(k / K | 0) * 3 + 2] += bw[k] * F[bi[k]];
     // what each slider does to the skin beyond moving the bones
-    this.fat = []; for (let s = 0; s < human.sliders.length; s++) { yield; const V = new Float32Array(B.length), Q = this.J0.slice(), o = s * human.nBody * 3; for (let i = 0; i < V.length; i++) V[i] = B[i] + a.bodyDelta[o + i]; for (let i = 0; i < 48; i++) Q[i] += a.bodyJoint[s * 48 + i]; for (let i = 48; i < Q.length; i++) Q[i] += a.bodyJoint2[s * (Q.length - 48) + i - 48]; this.fat.push(this._rest(V, Q)); }
+    this.fat = []; for (let s = 0; s < human.sliders.length; s++) { yield; const V = new Float32Array(B.length), Q = this.J0.slice(), o = s * human.nBody * 3; for (let i = 0; i < V.length; i++) V[i] = S[i] + a.bodyDelta[o + i]; for (let i = 0; i < 48; i++) Q[i] += a.bodyJoint[s * 48 + i]; for (let i = 48; i < Q.length; i++) Q[i] += a.bodyJoint2[s * (Q.length - 48) + i - 48]; this.fat.push(this._rest(V, Q)); }
     this.E = new Float32Array(nh * 3); this.d = new Float32Array(an.n); this.need = new Float32Array(human.nBody); this.more = new Float32Array(human.nBody); a.bodyDelta = a.bodyJoint = a.bodyJoint2 = null; // several MB that are not needed again
   }
   _normals(P) { const { a, nBody } = this.h, r = a.ring, N = new Float32Array(nBody * 3); for (let i = 0; i < nBody; i++) { const o = i * 3; let x = 0, y = 0, z = 0; for (let k = 0; k < 8; k++) { const p = r[i * 8 + k] * 3, q = r[i * 8 + (k + 1 & 7)] * 3, ax = P[p] - P[o], ay = P[p + 1] - P[o + 1], az = P[p + 2] - P[o + 2], bx = P[q] - P[o], by = P[q + 1] - P[o + 1], bz = P[q + 2] - P[o + 2]; x += ay * bz - az * by; y += az * bx - ax * bz; z += ax * by - ay * bx; } const l = Math.hypot(x, y, z) || 1; N[o] = x / l; N[o + 1] = y / l; N[o + 2] = z / l; } return N; }
@@ -120,13 +122,13 @@ export class Fit {
   }
   /** What the skin at the handles does beyond following the bones. */
   _rest(P, J1) {
-    const T = this._segments(J1), { a, template: B } = this.h, nh = this.H.length, E = new Float32Array(nh * 3);
+    const T = this._segments(J1), { a } = this.h, { B } = this, nh = this.H.length, E = new Float32Array(nh * 3);
     for (let h = 0; h < nh; h++) for (let k = h * R; k < h * R + R; k++) { const w = this.hw[k]; if (!w) continue; const v = this.hv[k]; let s = 0; for (let c = 0; c < 4; c++) s += a.skinWgt[v * 4 + c]; for (let r = 0; r < 3; r++) { let q = 0; for (let c = 0; c < 4; c++) { const g = a.skinWgt[v * 4 + c]; if (g) { const o = a.skinIdx[v * 4 + c] * 12 + r * 4; q += g / s * (T[o] * B[v * 3] + T[o + 1] * B[v * 3 + 1] + T[o + 2] * B[v * 3 + 2] + T[o + 3]); } } E[h * 3 + r] += w * (P[v * 3 + r] - q); } }
     return E;
   }
   /** Moves everything into the person of `state`. Call when human.shapeVersion has changed. */
   *run({ rest: P, joints, amounts, mixed }) {
-    const { h: H, an, E } = this, N = this._normals(P), nh = this.H.length, M = an.meta, x = an.rest, B = an.base; E.set(this._rest(P, joints)); const T = this.T; yield;
+    const { h: H, an, E } = this, N = this._normals(P), nh = this.H.length, M = an.meta, x = an.rest, B = this.P; E.set(this._rest(P, joints)); const T = this.T; yield;
     H.sliders.forEach((n, s) => { const a = amounts[s]; if (!a) return; const D = this.fat[s], [out, inn] = M.give[n]; for (let k = 0; k < nh; k++) { const v = this.H[k] * 3, o = k * 3, g = 1 - (a * (D[o] * N[v] + D[o + 1] * N[v + 1] + D[o + 2] * N[v + 2]) > 0 ? out : inn); for (let i = 0; i < 3; i++) E[o + i] -= g * a * D[o + i]; } });
     const { mixIdx: I, mixDelta: D } = H.a; mixed.forEach((w, s) => { if (!w) return; const g = 1 - M.giveMix[H.mix[s]], full = new Float32Array(H.nBody); for (let i = 0; i < I.length; i++) full[I[i]] = w * D[s * I.length + i]; for (let k = 0; k < nh; k++) for (let q = k * R; q < k * R + R; q++) E[k * 3 + 2] -= g * this.hw[q] * full[this.hv[q]]; });
     for (let t = 0; t < 3; t++) { const Q = E.slice(); for (let i = 0; i < nh; i++) for (let r = 0; r < 3; r++) { let s = 0; for (let k = i * K; k < i * K + K; k++) s += Q[this.hn[k] * 3 + r]; E[i * 3 + r] = Q[i * 3 + r] / 2 + s / (2 * K); } }      // in creases neighbouring handles can move very differently; muscles must not tear there
