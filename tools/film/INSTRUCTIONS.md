@@ -11,15 +11,16 @@ Both are 1920x1080 at 30 frames a second.
 
 ## What is tested and what is not
 
-Tried on one machine with 4 cores: `run.mjs make`, single full size frames of the opening and the eyes, half size test frames of the comparison with their labels (Mei only), and half size test frames of most demo scenes.
+Tried on one machine with 4 cores: `run.mjs make`, single full size frames of the opening and the eyes, half size test frames of the comparison with their labels (Mei only), half size test frames of every demo scene, and `cut_demo.mjs` on twelve of them: titles, panel and cursor sit where they should.
 
 **Not tried yet:**
 
 - a complete render of either video, and `finish.mjs` (encoding, sound, posters, the search for jumps)
-- `cut_demo.mjs` on the new frames: titles, panel and cursor
 - the light of the demo with the new look (see "The light of the demo")
 - the comparison of Ingrid, Marco and Frank
 - these instructions from a fresh clone, and Node 24
+
+**Known to be wrong:** `run.mjs make`, run at commit `e98cb64`, gave the person made from Mei's photo short hair (`frenchcrop`) in place of her bob, so she has the wrong hair in the scenes `build` and `talk`. The cause is not known; it may be the unfinished work on the faces. Before the final render run `node run.mjs make --fresh` on the newest commit and look at her hair in a test frame. If it is still short, say so and stop: don't draw those scenes.
 
 So draw and look at the test frames before the final render, and mend what is wrong in this folder.
 
