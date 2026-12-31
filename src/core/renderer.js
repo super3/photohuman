@@ -27,7 +27,7 @@ const FRAME_FIELDS = [
   ['uExprA', 'vec4'], ['uExprB', 'vec4'],                           // wrinkle drivers: brow raise, brow lower, squint L, squint R | smile L, smile R, nose wrinkle, jaw open
 ];
 export const DEFAULTS = {
-  env: 'office', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .035, sharpen: .35,
+  env: 'studio', envYaw: 0, envIntensity: 1, exposure: 1, contrast: 1, saturation: 1, warmth: 0, bloom: .05, vignette: .1, grain: .022, sharpen: .7,
   aperture: 11, backdrop: 'room', backdropColor: [.032, .036, .042],
   key: { on: false, yaw: 40, pitch: 35, power: 2, size: 8, warm: .3 }, rim: { on: false, yaw: 205, pitch: 25, power: 3, size: 6, warm: 0 },
   scale: 1, strands: 1, sss: 1, aoOn: true, shadowSize: 1024, hairSamples: 4,
@@ -105,14 +105,14 @@ export class Engine {
     B.set('uVP', vp).set('uVPnj', photo ? vpnj : vpnj0).set('uPrevVP', this.prevVP || vpnj0).set('uView', view).set('uInvVP', M.invert(vp)); this.nextPrevVP = vpnj0; this.vp = vpnj0; this.eyePos = eye;
     B.set('uHeadM', H.head).set('uPrevHeadM', H.prevHead).set('uHairM', M.mul(this.hairVolume.matrix, M.invert(H.head)));
     this.pxPerM = h / (2 * Math.tan(fov / 2)); B.set('uCam', [...eye, this.pxPerM]).set('uRes', [w, h, 1 / w, 1 / h]).set('uJit', [2 * jx / w, 2 * jy / h, jx, jy]).set('uTime', [this.time, this.dt || .016, this.frameNo, photo ? photo.i : 0]);
-    const rot = this.env.rot(), I = P.envIntensity * (this.env.cur.meta.level || 1); B.set('uEnvRot', [rot[0], rot[1], I, this.env.maxMip]); const m = this.env.cur.meta; for (let i = 0; i < 9; i++) B.set('uSH', photo ? [0, 0, 0, 0] : [...m.sh[i], 0], i);
+    this.env.view = Math.atan2(eye[0] - tgt[0], eye[2] - tgt[2]); const rot = this.env.rot(), I = P.envIntensity * (this.env.cur.meta.level || 1); B.set('uEnvRot', [rot[0], rot[1], I, this.env.maxMip]); const m = this.env.cur.meta; for (let i = 0; i < 9; i++) B.set('uSH', photo ? [0, 0, 0, 0] : [...m.sh[i], 0], i);
     // lights: {dir, irr, rad, spec}
-    const user = [], add = l => { const y = (l.yaw) * M.DEG, p = l.pitch * M.DEG, k = l.power, wm = l.warm; user.push({ dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [k * (1 + .18 * wm), k, k * (1 - .42 * wm)], rad: l.size * M.DEG, spec: 1 }); }; if (P.key.on) add(P.key); if (P.rim.on) add(P.rim); this.lamps = user; this._ground(...centre, proj0, Math.tan(fov / 2), asp);
+    const user = [], add = l => { const y = (l.yaw) * M.DEG, p = l.pitch * M.DEG, k = l.power, wm = l.warm; user.push({ dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [k * (1 + .18 * wm), k, k * (1 - .42 * wm)], rad: l.size * M.DEG, spec: 1 }); }; if (P.key.on) add(P.key); if (P.rim.on) add(P.rim); this.lamps = user.slice(); const side = this.env.view, glow = (m.portrait || 0) * Math.max(this.env.onFace(), .3) * (1 - (P.key.on ? Math.min(1, P.key.power) : 0)); this.portrait = glow > .001 && { yaw: (side - .35 * Math.sin(side)) / M.DEG - 18, pitch: 27, power: glow * P.envIntensity, warm: .15, size: 25 }; const flag = l => { if (this.portrait) { const w = Math.min(1, Math.max(0, (Math.abs(l.dir[0] * Math.cos(side) - l.dir[2] * Math.sin(side)) - .25) / .55)), d = 1 - m.flag * w * w * (3 - 2 * w); l.irr = l.irr.map(x => x * d); } return l; }; if (this.portrait) add(this.portrait); /* a photographer's lamp beside the camera: daylight from the side alone leaves a face dull and flat. The user's own lamp takes its place */ this._ground(...centre, proj0, Math.tan(fov / 2), asp);
     let lights;
     if (photo) {
       const j = (l, q) => { const r = l.rad * Math.sqrt(M.halton(photo.i * 1 + 1, 11)), a = 2 * Math.PI * M.halton(photo.i + 1 + q * 37, 13), b = M.norm(M.cross(Math.abs(l.dir[1]) < .95 ? [0, 1, 0] : [1, 0, 0], l.dir)), t = M.cross(l.dir, b); return { ...l, dir: M.norm(M.add(l.dir, M.add(M.scale(b, Math.tan(r) * Math.cos(a)), M.scale(t, Math.tan(r) * Math.sin(a))))), rad: 0 }; };
-      lights = user.map(j); const n = 4 - lights.length; for (let k = 0; k < n; k++) { const q = photo.i * n + k; const s = this.env.sample((q * .7548776662466927 + .5) % 1, (q * .5698402909980532 + .5) % 1); lights.push({ dir: j({ dir: s.dir, rad: SOFT }, k + 1).dir, irr: s.rad.map(x => x * I / n), rad: 0, spec: 0 }); }
-    } else { const env = m.lights.map(l => ({ dir: this.env.toWorld(l.dir), irr: l.irr.map(x => x * I), rad: Math.max(l.rad, SOFT), spec: 0 })); lights = [...user, ...env].slice(0, 4); }
+      lights = user.map(j); const n = 4 - lights.length; for (let k = 0; k < n; k++) { const q = photo.i * n + k; const s = this.env.sample((q * .7548776662466927 + .5) % 1, (q * .5698402909980532 + .5) % 1); lights.push({ dir: j({ dir: s.dir, rad: SOFT }, k + 1).dir, irr: s.rad.map(x => x * I / n), rad: 0, spec: 0 }); flag(lights.at(-1)); }
+    } else { const env = m.lights.map(l => ({ dir: this.env.toWorld(l.dir), irr: l.irr.map(x => x * I), rad: Math.max(l.rad, SOFT), spec: 0 })).map(flag); lights = [...user, ...env].slice(0, 4); }
     this.lights = lights; const st = this.ground.stand, sc = [0, Math.min(tgt[1], this.human.eyes[0][1] + .016) - .02, 0], sr = M.clamp(c.dist * Math.tan(fov / 2) * Math.max(1, asp) * 1.15 + .06, .3, 1.05) + .2 * st; const S = P.shadowSize;
     lights.forEach((l, i) => { const v = M.lookAt(M.add(sc, M.scale(l.dir, 1.5)), sc, Math.abs(l.dir[1]) > .95 ? [0, 0, 1] : [0, 1, 0]); B.set('uLMat', M.mul(M.ortho(-sr, sr, -sr, sr, .2, 2.7), v), i).set('uLDir', [...l.dir, Math.tan(l.rad)], i).set('uLCol', [...l.irr, l.spec], i).set('uLInfo', [2 * sr, 2.5, 2 * sr / S, 1], i); });
     B.set('uFlags', [photo ? 1 : 0, this.debug || 0, 0, lights.length]); const l = P.layers; B.set('uLayA', [l.relief, l.skin, l.eyes, l.cloth]).set('uLayB', [l.wire, l.hair, l.room, 0]);
@@ -145,7 +145,7 @@ export class Engine {
       const k = H.sliders.body.weight || 0, hip = J[1], neck = J[13]; G.body = [...G.foot.map((f, i) => [[f[0] - f[2] * .5, y + .09, f[1] - f[3] * .5], .072 + .012 * k, [(i ? -1 : 1) * .088, hip - .03, J[2]]]), [[0, hip, J[2]], .15 + .03 * k, [0, neck - .1, J[14] - .02]], [[0, neck + .1, J[14] + .03], .088, [0, neck + .2, J[14] + .03]]];
     }
     const E = this.env, m = E.cur.meta, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y, G.y + .5, eye[1]); // the feet are in the picture, or nearly
-    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(W, p), f = E.cur.floor; if (G.stand) this._soles(); if (G.seen && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
+    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(W, p), f = E.cur.floor; if (G.stand) this._soles(); if (G.seen && !f && this.params.backdrop === 'room' && !E.cur.meta.wall) E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
     G.view = { proj, view, eye, turn: [Math.cos(E.yaw), Math.sin(E.yaw)], floor: G.y, ray: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0] };
     const s = 1 / (5.2 * m.height), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
     G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], tSole: this.soleTex || this.white, uSole: [...(G.sole?.[0] || [9, 9, 1, 1]), ...(G.sole?.[1] || [9, 9, 1, 1])], uBody: G.body.flatMap(([a, r, b], i) => [...(i < 2 ? a : at(a)), r, ...at(b), 0]),
@@ -167,7 +167,7 @@ export class Engine {
     // scattering radius: red travels furthest (much more than this draws a red line along every shadow)
     const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0008 * k, .00042 * k, .00023 * k, this.pxPerM] });
     // what is behind the person comes before the hair pass, because glasses show it too
-    const room = P.backdrop === 'room' ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
+    const wall = P.backdrop === 'room' && this.env.cur.meta.wall, room = P.backdrop === 'room' && !wall ? P.layers.room : 0, /* a studio has a plain wall and no room */ V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
     if (room > 0 && !photo?.i && (photo || this.room.key !== key)) { this.room.key = key; this.room.draw(R, this.env.cur, enc, { ...V, width: w, lens: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], white: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05) }); }
     const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = this.hairy = hair.length > 0 && P.layers.hair > .005;
     if (useHair) {
@@ -177,7 +177,7 @@ export class Engine {
       for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c });
+    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...(wall || P.backdropColor), room], uPool: wall ? this.env.cur.meta.pool : 0, uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c });
   }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
   _bounds(w, h) {
@@ -187,7 +187,7 @@ export class Engine {
   _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
   _finish(src, out, ow, oh) {                            // bloom + tone map into out (null = canvas)
     const gl = this.gl, P = this.params, B = this.rt.bl; let s = src; B.forEach((b, i) => { fullscreen(gl, this.post.DOWN, b[0], { tIn: s, tVel: this.rt.c.tex[1], uTx: [.5 / b[0].w, .5 / b[0].h, i ? 0 : .7] }); s = b[0].tex[0]; }); for (let i = B.length - 2; i >= 0; i--) { fullscreen(gl, this.post.UP, B[i][1], { tIn: s, tAdd: B[i][0].tex[0], uTx: [1 / B[i + 1][0].w, 1 / B[i + 1][0].h, .5] }); s = B[i][1].tex[0]; }
-    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
+    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure * (this.env.cur.meta.exposure?.(this.skinTone, this.env.onFace()) || 1), P.contrast * (this.env.cur.meta.contrast || 1), P.saturation * (this.env.cur.meta.saturation || 1), P.warmth + (this.env.cur.meta.warmth || 0)], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], uTon: this.env.cur.meta.ton ?? 0, uPale: this.env.cur.meta.pale ?? .5, tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
   }
   /** Advances modules and deforms the human. */
   step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }
@@ -197,7 +197,7 @@ export class Engine {
     await Promise.race([Promise.all(all).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
   }
   /** Whoever wants the finished picture waits for the floor as well, if this view shows it. */
-  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room') await this.env.floor(); }
+  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room' && !this.env.cur.meta.wall) await this.env.floor(); }
   /** One realtime frame at the canvas size times params.scale. */
   render(dt = 1 / 60) {
     const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];

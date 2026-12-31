@@ -1,0 +1,12 @@
+// cut_compare.mjs outdir [frame or a-b ...] : puts both halves next to each other with their labels and joins the people. env RAW: folder with <person>_before/0000.png and <person>_after/0000.png, NEAR=1: a test, takes the nearest frame there is
+import { C, fs, text } from './kit.mjs'; import { COMPARE_FRAMES, FADE, PAIR, REPO, SHOT } from './plan.mjs';
+const [out, ...pick] = process.argv.slice(2), RAW = process.env.RAW, CAST = JSON.parse(fs.readFileSync(REPO + '/assets/people/index.json')), SH = [[.45, 0, '#00000066'], [.12, .02, '#00000059']]; fs.mkdirSync(out, { recursive: true });
+/** Both halves always show the same frame, also in a test. */
+function which(p, f) { const S = ['before', 'after'].map(s => new Set(fs.existsSync(`${RAW}/${p}_${s}`) ? fs.readdirSync(`${RAW}/${p}_${s}`).filter(n => /^\d+\.png$/.test(n)).map(n => parseInt(n)) : [])), L = [...S[0]].filter(k => S[1].has(k)); if (L.includes(f)) return f; if (!process.env.NEAR) throw new Error(`${p} has no frame ${f} on both sides: node run.mjs compare draws what is missing`); return L.length ? L.reduce((a, b) => Math.abs(b - f) < Math.abs(a - f) ? b : a) : null; }
+async function one(p, f) {
+  const c = C.createCanvas(1920, 1080), x = c.getContext('2d'); x.fillStyle = '#0a0a0a'; x.fillRect(0, 0, 1920, 1080); const n = which(p, f); if (n === null) return c; let i = 0;
+  for (const [s, label] of [['before', 'Before'], ['after', 'After']]) { x.drawImage(await C.loadImage(fs.readFileSync(`${RAW}/${p}_${s}/${String(n).padStart(4, '0')}.png`)), 960 * i, 0, 960, 1080); text(x, label, 960 * i + 48, 34, 60, { font: 'I6', gap: -.02, shadows: SH }); i++; }
+  text(x, CAST.find(q => q.id === p).name, 48, 984, 40, { font: 'I5', gap: -.01, shadows: SH }); x.fillStyle = '#0a0a0a'; x.fillRect(958, 0, 4, 1080); return c;
+}
+const want = pick.length ? pick.flatMap(p => { const [a, b = a] = p.split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); }) : Array.from({ length: COMPARE_FRAMES }, (_, i) => i), STEP = SHOT - FADE;
+for (const g of want) { const i = Math.min(PAIR.length - 1, Math.floor(g / STEP)), f = g - i * STEP, c = await one(PAIR[i], f); if (i && f < FADE && which(PAIR[i - 1], f + STEP) !== null && which(PAIR[i], f) !== null) { const x = c.getContext('2d'), d = await one(PAIR[i - 1], f + STEP); x.globalAlpha = 1 - (f + 1) / (FADE + 1); x.drawImage(d, 0, 0); } fs.writeFileSync(`${out}/${String(g).padStart(4, '0')}.png`, c.toBuffer('image/png')); }

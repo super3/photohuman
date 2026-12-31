@@ -71,7 +71,7 @@ export class Acting {
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
   /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
   // Everybody holds the head a little differently. In a photo of somebody made from one (`pitch`, degrees the head looks down past the camera) it is bowed by as much as it takes to look the same in the view the app opens with: from further below, the jaw looks wider and heavier and the forehead lower.
-  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.bow = p.pitch == null ? 0 : clamp(p.pitch * DEG - LEVEL, ...HOLD); this.blinker.wake(); this.fitVoice(); }
+  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.bow = p.pitch == null ? 0 : clamp(p.pitch * DEG - LEVEL, ...HOLD); this.ease = p.smile || 0; /* the light smile this person's face rests in */ this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
   fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice !== (this.given || VOICES[0].id)) this.chosen = a.voice; /* by the visitor: it stays, even if it is the usual one of somebody in between */ if (a.voice !== this.chosen) { a.voice = v; this.chosen = null; } this.given = v; }
   /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
@@ -110,7 +110,7 @@ export class Acting {
     // --- copied from a video
     if (vw > 0) { for (let s = 0; s < 68; s++) w[s] = w[s] * (1 - vw) + vid.e[s] * vw; nod = nod * (1 - vw) + vid.head[0] * vw; yaw = yaw * (1 - vw) + vid.head[1] * vw; roll = roll * (1 - vw) + vid.head[2] * vw; }
     // --- muscles are added on top
-    for (const [k, a, b] of this.muscle) { const v = this.mus[k] = (this.mus[k] || 0) + ((+P.muscles[k] || 0) - (this.mus[k] || 0)) * (1 - Math.exp(-d1st * 24)); if (Math.abs(v) < 1e-4) continue; const e = v > 0 || !b ? a : b, m = Math.abs(v); for (let s = 0; s < 68; s++) w[s] += e[s] * m; }
+    for (const [k, a, b] of this.muscle) { const v = this.mus[k] = (this.mus[k] || 0) + ((+P.muscles[k] || 0) + (k === 'smile' && this.ease || 0) - (this.mus[k] || 0)) * (1 - Math.exp(-d1st * 24)); if (Math.abs(v) < 1e-4) continue; const e = v > 0 || !b ? a : b, m = Math.abs(v); for (let s = 0; s < 68; s++) w[s] += e[s] * m; }
     // --- body and head
     const eyeMid = [0, 1, 2].map(i => (H.eyes[0][i] + H.eyes[1][i]) / 2), cam = engine.eyePos && !engine.photo ? engine.eyePos : engine.camPos(); let mode = P.gaze; const toCam = aim(B.frame, xform(this.J[5], eyeMid), cam); // as seen from the chest
     if (mode === 'viewer' && !this.gone && B.swing) { G.carry(B.swing); this.follow[0].x -= .75 * B.swing; } /* trunk turns, eyes and head stay on the viewer */ const lim = this.gone ? BACK : OUT; this.gone = Math.abs(toCam[0]) > lim[0] || Math.abs(toCam[1]) > lim[1]; if (this.gone && mode === 'viewer') mode = 'ahead'; const base = mode === 'viewer' ? toCam : [0, 0]; // out of comfortable reach: one glance and they look ahead instead

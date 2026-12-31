@@ -1,6 +1,6 @@
 # Reference portraits
 
-Eight people who do not exist, as better starting pictures for the people in the app. Mei and Ingrid in the app are made from theirs; the others are not used yet, and the rest of the five first people still come from `../source/`.
+Eight people who do not exist, as better starting pictures for the people in the app. Mei and Ingrid in the app are made from theirs; the others are not used yet, and Rosa, Samuel and Tomas still come from `../source/`.
 
 | | | | |
 |---|---|---|---|

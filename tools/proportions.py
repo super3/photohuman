@@ -1,6 +1,6 @@
 """Body proportions against people measured with a tape, without the GNM source models: it changes assets/ in place.
 usage: proportions.py figure                      what the `figure` slider does to shoulders and neck, in human.bin
-       proportions.py person <id> <size> <longer> <lower>   one person's own: size of the head (1 = as it is), millimetres of longer neck and of lower shoulders, in people/<id>/mesh.bin; once per fresh mesh (Mei: .96 10 6)
+       proportions.py person <id> <size> <longer> <lower>   one person's own: size of the head (1 = as it is), millimetres of longer neck and of lower shoulders, in people/<id>/mesh.bin; once per fresh mesh (Mei: .96 10 6 and then 1 11 12; Ingrid: .985 12 14)
 Compared with ANSUR II (US Army 2012: 1986 women, 4082 men). At equal height a man's shoulder bones are 3.3 cm further apart than a woman's and at equal weight his neck is 4 to 5 cm thicker. `figure` had made it 5.4 and 6.4 cm, so women came out narrower and thinner-necked than real women of their weight and men the other way round.
 bodyshape.py, WANT holds the same numbers for the next full bake; `figure` does nothing here once it has been done."""
 import json, os, sys, numpy as np

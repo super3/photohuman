@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Does the app show the same likeness as the tool? Measures the photos with evaluate.mjs, then brings the same people into the real app, switches "Show likeness" on as a visitor would, waits, and lays the numbers side by side.
-//   node tools/evaluate/app.mjs [options of evaluate.mjs] [photos]        without photos: the invented people in tools/people/source
+//   node tools/evaluate/app.mjs [options of evaluate.mjs] [photos]        without photos: the portraits our first five people are made from
 // Also looks whether anything is loaded while the switch is off, whether anything comes from another address, and whether the picture on screen, its settings and its movement stay as they were. Ends with 1 when a number is more than 2 points off or anything else is not as it should be.
 import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url'; import { browser } from './capture.mjs'; import { evaluate, jobsOf, options } from './evaluate.mjs'; import { columns } from './report.mjs'; import { serve } from './serve.mjs';
 export const APART = 2, HOME = fileURLToPath(new URL('../../', import.meta.url));

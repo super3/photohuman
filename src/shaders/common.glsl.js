@@ -49,6 +49,8 @@ float shadow(int i,vec3 P,vec3 N,float noise,float bias){
  if(c<.5)return 1.; float pr=min(max((z-b/c)*range*tan_*1.6,tx*1.2)/size,sr) /* never wider than the search, or the shadow ends in an edge */,s=0.;
  for(int k=0;k<n;k++){float r=sqrt((float(k)+.5)/float(n)),t=a+1.+float(k)*2.39996323;s+=step(z,textureLod(tShadow,vec3(q.xy+pr*r*vec2(cos(t),sin(t)),float(i)),0.).r);}
  return s/float(n);}
+/* light from a round lamp of angular radius asin(s), for a surface whose normal is acos(c) away from its middle, as a share of what it would get facing it: past the edge of shade a part of the lamp is still above the horizon */
+float area(float c,float s){return c>=s?c:c<=-s?0.:sq(c+s)/(4.*s);}vec3 area(vec3 c,float s){return vec3(area(c.x,s),area(c.y,s),area(c.z,s));}
 /* ---- hair volume: optical density of the groom in rest head space, used for soft hair shadows on everything ---- */
 uniform sampler3D tHairVol;
 float hairDensity(vec3 P){vec3 u=(uHairM*vec4(P,1.)).xyz;if(any(lessThan(u,vec3(0)))||any(greaterThan(u,vec3(1))))return 0.;return textureLod(tHairVol,u,0.).r;}

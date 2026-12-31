@@ -64,9 +64,9 @@ void main(){
  oP=vec4(P,hw);oD=vec4(P-Pq,0);
  /* pigment */
  float gz=uPig.z,apart=kind==0?mix(1.,full,smoothstep(.05,.15,B.x)*(1.-smoothstep(.3,.6,gz))):1.,gd=mix(1.15,1.5,apart)*sqrt(gz*(1.-gz)*many),ga=mix(min(1.,gz+gd),1.,many*apart),gl=mix(max(0.,gz-gd),0.,many*apart),gs=(gz-gl)/max(ga-gl,1e-4),gw=min(.03+.15*(1.-many),.6*min(gs,1.-gs)+.01),white=mix(ga,gl,smoothstep(gs-gw,gs+gw,B.w+(vnoise(vec3(float(k)*.45+r1*70.,r2*50.,.5))-.5)*(1.-many)*mix(.7,.3,apart)*min(1.,gs*mix(10.,3.,apart))))*step(.0005,gz); /* one strand that stands for several is a blend of them: more often a little grey, less often white. In long hair with some grey it also changes on its way, as one or another of them lies on top; otherwise a few white lines run from the crown to the shoulders like chalk */
- thick=kind==0?mix(3.,1.,smoothstep(0.,.5,uPig.z)):1.;float r4=float(A.z>>24)/255.,sun=kind==0?smoothstep(.10,.32,B.x)*s:0.,vary=exp((r4-.5)*uPig.w*2.6-sun*.55);vec3 clear=vec3(.0108,.0114,.0132)*(.55+r2),sa=uPig.x*vec3(.419,.697,1.37)*vary+uPig.y*vec3(.187,.4,1.05)*mix(1.,vary,.5)+clear;
+ thick=kind==0?mix(3.,1.,smoothstep(0.,.5,uPig.z)):1.;float r4=float(A.z>>24)/255.,sun=kind==0?smoothstep(.10,.32,B.x)*s:0.,vary=exp((r4-.5)*uPig.w*2.6-sun*.25);vec3 clear=vec3(.0108,.0114,.0132)*(.55+r2)*(1.+(kind==1?9.:kind==0?6.:0.)*r4*r4)/* white hairs are not all equally white, those of a beard least */,sa=uPig.x*vec3(.419,.697,1.37)*vary+uPig.y*vec3(.187,.4,1.05)*mix(1.,vary,.5)+clear;
  vec3 sd=sa,sw=clear,si=sa;if(white>0.){vec3 m=mix(exp(-sqrt(sa)*5.89),exp(-sqrt(clear)*5.89),white);m=log(max(m,vec3(1e-6)))/5.89;sa=m*m;si=-log(mix(exp(-sd*1.7),exp(-sw*1.7),white))/1.7;} /* mix what you see, not the pigment: thinned-out pigment would turn ginger. si: the same for light from behind, or a dark strand with a tenth of white hairs would let it through like glass */
- vec3 dy=uDye.rgb*mix(1.,vary,.5);float dw=uDye.a*mix(1.,.8,white);sa=mix(sa,dy,dw);si=mix(si,dy,dw);vec3 C=exp(-sqrt(sa)*5.89);
+ vec3 dy=uDye.rgb*mix(1.,vary,.5);float dw=uDye.a*mix(1.,.8,white);sa=mix(sa,dy,dw);si=mix(si,dy,dw);if(kind==0&&r4<.001&&B.x<.04){sa*=.42;si*=.42;} /* the fine short hairs at the hairline are paler than the rest */vec3 C=exp(-sqrt(sa)*5.89);
  /* colour of the hair around this strand: white hairs among dark ones do not glow like a white head of hair */
  float share=uPig.z>.0005?1./(1.+(1.-uPig.z)/uPig.z*exp((.5-float((A.z>>16)&255u)/255.)*16.)):0.;vec3 Ca=mix(exp(-sqrt(mix(sd,dy,uDye.a))*5.89),exp(-sqrt(mix(sw,dy,uDye.a*.8))*5.89),share);
  oP.w*=1.-white*(1.-share)*mix(.55,.3,many); /* a single white hair among dark ones stays a thin line, also where one strand stands for several */
@@ -76,12 +76,12 @@ void main(){
  float alone=mix(1.,.36+.64*share,white); /* a white hair between dark ones gets no light from its neighbours */
  if(kind==4)open=.5; float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
- vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
+ vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.22)));vec3 col=vec3(0);
  /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
  float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
   vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?smoothstep(-.25,.35,e):smoothstep(-.6,.1,e);}if(sh<=0.)continue;
-  float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
+  float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away)*.5:kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
   vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
