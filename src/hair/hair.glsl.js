@@ -81,7 +81,7 @@ void main(){
  float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
   vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?smoothstep(-.25,.35,e):smoothstep(-.6,.1,e);}if(sh<=0.)continue;
-  float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
+  float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away)*.5:kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
   vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */

@@ -73,7 +73,7 @@ void surface(inout Out o){
  // ---- sclera
  float th=atan(rho,q.z);vec2 su=.5+.5*vec2(dir.x*flip,dir.y)*th/1.7453293;float ls=log2(max(pxm*40.2/max(NoV,.25),1e-3));vec3 S=textureLod(tSclera,su,ls).rgb;float red=uToneC.w;
  float corner=smoothstep(.56,1.2,th+.10*(S.g-.3)),can=length(h-uCan.xyz),plica=1.-smoothstep(2.6,6.2,can+1.2*(S.g-.4));
- float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.830,.770,.720),vec3(.500,.405,.315),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
+ float dk=saturate((.30-luma(uSkinTone))/.24);/* darker people have a warmer, less white sclera */vec3 sa=mix(mix(vec3(.640,.560,.515),vec3(.430,.340,.265),dk),vec3(.60,.475,.41)*(1.-.30*dk),corner*(.38+.55*red));sa*=exp(-S.r*vec3(.18,1.05,.95)*(.62+1.6*red+1.6*red*red)*mix(.75,1.25,corner));sa*=exp(-(S.g*(.45+1.5*red)+.5*max(red-.22,0.)*(.5+corner))*vec3(.10,.44,.40));
  sa*=mix(vec3(.50,.52,.55),vec3(1),smoothstep(RL-.1,RL+1.9,rho));sa=mix(sa,uFlesh*vec3(1.05,1.1,1.1),plica*.85);
  sa*=mix(h.x*flip>0.?.88:.95,1.,smoothstep(.48,.94,h.z/length(h)));/* a ball: it turns away towards the corners, more so at the temple */
  o.albedo=sa;o.diffuse=D*lim;o.sss=lim>.01?.38*lim:0.;
@@ -93,7 +93,7 @@ void surface(inout Out o){
   vec3 E=envDiffuse(Re*normalize(vec3(-ip/R*1.1,1.)))*mix(.42,1.28,smoothstep(.5,8.5,under))*mix(1.,sao,.45)*hA*.92,K=vec3(0);
   for(int i=0;i<lightCount();i++){vec3 L=Ld[i];if(sh[i]<=0.)continue;vec3 l=vec3(L.xy*.749,0);l.z=sqrt(max(1.-dot(l,l),.05));vec3 ep=vec3(ip+l.xy/l.z*2.3,0);ep.z=ZC+sqrt(max(RC*RC-dot(ep.xy,ep.xy),9.));
    float v=irisLight(ip,L)*sh[i]*lidVis(He*ep,Lhd[i],uLDir[i].w,.6,.3);if(v<=0.)continue;float dn=saturate(dot(ni,l))/max(l.z,.35);vec3 c=uLCol[i].rgb*(v/PI);E+=c*mix(1.,dn,.85);vec3 H=normalize(l-T);K+=c*pow(saturate(dot(ni,H)),28.)*.10*s*pup;}
-  iris=(col*E+K*(uToneC.rgb+.05))*uWet.w*mix(1.02,.80,pg);iris+=vec3(.0040,.0030,.0028)*(1.-pup)*D0;
+  iris=(col*E+K*(uToneC.rgb+.05))*uWet.w*mix(.96,.66,pg);iris+=vec3(.0040,.0030,.0028)*(1.-pup)*D0;
   iris=mix(iris,D*vec3(.26,.27,.29),.10*smoothstep(R*.72,R,rho));/* cloudy edge of the cornea */
  }
  // ---- wet surface
@@ -113,7 +113,7 @@ void surface(inout Out o){
  /* the lit chest, table or wall below the camera mirrors dimly in the lower half of the cornea: without it an eye looks dry */
  if(kind<.5){vec3 d=normalize(vec3(.04,-.40,1.));float z=dot(Rl,d);if(z>.2){vec2 a=vec2(Rl.x-d.x*z,(Rl.y-d.y*z)*1.5)/z;float k=smoothstep(.30,.20,length(a));sp+=luma(D0)*vec3(.92,.97,1.)*k*1.5*vis*(1.-eyeW);}}
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
- float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.64,.56,.53),vec3(1),und)*mix(vec3(.76,.68,.65),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
+ float und=kind>1.5?1.:mix(1.,smoothstep(-.4,3.6,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.46,.38,.36),vec3(1),und)*mix(vec3(.76,.68,.65),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.5,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
  o.rough=rough;
  if(eyeOn<1.){Out c=o;bare(c,Ne,Re,q,kind,pxm);o.specular=mix(c.specular,o.specular,eyeOn);o.diffuse*=eyeOn;}

@@ -17,7 +17,8 @@
     "length": 1.05,
     "volume": 0.15,
     "frizz": 0,
-    "part": 1,
+    "part": 1.4,
+    "sweep": 1,
     "ears": 1,
     "hairline": 0,
     "temples": 1.15,
@@ -52,12 +53,12 @@
     "color": "darkbrown"
    },
    "skin": {
-    "shine": 0.85,
+    "shine": 1.0,
     "softness": 0.7,
     "pores": 1.0,
     "relief": 0.75,
     "fuzz": 0.5,
-    "scalp": 1,
+    "scalp": 0,
     "stubbleColor": "#1c1614",
     "lipTint": 0.22,
     "lipColor": "#c4524e",
@@ -212,7 +213,7 @@
     "color": "#4a5459"
    },
    "skin": {
-    "shine": 0.7,
+    "shine": 1.0,
     "softness": 0.8,
     "freckles": 0.06,
     "warmth": 0.05,
@@ -395,7 +396,7 @@
    },
    "skin": {
     "wrinkles": 0.2,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "sweatshirt",
@@ -448,7 +449,7 @@
    },
    "skin": {
     "wrinkles": 0.7,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "sweatshirt",
@@ -508,7 +509,7 @@
    },
    "skin": {
     "wrinkles": 0.85,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "shirt",
@@ -562,7 +563,7 @@
    },
    "skin": {
     "wrinkles": 0.15,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "shirt",
@@ -621,7 +622,7 @@
    },
    "skin": {
     "wrinkles": 0.1,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "tee",
@@ -732,7 +733,7 @@
    },
    "skin": {
     "wrinkles": 0.05,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "tee",
@@ -786,7 +787,7 @@
    },
    "skin": {
     "wrinkles": 0.6,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "sweatshirt",
@@ -839,7 +840,7 @@
    },
    "skin": {
     "wrinkles": 0.35,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "tee",
@@ -894,7 +895,7 @@
    },
    "skin": {
     "wrinkles": 0.1,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "hoodie",
@@ -947,7 +948,7 @@
    },
    "skin": {
     "wrinkles": 0.85,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "shirt",
@@ -975,13 +976,18 @@
   "params": {
    "hair": {
     "style": "short",
-    "melanin": 0.93,
-    "redness": 0.15,
+    "melanin": 0.58,
+    "redness": 0.22,
+    "length": 0.5,
+    "volume": 0.5,
     "grey": 0.05,
     "density": 1.3
    },
    "beard": {
-    "style": "none"
+    "style": "stubble",
+    "length": 0.5,
+    "density": 0.55,
+    "melanin": 0.6
    },
    "brows": {
     "thickness": 0.82,
@@ -1001,7 +1007,9 @@
    },
    "skin": {
     "wrinkles": 0.45,
-    "shine": 0.65
+    "redness": 0.35,
+    "stubble": 0.12,
+    "shine": 1.0
    },
    "clothes": {
     "top": "shirt",
@@ -1053,7 +1061,7 @@
    },
    "skin": {
     "wrinkles": 0.05,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "hoodie",
@@ -1107,7 +1115,7 @@
    },
    "skin": {
     "wrinkles": 0.9,
-    "shine": 0.65
+    "shine": 1.0
    },
    "clothes": {
     "top": "shirt",

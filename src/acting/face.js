@@ -2,7 +2,7 @@
 import { clamp, smooth } from '../core/math.js';
 const COLS = [-.015, -.0075, 0, .0075, .015];                          // where the gap between the lips is measured (metres from the middle)
 export const SEAL = 2;                                                 // index of the middle column
-const AWAKE = .0043;                                                   // metres from the middle of the pupil up to the lid of somebody awake (4 to 5 mm in adults). Resting faces from portraits have 2 to 3.4; most of what is missing, but never more than 0.9 mm, is made up for while they are alive
+const AWAKE = .0037;                                                   // metres from the middle of the pupil up to the lid of somebody awake (3.5 to 4.5 mm in adults who stand at ease). Resting faces from portraits have 2 to 3.4; most of what is missing, but never more than 0.9 mm, is made up for while they are alive
 
 /** Names -> weights ("smile" shorthand: a name without _l/_r sets both sides, `lip_funneler_t`/`_b` both halves). */
 export function weights(human, spec, out = new Float32Array(68), k = 1) {
