@@ -53,8 +53,8 @@
     "fuzz": 0.5,
     "scalp": 0,
     "stubbleColor": "#1c1614",
-    "lipTint": 0.22,
-    "lipColor": "#c4524e",
+    "lipTint": 0.35,
+    "lipColor": "#98424a",
     "lipGloss": 0.35,
     "warmth": -0.35
    },
@@ -155,17 +155,17 @@
   "age": 31,
   "params": {
    "hair": {
-    "style": "medium",
-    "length": 1.1,
-    "volume": 0.2,
-    "curl": 0.35,
+    "style": "long",
+    "length": 0.72,
+    "volume": 0.8,
+    "curl": 0.6,
     "frizz": 0.1,
     "part": 0,
     "ears": 1,
     "hairline": 0.5,
     "temples": 0.8,
     "corners": 1,
-    "density": 1.4,
+    "density": 1.6,
     "melanin": 0.54,
     "redness": 1,
     "grey": 0,
@@ -203,8 +203,8 @@
     "warmth": 0.05,
     "scalp": 0.4,
     "stubbleColor": "#6b3216",
-    "lipTint": 0.15,
-    "lipColor": "#c0544c",
+    "lipTint": 0.25,
+    "lipColor": "#c86470",
     "lipGloss": 0.35
    },
    "clothes": {
@@ -522,7 +522,7 @@
     "color": "darkbrown"
    },
    "skin": {
-    "wrinkles": 0.15,
+    "relief": 0.6, "wrinkles": 0.15,
     "shine": 1.0
    },
    "clothes": {
@@ -682,7 +682,7 @@
     "color": "blue"
    },
    "skin": {
-    "wrinkles": 0.05,
+    "relief": 0.6, "wrinkles": 0.05,
     "shine": 1.0
    },
    "clothes": {
@@ -986,7 +986,7 @@
     "color": "greyblue"
    },
    "skin": {
-    "wrinkles": 0.05,
+    "relief": 0.6, "wrinkles": 0.05,
     "shine": 1.0
    },
    "clothes": {
