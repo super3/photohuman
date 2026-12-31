@@ -31,5 +31,5 @@ export function studio([w, h]) {
     const m = Math.max(...c), e = Math.ceil(Math.log2(m / 255)), i = (y * w + x) * 4; for (let j = 0; j < 3; j++) o[i + j] = Math.max(0, Math.min(255, c[j] / 2 ** e - .5)); o[i + 3] = e + 136;
   }
   const lights = parts.map(p => { const s = Math.hypot(...p.dir), { l } = p; return { dir: scale(p.dir, 1 / s), irr: p.irr, rad: Math.atan(Math.sqrt(l.w * l.h / l.parts / Math.PI) / l.far) }; });
-  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: y => EXPOSE(y) * FACE(y), ton: 1.5, contrast: 1.58, saturation: .74, pale: .12, wall: [.0160, .0164, .0179], pool: 1.9 };
+  return { id: 'studio', label: 'Dark studio', behind: .5, lights, sh, bytes: o, follow: .8, lamps: [-.54, .42, .73] /* where the eyes mirror the main lamp, a little below its middle, which the upper lid covers */, exposure: y => EXPOSE(y) * FACE(y) * 1.08, ton: 1.5, contrast: 1.76, saturation: .74, pale: .12, wall: [.0160, .0164, .0179], pool: 1.9 };
 }
