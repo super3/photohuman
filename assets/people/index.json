@@ -621,6 +621,8 @@
     "color": "darkbrown"
    },
    "skin": {
+    "lipTint": 0.6,
+    "lipColor": "#8f5a4e",
     "wrinkles": 0.1,
     "shine": 1.0
    },
@@ -986,7 +988,7 @@
    "beard": {
     "style": "stubble",
     "length": 0.5,
-    "density": 0.55,
+    "density": 0.85,
     "melanin": 0.6
    },
    "brows": {
@@ -998,18 +1000,18 @@
     "grey": 0.03
    },
    "lashes": {
-    "density": 0.9,
-    "length": 0.9,
-    "thickness": 0.9
+    "density": 0.7,
+    "length": 0.85,
+    "thickness": 0.5
    },
    "eyes": {
     "color": "brown"
    },
    "skin": {
     "wrinkles": 0.45,
-    "redness": 0.35,
+    "redness": 0.75,
     "stubble": 0.12,
-    "shine": 1.0
+    "shine": 1.35
    },
    "clothes": {
     "top": "shirt",
@@ -1114,6 +1116,8 @@
     "color": "greyblue"
    },
    "skin": {
+    "scalp": 0.45,
+    "stubbleColor": "#8f8a84",
     "wrinkles": 0.9,
     "shine": 1.0
    },
