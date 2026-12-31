@@ -1,7 +1,7 @@
 // Fits Google's GNM head to the 729 points found in a photo, then makes the same person at rest in the engine's frame.
 // The fit is a maximum-a-posteriori Levenberg-Marquardt over identity, expression, head and eye rotation, place, focal length and optical centre (pictures are often cropped). Terms follow the landmark fitter of GNM Prediction
 // (weights from each point's own uncertainty, statistical priors, robust loss); what differs is that the priors are true standard deviations and that the photo itself says how much expression to expect.
-import { get, around, iou, photoError } from './glr.js'; import { push, wings } from './wings.js'; import { run, settle, judge, angles, LIMITS } from './detect.js';
+import { get, around, iou, photoError } from './glr.js'; import { push, wings } from './wings.js'; import { lips, shift } from './lips.js'; import { run, settle, judge, angles, LIMITS } from './detect.js';
 /** Photo + Face -> Fit, see docs/PHOTO.md. Rejects with .code 'too-small' | 'too-turned' | 'covered' | 'cut-off' | 'model' | 'failed' | 'cancelled'. */
 export const fitFace = (photo, face, opts = {}) => run('fit', photo, face, opts);
 
@@ -94,11 +94,11 @@ function cholesky(A, b, n) {
 }
 /** All head vertices as they stand in the photo, camera space. */
 export function posed(H, r) {
-  const X = push(H, H.shape(r.p), r.wing), j = H.joints(r.p), { G, P } = chain(j, r.R, r.t), n = H.n, w = H.a.skin, o = new Float32Array(n * 3);
+  const X = shift(push(H, H.shape(r.p), r.wing), r.lips), j = H.joints(r.p), { G, P } = chain(j, r.R, r.t), n = H.n, w = H.a.skin, o = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const s = w[k * n + i] / 65535; if (!s) continue; const v = app(G[k], X[i * 3] - j[k * 3], X[i * 3 + 1] - j[k * 3 + 1], X[i * 3 + 2] - j[k * 3 + 2]); for (let c = 0; c < 3; c++) o[i * 3 + c] += s * (v[c] + P[k][c]); } return o;
 }
 /** The engine's own body as it is right now. */
-export async function body(base) { const [m, b] = await Promise.all([get(base + 'human.json'), get(base + 'human.bin')]), meta = JSON.parse(new TextDecoder().decode(m)); return { meta, a: unpack(meta, b, /^(base|joints|headToGeo|headFade|rGeo|lmIdx|lmWgt|exprOff|exprIdx|exprDelta|idx_(skin|eyeIn|teeth|tongue).*)$/) }; }
+export async function body(base) { const [m, b] = await Promise.all([get(base + 'human.json'), get(base + 'human.bin')]), meta = JSON.parse(new TextDecoder().decode(m)); return { meta, a: unpack(meta, b, /^(base|joints|headToGeo|headFade|rGeo|lmIdx|lmWgt|exprOff|exprIdx|exprDelta|region|skinIdx|skinWgt|idx_(skin|eyeIn|teeth|tongue).*)$/) }; }
 /** Where face shapes fade out down the neck: 0 where head skin meets body skin, 1 from the jaw up. The body brings this along as headFade; older ones do not. */
 function fadeOf({ meta, a }) {
   if (a.headFade) return a.headFade; const n = meta.nHead, o = new Float32Array(n).fill(1), P = a.base, on = new Uint8Array(P.length / 3), rim = []; for (const i of a.idx_skinHead) on[a.rGeo[i]] = 1; for (const i of a.idx_skinBody) { const v = a.rGeo[i]; if (on[v] === 1) { on[v] = 3; rim.push(v); } }
@@ -111,9 +111,16 @@ function fadeOf({ meta, a }) {
  *  lift: how far up (m) a smile may hold the upper lip at rest; a third of what is beyond stays. */
 export const REST = { own: 1.06, deep: 1.06, mouth: [.8, .5, 1.4], eye: [.4, .3, .65], smile: 1.8, squint: .8, open: .65, lift: 1e-3, frown: 1.25, low: .12, most: 1 };
 /** Upper and lower lip where they meet, GNM vertices from the middle outwards. */
-const SEAM = [[12275, 12281], [10754, 10757], [4626, 4629], [10759, 10760], [4631, 4632], [10767, 10766], [4639, 4638], [10746, 10784], [4618, 4656]];
+export const SEAM = [[12275, 12281], [10754, 10757], [4626, 4629], [10759, 10760], [4631, 4632], [10767, 10766], [4639, 4638], [10746, 10784], [4618, 4656]];
 /** Size of the expression round the mouth in the solver's units: .3-.8 = a face at rest, 1-2 = smiling with closed lips, 3-5 = laughing. */
 export const mouthOf = (H, p) => { let s = 0; for (let [k, e] = H.groups[2]; k < e; k++) s += p[k] ** 2; return Math.sqrt(s); };
+/** A gentle smile is part of how somebody looks, and in the form of the lips alone it is lost: so much of one the person wears when nothing else is going on (acting.js). Not a laugh: that was for the camera. */
+export const ease = (H, B, p) => Math.round(100 * Math.min(.22, Math.max(0, amount(H, B, p, 'lip_corner_puller') * 1.2 - .02))) / 100;
+/** How much of one of the body's expressions, given without _l and _r, is in the fitted face: 1 = all of it. */
+export function amount(H, B, p, name) {
+  const E = B.a, back = B.back ||= new Map(Array.from(E.headToGeo, (g, i) => [g, i])), Y = H.shape(p), Z = H.shape(p, 0, H.nz), Q = ['_l', '_r'].map(s => { const k = B.meta.expressions.indexOf(name + s); let u = 0, v = 0; for (let i = E.exprOff[k]; i < E.exprOff[k + 1]; i++) { const g = back.get(E.exprIdx[i]); if (g == null) continue; for (let c = 0; c < 3; c++) { const d = E.exprDelta[i * 3 + c]; u += d * (Y[g * 3 + c] - Z[g * 3 + c]); v += d * d; } } return u / v; });
+  return (Q[0] + Q[1]) / 2;
+}
 /** Fitted numbers -> head vertices at rest. A friendly closed mouth stays (it is what people recognise), open lips close, eyes narrowed by a smile, sun or a look down open again. */
 export function resting(H, B, r) {
   const q = Float64Array.from(r.p), nz = H.nz, [eL, eR, mo, to] = H.groups, len = ([a, b]) => { let s = 0; for (let k = a; k < b; k++) s += r.p[k] ** 2; return Math.sqrt(s); }, keep = (g, [free, share, top]) => { const a = len(g), k = a > free ? Math.min(top, free + share * (a - free)) / a : 1; for (let i = g[0]; i < g[1]; i++) q[i] *= k; return a; };
@@ -124,12 +131,12 @@ export function resting(H, B, r) {
   { // lips: closed along the whole seam (SEAM), and the upper one not so far up that a smile on top of this would show the gums
     const M = sum([[61, 1 / 3], [62, 1 / 3], [63, 1 / 3]]), m = at(X0, M), up = at(X, M) - m, dq = new Float64Array(mo[1] - mo[0]), C = [...SEAM.map(([u, l]) => [[[u, 1], [l, -1]], -.0015, -.0002]), [M, -1, m + Math.min(up, REST.lift + .35 * (up - REST.lift))]].map(([P, lo, hi]) => { const c = row(mo, P); return { c, cc: c.reduce((s, v) => s + v * v, 0), v: at(X, P), lo, hi }; });
     for (let i = 0; i < 60; i++) for (const { c, cc, v, lo, hi } of C) { const y = c.reduce((s, x, k) => s + x * dq[k], v), d = Math.min(hi, Math.max(lo, y)) - y; if (d) c.forEach((x, k) => dq[k] += x * d / cc); } dq.forEach((v, k) => q[mo[0] + k] += v); }
-  const E = B.a, k = ['brow_lowerer_l', 'brow_lowerer_r'].map(e => B.meta.expressions.indexOf(e)), Y = H.shape(r.p), Z = H.shape(r.p, 0, nz), Q = k.map(k => { let u = 0, v = 0; for (let i = E.exprOff[k]; i < E.exprOff[k + 1]; i++) { const g = back.get(E.exprIdx[i]); if (g == null) continue; for (let c = 0; c < 3; c++) { const d = E.exprDelta[i * 3 + c]; u += d * (Y[g * 3 + c] - Z[g * 3 + c]); v += d * d; } } return u / v; }), squint = Math.max(0, (Q[0] + Q[1]) / 2);   // how far the brows were pulled down
+  const E = B.a, k = ['brow_lowerer_l', 'brow_lowerer_r'].map(e => B.meta.expressions.indexOf(e)), squint = Math.max(0, amount(H, B, r.p, 'brow_lowerer'));   // how far the brows were pulled down
   [[eL, [[43, 1], [44, 1], [46, -1], [47, -1]]], [eR, [[37, 1], [38, 1], [40, -1], [41, -1]]]].forEach(([g, L], e) => { // lids: the person's own opening, less what a smile, a squint, low sun or a look down took from it
     const P = sum(L), T = at(H.a.tpl, P), o = at(X, P), o0 = Math.max(o, at(X0, P)), c = row(g, P), cc = c.reduce((s, v) => s + v * v, 0), look = Math.max(0, log(r.R[2 + e])[0]) / .3, s = Math.min(1, Math.max(am / REST.smile, (ae[e] - REST.eye[0]) / REST.squint, look, squint / .12)), want = Math.max(.62 * T, o + s * (o0 + REST.open * Math.max(0, T * 1.04 - o0) - o)); c.forEach((v, k) => q[g[0] + k] += v * (want - o) / cc); });
   X = H.shape(q); const T = H.a.tpl; { // brows: drawn down by sun or a frown they make anybody look angry at rest
     const P = sum([[20, .5], [23, .5], [36, -.25], [39, -.25], [42, -.25], [45, -.25]]), drop = Math.max(0, at(T, P) - at(X, P)) * 1e3, w = Math.min(REST.most, REST.frown * squint * Math.min(1, REST.eye[1] + .4) + REST.low * drop * Math.min(1, squint / .12)); k.forEach(k => { for (let i = E.exprOff[k]; i < E.exprOff[k + 1]; i++) { const g = back.get(E.exprIdx[i]); if (g != null) for (let c = 0; c < 3; c++) X[g * 3 + c] -= w * E.exprDelta[i * 3 + c]; } }); if (REST.say) REST.say(`brows ${squint.toFixed(2)} drop ${drop.toFixed(1)} raised ${w.toFixed(2)}`); }
-  for (let i = 2; i < X.length; i += 3) X[i] = T[i] + (X[i] - T[i]) * REST.deep; return push(H, X, r.wing);
+  for (let i = 2; i < X.length; i += 3) X[i] = T[i] + (X[i] - T[i]) * REST.deep; return shift(push(H, X, r.wing), r.lips);
 }
 /** Head vertices at rest -> the person on the engine's body, ready for human.setPerson. Same steps as tools/people/bake_person.py. */
 export function neutral(H, B, X) {
@@ -141,8 +148,8 @@ export function neutral(H, B, X) {
   return { base: out, joints, eyes: E };
 }
 /** Turns the line of sight to the head into the z axis, so that yaw and pitch are what the picture shows even at its edge. */
-/** From the few numbers of a fit { identity, expression, rotations, translation, wing } once more all of its vertices: posed as in the photo, and base, the head at rest as fit() gave it. */
-export function rebuild(H, B, f) { const p = new Float64Array(H.dirs.length); H.idKeep.forEach((k, i) => p[i] = f.identity[k]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) p[o++] = f.expression[k0 + i]; const S = { p, R: [0, 3, 6, 9].map(i => exp(f.rotations.slice(i, i + 3))), t: Array.from(f.translation), wing: f.wing }; return { posed: posed(H, S), base: neutral(H, B, resting(H, B, S)).base }; }
+/** From the few numbers of a fit { identity, expression, rotations, translation, wing, lips } once more all of its vertices: posed as in the photo, and base, the head at rest as fit() gave it; turn: how the head is turned. */
+export function rebuild(H, B, f) { const p = new Float64Array(H.dirs.length); H.idKeep.forEach((k, i) => p[i] = f.identity[k]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) p[o++] = f.expression[k0 + i]; const S = { p, R: [0, 3, 6, 9].map(i => exp(f.rotations.slice(i, i + 3))), t: Array.from(f.translation), wing: f.wing, lips: f.lips }; return { posed: posed(H, S), base: neutral(H, B, resting(H, B, S)).base, turn: chain(H.joints(p), S.R, S.t).G[1] }; }
 const facing = S => { let x = 0, y = 0; const L = S.u.length / 2; for (let i = 0; i < L; i++) { x += (S.u[i * 2] - S.c[0]) / S.f / L; y += (S.u[i * 2 + 1] - S.c[1]) / S.f / L; } const l = Math.hypot(x, y); if (l < 1e-6) return exp([0, 0, 0]); const a = Math.atan(l); return exp([y / l * a, -x / l * a, 0]); };
 /** Largest part of the face, in widths or heights of it, that lies beyond an edge of the picture. */
 const beyond = ([x, y, w, h], { width: W, height: H }) => Math.max(-x / w, (x + w - W) / w, -y / h, (y + h - H) / h);
@@ -154,5 +161,5 @@ export async function fit(K, photo, face, tell = () => {}, gone = () => false) {
   if (size < LIMITS.size) throw photoError('too-small'); if (Math.abs(J.yaw) > LIMITS.yaw || Math.abs(J.pitch) > LIMITS.pitch) throw photoError('too-turned'); if (J.blind > LIMITS.blind) throw photoError(beyond(J.box, photo) > .15 ? 'cut-off' : 'covered');
   const [H, B] = await Promise.all([K.head(), K.body()]); await pause(); tell(.45); const start = Float64Array.of(...J.R[0], ...J.R[1], ...J.R[2]), [W, h_, ox, oy] = photo.of || [photo.width, photo.height, 0, 0] /* a lens looks through the middle of the whole picture */, S = await solve(H, photo.of ? q.map((v, i) => v + (i & 1 ? oy : ox)) : q, sd, [W, h_], { start, ...(photo.focal && { f: photo.focal, fs: .05 }) }, f => tell(.45 + .4 * f), pause);
   const identity = new Float32Array(253), expression = new Float32Array(383); H.idKeep.forEach((k, i) => identity[k] = S.p[i]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) expression[k0 + i] = S.p[o++];
-  const e = Array.from(S.err).filter((_, i) => H.a.lmMask[i]).sort((x, y) => x - y), an = angles(mul(facing(S), mul(S.R[0], S.R[1]))); tell(.9); await pause(); const K_ = [S.f, S.f, S.c[0] - ox, S.c[1] - oy]; S.wing = wings(H, B, photo, posed(H, S), K_); const N = neutral(H, B, resting(H, B, S)); return { identity, expression, rotations: Float32Array.from(S.R.flatMap(log)), translation: Float32Array.from(S.t), wing: S.wing, posed: posed(H, S), K: K_, size: [photo.width, photo.height], lm2d: Float32Array.from(q), errorPx: e[e.length >> 1], faceSize: size, mouth: mouthOf(H, S.p), far: S.far, sigma: J.sigma, yaw: an.yaw, pitch: an.pitch, ...N };
+  const e = Array.from(S.err).filter((_, i) => H.a.lmMask[i]).sort((x, y) => x - y), an = angles(mul(facing(S), mul(S.R[0], S.R[1]))); tell(.9); await pause(); const K_ = [S.f, S.f, S.c[0] - ox, S.c[1] - oy]; S.wing = wings(H, B, photo, posed(H, S), K_); await pause(); S.lips = lips(H, B, photo, posed(H, S), K_, chain(H.joints(S.p), S.R, S.t).G[1], SEAM); const N = neutral(H, B, resting(H, B, S)); return { identity, expression, rotations: Float32Array.from(S.R.flatMap(log)), translation: Float32Array.from(S.t), wing: S.wing, lips: S.lips, posed: posed(H, S), K: K_, size: [photo.width, photo.height], lm2d: Float32Array.from(q), errorPx: e[e.length >> 1], faceSize: size, mouth: mouthOf(H, S.p), smile: ease(H, B, S.p), far: S.far, sigma: J.sigma, yaw: an.yaw, pitch: an.pitch, ...N };
 }
