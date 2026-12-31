@@ -1,5 +1,5 @@
 """Writes assets/people/<id>/mesh.bin and scale.json: the fitted face on the body of human.bin, standing the way this person stands.
-usage: shape.py [id ...]     HE_FITS = folder with <id>_a.npz (GNM head identity from fit.py) if not source/, HE_OUT = other assets folder. `stoop` in cast.json = degrees of rounded upper back.
+usage: shape.py [id ...]     without ids: everybody who has a fit there; the others get their shape from more.py. HE_FITS = folder with <id>_a.npz (GNM head identity from fit.py) if not source/, HE_OUT = other assets folder. `stoop` in cast.json = degrees of rounded upper back.
 The face goes on exactly as neutral() in src/photo/fit.js does it for people from photos."""
 import sys, os, json, numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -27,4 +27,4 @@ def person(c):
     b, J, ey = dress(np.load(FITS + c['id'] + '_a.npz')['identity'].astype(float)); return stoop(b, J, ey, c['stoop']) if c.get('stoop') else (b, J, ey)
 if __name__ == '__main__':
     for c in CAST:
-        if len(sys.argv) < 2 or c['id'] in sys.argv[1:]: b, J, ey = person(c); write(c['id'], b, J, ey); print(c['id'], 'height without sliders', round(np.ptp(b[:, 1]), 3), 'eyes', ey.round(4).tolist())
+        if c['id'] in sys.argv[1:] if len(sys.argv) > 1 else os.path.exists(FITS + c['id'] + '_a.npz'): b, J, ey = person(c); write(c['id'], b, J, ey); print(c['id'], 'height without sliders', round(np.ptp(b[:, 1]), 3), 'eyes', ey.round(4).tolist())

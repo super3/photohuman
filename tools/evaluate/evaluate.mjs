@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // How close do the people made from photos come to the photos? One percentage per photo with its parts, pictures side by side, a table (JSON and a page that opens offline), and what the whole set says. docs/LIKENESS.md explains the numbers.
-//   node tools/evaluate/evaluate.mjs [options] photo.jpg group.jpg#1 folder/        #1 = the second largest face; without photos: the invented people in tools/people/source
+//   node tools/evaluate/evaluate.mjs [options] photo.jpg group.jpg#1 folder/        #1 = the second largest face; without photos: the portraits our first five people are made from (tools/people/source, Mei and Ingrid in references)
 //   --out dir        where the results go (default models/evaluate/<name of the working copy>, which git ignores)
 //   --root dir       the working copy that makes and draws the people (default: this one)
 //   --ruler dir      the copy whose face finder and segmenter measure the pictures (default: this one); keep it the same when copies are compared
@@ -23,7 +23,7 @@ export function options(argv, more = {}) {
 }
 /** Photos, folders and photo#n -> [{ id, file, which }] with names that differ. */
 export function jobsOf(files) {
-  if (!files.length) files = readdirSync(path.join(HOME, 'tools/people/source')).filter(f => PICTURE.test(f)).map(f => path.join(HOME, 'tools/people/source', f));
+  if (!files.length) files = [...readdirSync(path.join(HOME, 'tools/people/source')).filter(f => PICTURE.test(f)).map(f => 'source/' + f), 'references/mei.jpg', 'references/ingrid.jpg'].map(f => path.join(HOME, 'tools/people', f));
   const L = files.flatMap(f => { const [, p, k] = f.match(/^(.*?)(?:#(\d+))?$/), q = path.resolve(p); if (!existsSync(q)) throw Object.assign(new Error('no such photo: ' + p), { exit: 66 }); return statSync(q).isDirectory() ? readdirSync(q).filter(x => PICTURE.test(x)).sort().map(x => ({ file: path.join(q, x), which: 0 })) : [{ file: q, which: +(k || 0) }]; }).map(j => ({ ...j, id: path.basename(j.file).replace(/\.\w+$/, '').replace(/[^\w.-]/g, '_') + (j.which ? '-' + j.which : '') }));
   const n = {}; for (const j of L) n[j.id] = (n[j.id] || 0) + 1; for (const j of L) if (n[j.id] > 1) j.id = path.basename(path.dirname(j.file)) + '-' + j.id; if (new Set(L.map(j => j.id)).size < L.length) throw Object.assign(new Error('two photos have the same name'), { exit: 64 }); if (!L.length) throw Object.assign(new Error('no pictures there'), { exit: 66 }); return L;
 }

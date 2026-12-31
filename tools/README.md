@@ -74,10 +74,10 @@ To check a description, `bake_rooms.py <id> --look <folder>` draws it over the p
 
 ## The built-in people
 
-`people/source/` holds what each of them was made from: a portrait of somebody who does not exist (`<id>_front.png`, made by `people/scan.py`) and the GNM head fitted to it (`<id>_a.npz`, made by `people/fit.py`).
+`people/source/` holds what Rosa, Samuel and Tomas were made from: a portrait of somebody who does not exist (`<id>_front.png`, made by `people/scan.py`) and the GNM head fitted to it (`<id>_a.npz`, made by `people/fit.py`).
 
 ```bash
-python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
+python3 tools/people/bake_person.py rosa tools/people/source/rosa_a.npz tools/people/source/rosa_front.png
 ```
 
 To try another image model for such portraits, `people/make_portraits.mjs` asks the app of MiniMax H3 Image on Hugging Face for one portrait of an invented man like Samuel. It needs only Node 18 or newer and a Hugging Face token of yours, read from `HF_TOKEN`. The token goes to this app and is saved nowhere.
@@ -94,7 +94,7 @@ The fourteen people behind the Random button (`more` in `cast.json`) came out of
 
 Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `smile` is the light smile somebody rests in. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
 
-**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
+**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice).
 
 Three faces were touched up afterwards, among them the Ingrid of before: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 
@@ -102,4 +102,4 @@ Three faces were touched up afterwards, among them the Ingrid of before: `people
 
 After a change of a man's chest (`chestMan` in `bodymix.py`): `python3 tools/bodymix.py`, then `python3 tools/bake_garments.py sweatshirt hoodie turtleneck shirt tee --sim --only man --cache DIR`, with the folder of the last full bake: the women's drapes are taken from there. Add `--on` to take the men's drapes there over to the new chest instead of sewing them anew; after a change of a few millimetres that is enough and keeps the folds. The present ones were made in two steps: sewn anew on a first version of the chest (only shirt and tee with `--on` even then, because the shirt sewn anew stood off at the front like a bell), then all five with `--on`; a last change of the table under cloth that stands off there needed only the export. The other tables of `bodymix.py` need no new drape.
 
-After a change of the body itself, run in this order: `bake_geometry.py`, `people/shape.py`, `people/cast.py`, `bake_skin.py masks zones body`, `bake_garments.py --sim`. `people/shape.py` starts from `people/source/` again and so brings back the frown of Samuel and Tomas. Right after it run `python3 tools/people/relax.py assets/people /tmp/relaxed` and copy only `mesh.bin` and `scale.json` of these two back to `assets/people/`; their pictures are already done.
+After a change of the body itself, run in this order: `bake_geometry.py`, `people/shape.py`, `people/cast.py`, `bake_skin.py masks zones body`, `bake_garments.py --sim`. `people/shape.py` only does Rosa, Samuel and Tomas; it starts from `people/source/` again and so brings back the frown of Samuel and Tomas. Right after it run `python3 tools/people/relax.py assets/people /tmp/relaxed` and copy only `mesh.bin` and `scale.json` of these two back to `assets/people/`; their pictures are already done.
