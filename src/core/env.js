@@ -16,7 +16,7 @@ void main(){vec3 n=fdir(vUV); if(uRough<.01){o=vec4(textureLod(tEq,uvOf(n),0.).r
  o=vec4(c/w,1);}`;
 export class Environment {
   constructor(gl, base) { this.gl = gl; this.url = base + 'env/'; this.pPre = new Program(gl, 'prefilter', FULL_VS, PRE_FS); this.cache = {}; this.used = []; this.yaw = 0; this.view = 0; /* direction of the camera round the person, in radians */ this.version = 0; this.hold = null; /* a promise while a photo is made: what has arrived meanwhile waits for its end */ }
-  async load() { this.index = await download(this.url + 'index.json', r => r.json()); this.list = this.index.envs; for (const m of this.list) Object.assign(m, CAMERA, { warmth: Math.min(.3, Math.max(-.3, -.06 - Math.log(m.sh[0][0] / m.sh[0][2]))) /* white balance: takes back most of the colour of the light, as a camera does */ }); if (!this.list.some(e => e.id === 'studio')) this.list.unshift({ id: 'studio', label: 'Dark studio', height: 1.6, make: studio }); }
+  async load() { this.index = await download(this.url + 'index.json', r => r.json()); this.list = this.index.envs; for (const m of this.list) Object.assign(m, CAMERA, { warmth: Math.min(.4, Math.max(-.3, -.06 - Math.log(m.sh[0][0] / m.sh[0][2]))) /* white balance: takes back most of the colour of the light, as a camera does */ }); if (!this.list.some(e => e.id === 'studio')) this.list.unshift({ id: 'studio', label: 'Dark studio', height: 1.6, make: studio }); }
   /** Loads and activates an environment. Resolves once it is on the GPU. */
   async set(id) {
     const m = this.list.find(e => e.id === id) || this.list[0]; this.wanted = m.id; const c = await (this.cache[m.id] ||= this._load(m).catch(e => { delete this.cache[m.id]; throw e; })); // the promise is kept: asking twice does not load twice
