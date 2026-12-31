@@ -10,6 +10,8 @@
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
+- **They move.** They walk, run, squat, jump, bend, do push-ups and lift dumbbells (tab Moves). Click the floor and they walk there. Every movement is worked out from body weight, joints and muscles, not recorded.
+- **Look inside.** Two switches show the muscles or the bones under the skin. While somebody moves, each muscle glows brighter the harder it works, and a panel lists all of them. The effort is an estimate, not a medical measurement.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
 - **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device. The face of people made from a photo stays free.
 - **Change everything.** Face, body, skin, eyes, 24 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
@@ -23,6 +25,16 @@
 | Hair and earrings that move | Clothes that swing and fold |
 |---|---|
 | ![The app with a red-haired woman, a ponytail and gold hoops, beside the clothes settings](docs/media/app.jpg) | ![A man in a yellow hoodie raising both arms, the fabric pulled into folds](docs/media/clothes.jpg) |
+
+## Moves
+
+![The app with the tab Moves open: a woman runs towards you, below the jaw her muscles show instead of the skin and glow where they work, and a panel on the left lists all of them](docs/media/moves.jpg)
+
+Open the tab **Moves** and pick one: walk, run, squats, jump, side bends, push-ups, curls with 1, 5 or 10 kg, or a wave. Click the floor and they walk there. Meanwhile they wear a white tank top and shorts, so that one sees the body work, and the room gives way to a plain grey studio until they stand again. Their own clothes are back when you leave the tab, or at once with the switch "Sportswear".
+
+- **No recordings.** A solver of our own works out every movement from body weight, joints and muscles, guided by published averages of how people walk, run and squat ([how](docs/DESIGN.md#movements-worked-out-in-advance-toolsmotion-assetsmotion)).
+- **Every body moves in its own way.** Feet and palms stay where they are put down, hands keep clear of the hips, and soft parts swing with the step.
+- **Not finished yet:** in a dress there are only the moves that leave the legs alone. A tank top over long trousers can sink into them in a deep bend, and in a loose singlet a trace of skin can show beside the shoulder strap. Loose shirts crumple in a squat or a jump.
 
 ## Demo videos
 
@@ -59,7 +71,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 Good to know before you put somebody into a game:
 
 - There is no skin under the clothes. Taking them off, or putting on others, shows holes.
-- The person stands in a T-pose: arms straight out, palms down. There are no animations.
+- The person stands in a T-pose: arms straight out, palms down. Legs, feet and fingers have joints. There are no animations.
 - Somebody with a lot of hair has up to 450,000 triangles, most of them in the hair.
 - The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
 - Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
@@ -97,4 +109,4 @@ node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 
 ## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md). One folder is an exception: the bones and muscles in `assets/anatomy/` are under [CC BY-SA 4.0](assets/anatomy/LICENSE.md). Changed copies of them must stay under that license.

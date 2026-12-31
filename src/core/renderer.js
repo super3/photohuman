@@ -35,6 +35,7 @@ export const DEFAULTS = {
 };
 const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; return a; };
 
+const REACH = ['left', 'right'].flatMap(s => ['hand', 'elbow', 'knee', 'foot'].map(n => s + '_' + n)); // the ends of the person, see _bounds()
 const LENS = .06;  // the person is blurred by this share of the aperture, the room by all of it: at the usual opening a face is sharp from nose to ear, on dense screens too
 const SOFT = .13; // smallest lamp radius in radians: tiny ceiling spots would otherwise cut hard shadow edges across the chest
 const FLOOR = 25000; // ms a photo waits for the picture of the floor; without it the panorama shows a softer one
@@ -47,7 +48,8 @@ export class Engine {
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');      // many phones cannot smooth 32-bit textures: sampling one with 'linear' would read black
     for (const e of ['OES_texture_float_linear', 'EXT_float_blend', 'EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(e);
     this.params = structuredClone(DEFAULTS); this.materials = []; this.modules = []; this.time = 0; this.frameNo = 0; this.reset = true;
-    this.camera = { target: [0, 1.545, .02], yaw: 0, pitch: 2, dist: 1.12, fov: 23 }; this.focus = null; this.part = null; /* the frame of a photo inside the live picture, which gets the dark corners then (uPart in post.glsl.js); null: all of it */
+    this.view = 'skin'; this.inside = null;   // 'muscles' and 'bones' show what lies under the skin: src/muscles.js, which sets both
+    this.stage = null; /* a plain studio in place of the room: { color, line: what the lines on its floor take away, gap: metres between them, mix: how much of it (1), ring: [x, z, radius, strength] marks a place, counted like engine.motion.place } */ this.camera = { target: [0, 1.545, .02], yaw: 0, pitch: 2, dist: 1.12, fov: 23 }; this.focus = null; this.part = null; /* the frame of a photo inside the live picture, which gets the dark corners then (uPart in post.glsl.js); null: all of it */
     this.block = new Block(gl, 'Frame', FRAME_FIELDS); this.prefix = this.block.glsl + COMMON;
     this.dummy3D = texture(gl, 1, 1, 'R8', new Uint8Array([0]), { target: gl.TEXTURE_3D, depth: 1 }); this.white = solid(gl, [255, 255, 255, 255]); this.black = solid(gl, [0, 0, 0, 0]);
     this.hairVolume = { tex: this.dummy3D, matrix: M.ident(), density: 0, reach: .06, on: false }; // set by the hair module
@@ -113,7 +115,8 @@ export class Engine {
       const j = (l, q) => { const r = l.rad * Math.sqrt(M.halton(photo.i * 1 + 1, 11)), a = 2 * Math.PI * M.halton(photo.i + 1 + q * 37, 13), b = M.norm(M.cross(Math.abs(l.dir[1]) < .95 ? [0, 1, 0] : [1, 0, 0], l.dir)), t = M.cross(l.dir, b); return { ...l, dir: M.norm(M.add(l.dir, M.add(M.scale(b, Math.tan(r) * Math.cos(a)), M.scale(t, Math.tan(r) * Math.sin(a))))), rad: 0 }; };
       lights = user.map(j); const n = 4 - lights.length; for (let k = 0; k < n; k++) { const q = photo.i * n + k; const s = this.env.sample((q * .7548776662466927 + .5) % 1, (q * .5698402909980532 + .5) % 1); lights.push({ dir: j({ dir: s.dir, rad: SOFT }, k + 1).dir, irr: s.rad.map(x => x * I / n), rad: 0, spec: 0 }); }
     } else { const env = m.lights.map(l => ({ dir: this.env.toWorld(l.dir), irr: l.irr.map(x => x * I), rad: Math.max(l.rad, SOFT), spec: 0 })); lights = [...user, ...env].slice(0, 4); }
-    this.lights = lights; const st = this.ground.stand, sc = [0, Math.min(tgt[1], this.human.eyes[0][1] + .016) - .02, 0], sr = M.clamp(c.dist * Math.tan(fov / 2) * Math.max(1, asp) * 1.15 + .06, .3, 1.05) + .2 * st; const S = P.shadowSize;
+    this.lights = lights; const st = this.ground.stand, went = (hd => [0, 2].map(k => { const d = hd[k] - H.eyes[0][k]; return d - M.clamp(d, -.08, .08); }))(this._middle(M.xform(H.head, H.eyes[0]))), /* somebody who bows, walks or steps aside takes the box with them */ sc = [went[0], Math.min(tgt[1], this.human.eyes[0][1] + .016) - .02, went[1]], sr = M.clamp(c.dist * Math.tan(fov / 2) * Math.max(1, asp) * 1.15 + .06, .3, 1.05) + .2 * st; const S = P.shadowSize;
+    const flat = this.acting?.base && this._lying(tgt, sr); if (flat) for (let k = 0; k < 3; k++) sc[k] += (flat[k] - sc[k]) * flat[3];
     lights.forEach((l, i) => { const v = M.lookAt(M.add(sc, M.scale(l.dir, 1.5)), sc, Math.abs(l.dir[1]) > .95 ? [0, 0, 1] : [0, 1, 0]); B.set('uLMat', M.mul(M.ortho(-sr, sr, -sr, sr, .2, 2.7), v), i).set('uLDir', [...l.dir, Math.tan(l.rad)], i).set('uLCol', [...l.irr, l.spec], i).set('uLInfo', [2 * sr, 2.5, 2 * sr / S, 1], i); });
     B.set('uFlags', [photo ? 1 : 0, this.debug || 0, 0, lights.length]); const l = P.layers; B.set('uLayA', [l.relief, l.skin, l.eyes, l.cloth]).set('uLayB', [l.wire, l.hair, l.room, 0]);
     B.set('uEyeL', [...L0, H.eyes[0][3]]).set('uEyeR', [...L1, H.eyes[1][3]]).set('uEyeRotL', H.J[6]).set('uEyeRotR', H.J[7]);
@@ -125,7 +128,7 @@ export class Engine {
     const H = this.human, J = H.head, v = M.sub(near, eye), z = Math.max(.12, M.dot(v, fwd)), off = M.len(M.sub(v, M.scale(fwd, z))) / z, face = (J[8] * v[0] + J[9] * v[1] + J[10] * v[2]) / M.len(v); // -1 = looking straight here
     const see = M.smooth(1.3, .9, off / (tan * Math.max(1, asp))) * M.smooth(.35, -.05, face); let f = z + .012;
     if (see < 1) {
-      const r = H.rest, y0 = H.joints[13], n = H.nGeo; let best = 1e9, d = z; for (let i = 0; i < n; i += 5) { let a = r[i * 3], b = r[i * 3 + 1], c = r[i * 3 + 2]; if (i < H.nHead && b > y0) { const p = J[0] * a + J[4] * b + J[8] * c + J[12], q = J[1] * a + J[5] * b + J[9] * c + J[13]; c = J[2] * a + J[6] * b + J[10] * c + J[14]; a = p; b = q; } a -= eye[0]; b -= eye[1]; c -= eye[2]; const t = a * fwd[0] + b * fwd[1] + c * fwd[2]; if (t < .08) continue; const o = Math.sqrt(Math.max(0, a * a + b * b + c * c - t * t)) / (t * tan), s = t + 3 * Math.max(0, o - .15) * t; if (s < best) { best = s; d = t; } }
+      const n = H.nGeo, p = [0, 0, 0]; let best = 1e9, d = z; for (let i = 0; i < n; i += 5) { H.about(i, p); const a = p[0] - eye[0], b = p[1] - eye[1], c = p[2] - eye[2]; const t = a * fwd[0] + b * fwd[1] + c * fwd[2]; if (t < .08) continue; const o = Math.sqrt(Math.max(0, a * a + b * b + c * c - t * t)) / (t * tan), s = t + 3 * Math.max(0, o - .15) * t; if (s < best) { best = s; d = t; } }
       f = 1 / (see / f + (1 - see) / (d + .01));
     }
     const k = this.reset || photo || !this.sharpAt ? 1 : 1 - Math.exp(-(this.dt || .016) * 7); return 1 / (1 / f * k + (1 - k) / (this.sharpAt || f));
@@ -134,29 +137,48 @@ export class Engine {
   _carry(eye, fwd, px) {
     const w = this.was; this.zoomed = 0; if (!w || this.reset) return; const z = M.dot(M.sub(M.add(w.eye, M.scale(w.fwd, w.dist)), eye), fwd); this.sharpAt = z > .08 ? z : null; if (z > .08) this.zoomed = Math.log(px / z / (w.px / w.dist));
   }
-  /** Where the soles touch the floor, what stands on it, and everything about this camera that the room and the floor need. */
+  /** Where the soles touch the floor, what stands on it, and everything about this camera that the room and the floor need. What depends on the shape alone is kept in the places of the rest pose and moved with its joint in every frame. */
   _ground(eye, view, proj, tan, asp) {
-    const H = this.human, G = this.ground ||= {}; if (G.v !== H.shapeVersion) {
-      G.v = H.shapeVersion; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
+    const H = this.stands, G = this.ground ||= {}; if (G.v !== H.shapeVersion || G.of !== H) {
+      G.v = H.shapeVersion; G.of = H; const r = H.rest, J = H.joints; let y = 1e9; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y) y = r[i * 3 + 1]; G.y = y = M.clamp(y, -.2, .2); const low = []; for (let i = H.nHead; i < H.nGeo; i++) if (r[i * 3 + 1] < y + .035) low.push([r[i * 3], r[i * 3 + 2]]);
       G.foot = [1, -1].map(s => { // the outline of each sole: a capsule that may be wider at the toes
         const P = low.filter(p => p[0] * s > 0), n = P.length; if (!n) return [s * .1, .02, 0, .1, .04, .04]; let X = 0, Z = 0, xx = 0, zz = 0, xz = 0; for (const [x, z] of P) { X += x / n; Z += z / n; } for (const [x, z] of P) { xx += (x - X) ** 2; zz += (z - Z) ** 2; xz += (x - X) * (z - Z); }
         const a = .5 * Math.atan2(2 * xz, zz - xx), u = Math.sin(a), v = Math.cos(a); let l0 = 0, l1 = 0; const w = [.02, .02]; for (const [x, z] of P) { const t = (x - X) * u + (z - Z) * v, q = Math.abs((x - X) * v - (z - Z) * u), k = t > 0 ? 1 : 0; l0 = Math.min(l0, t); l1 = Math.max(l1, t); w[k] = Math.max(w[k], q); }
         const c = (l0 + w[0] + l1 - w[1]) / 2, h = Math.max(.02, (l1 - w[1] - l0 - w[0]) / 2); return [X + u * c, Z + v * c, u * h, v * h, w[0], w[1]]; });
-      const k = H.sliders.body.weight || 0, hip = J[1], neck = J[13]; G.body = [...G.foot.map((f, i) => [[f[0] - f[2] * .5, y + .09, f[1] - f[3] * .5], .072 + .012 * k, [(i ? -1 : 1) * .088, hip - .03, J[2]]]), [[0, hip, J[2]], .15 + .03 * k, [0, neck - .1, J[14] - .02]], [[0, neck + .1, J[14] + .03], .088, [0, neck + .2, J[14] + .03]]];
+      const k = H.sliders.body.weight || 0, I = H.jointIndex, j = n => [I[n], J[I[n] * 3], J[I[n] * 3 + 1], J[I[n] * 3 + 2]], T = j('hips'), N = j('neck'); G.mid = [(G.foot[0][0] - G.foot[0][2] * .5 + G.foot[1][0] - G.foot[1][2] * .5) / 2, (G.foot[0][1] - G.foot[0][3] * .5 + G.foot[1][1] - G.foot[1][3] * .5) / 2]; // the middle between the heels
+      G.body = [...['left', 'right'].flatMap(s => { const [l, n, f] = ['leg', 'knee', 'foot'].map(p => j(s + '_' + p)); return [[l, .078 + .014 * k, n], [n, .052 + .006 * k, f]]; }), [T, .15 + .03 * k, [I.spine_3, 0, N[2] - .1, N[3] - .02]], [[I.head, 0, N[2] + .1, N[3] + .03], .088, [I.head, 0, N[2] + .2, N[3] + .03]]]; // thighs, shins, trunk and head as capsules: joint and place of each end
     }
-    const E = this.env, m = E.cur.meta, W = H.J[0], X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y, G.y + .5, eye[1]); // the feet are in the picture, or nearly
-    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(W, p), f = E.cur.floor; if (G.stand) this._soles(); if (G.seen && !f && this.params.backdrop === 'room') E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
-    G.view = { proj, view, eye, turn: [Math.cos(E.yaw), Math.sin(E.yaw)], floor: G.y, ray: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0] };
+    const E = this.env, m = E.cur.meta, X = [view[0], view[4], view[8]], Y = [view[1], view[5], view[9]], Z = [-view[2], -view[6], -view[10]], q = M.sub([0, G.y, .03], eye), low = M.dot(q, Y) / (Math.max(.1, M.dot(q, Z)) * tan); G.stand = M.smooth(-2.6, -1.2, low) * M.smooth(G.y, G.y + .5, eye[1]); // the feet are in the picture, or nearly
+    const lo = M.sub(Z, M.scale(Y, tan)), up1 = eye[1] - G.y; G.seen = up1 > 0 && lo[1] < 0 && Math.hypot(lo[0], lo[2]) * up1 / -lo[1] < Math.hypot(eye[0], eye[2]) + 5; const at = p => M.xform(H.J[p[0]], p.slice(1)), f = E.cur.floor; if (G.stand) this._soles(); if (G.seen && !f && this.params.backdrop === 'room' && !this.stage) E.floor(); G.in = f ? M.clamp((G.in || 0) + (this.reset || this.photo ? 1 : (this.dt || .016) * 3)) : 0; if (G.env !== E.cur) { G.env = E.cur; G.in = f ? 1 : 0; }
+    const hip = (p => [p[0] - H.joints[0], p[2] - H.joints[2]])(M.xform(H.J[0], H.joints)); /* how far the pelvis has moved over the floor */ G.view = { proj, view, eye, turn: [Math.cos(E.yaw), Math.sin(E.yaw)], floor: G.y, ray: [...M.scale(X, tan * asp), 0, ...M.scale(Y, tan), 0, ...Z, 0, ...eye, 0] };
     const s = 1 / (5.2 * m.height), P = this.params, I = P.envIntensity * (m.level || 1), L = m.lights, up = (n, k) => Math.max(1e-4, (n[0][k] * .282095 + n[1][k] * .488603 - n[6][k] * .315392 - n[8][k] * .546274) * I), key = L.map(l => E.toWorld(l.dir)), kc = L.map((l, i) => l.irr.map(x => x * I * Math.max(0, key[i][1]) / Math.PI)), amb = [0, 1, 2].map(k => up(m.sh, k)), z4 = [0, 0, 0, 0];
-    G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], tSole: this.soleTex || this.white, uSole: [...(G.sole?.[0] || [9, 9, 1, 1]), ...(G.sole?.[1] || [9, 9, 1, 1])], uBody: G.body.flatMap(([a, r, b], i) => [...(i < 2 ? a : at(a)), r, ...at(b), 0]),
+    G.c = { uRay: G.view.ray, uGnd: G.y, tFloor: f || this.black, uFloor: [Math.cos(E.yaw) * s, Math.sin(E.yaw) * s, m.height, G.in], tSole: this.soleTex || this.white, uSole: this._feet(), uMid: this._under(hip), ...this._hands(), uBody: G.body.flatMap(([a, r, b]) => [...at(a), r, ...at(b), 0]),
       uKeyD: [0, 1, 2].flatMap(i => key[i] ? [...key[i], Math.tan(Math.max(L[i].rad, SOFT) * 1.5)] : z4), uKeyC: [0, 1, 2].flatMap(i => kc[i] ? [...kc[i], 0] : z4), uAmb: amb, uGndE: amb.map((a, k) => a + kc.reduce((n, c) => n + c[k], 0) + this.lamps.reduce((n, l) => n + l.irr[k] * Math.max(0, l.dir[1]) / Math.PI, 0)) };
+  }
+  /** The middle of the body on the floor, and how far that is from being over two feet that stand: 0 for everybody who stands or walks, more in a jump and in a push-up. */
+  _under(hip) {
+    const H = this.human, G = this.ground, I = H.jointIndex, x = G.mid[0] + hip[0], z = G.mid[1] + hip[1]; let X = 0, Z = 0, up = 9; ['left', 'right'].forEach((s, i) => { const f = G.foot[i], p = M.xform(H.J[I[s + '_foot']], [f[0] - f[2] * .5, G.y, f[1] - f[3] * .5]); X += p[0] / 2; Z += p[2] / 2; up = Math.min(up, M.xform(H.J[I[s + '_toe_base']], [f[0] + f[2], G.y, f[1] + f[3]])[1] - G.y); });
+    return [x, z, Math.max(0, Math.hypot(X - x, Z - z) - .18) + 2 * Math.max(0, up - .03)];
+  }
+  /** Hands that lie on the floor make it dark round them, as shoes do. */
+  _hands() {
+    const H = this.human, G = this.ground, I = H.jointIndex, P = [], w = ['left', 'right'].map(s => { const j = I[s + '_hand'], T = H.J[j], at = n => M.xform(T, [0, 1, 2].map(k => H.joints[I[n] * 3 + k])), a = at(s + '_hand'), k = M.smooth(.11, .06, a[1] - G.y); for (const n of ['index', 'ring']) { const b = at(`${s}_hand_${n}_3`), u = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, m = 1 + .03 / u; P.push(a[0], a[2], a[0] + (b[0] - a[0]) * m, a[2] + (b[2] - a[2]) * m); } return k; }); return { uPalm: P, uPress: w };
+  }
+  /** Where the picture of each sole lies now, and how high each part of the sole is above the floor: for the way from the floor back to the shoe at rest cosine and sine of its turn and where the corner is; then height = x, z and corner for the foot up to the ball, and the same for the toes, which stay flat while a heel comes up. */
+  _feet() {
+    const H = this.human, G = this.ground, I = H.jointIndex; return ['left', 'right'].flatMap((s, i) => { const S = G.sole?.[i]; if (!S) return [1, 0, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0]; const j = I[s + '_toe_base'], T = H.J[j], F = H.J[I[s + '_foot']], [x, z] = [H.joints[j * 3], H.joints[j * 3 + 2]], q = M.xform(T, [x, G.y, z]), l = Math.hypot(T[8], T[10]) || 1, c = T[10] / l, n = T[8] / l;
+      const high = A => [A[1], A[9], A[1] * S[0] + A[5] * G.y + A[9] * S[1] + A[13] - G.y, 0]; return [c, n, x - S[0] - c * q[0] + n * q[2], z - S[1] - n * q[0] - c * q[2], ...high(F), ...high(T)]; });
   }
   /** The dark line where the shoes touch the floor (see sole.js). Made again when the feet have changed and nobody is dragging a slider any more. */
   _soles() {
-    const H = this.human, G = this.ground, now = performance.now(); if (G.sv !== H.shapeVersion) { G.sv = H.shapeVersion; G.at = now; G.due = true; } if (!G.due || this.soleTex && !this.photo && now - G.at < 150) return; G.due = false; const mark = trace(H); if (mark === G.mark) return; G.mark = mark;
-    const gl = this.gl, S = soles(H, G.y), { w, h, data } = sheet(S); G.sole = S.map(s => s.box); if (this.soleTex) freeTex(gl, this.soleTex); this.soleTex = texture(gl, w, h, 'R8', data, { filter: 'linear' });
+    const H = this.stands, G = this.ground, now = performance.now(); if (G.sv !== H.shapeVersion || G.on !== H) { G.sv = H.shapeVersion; G.on = H; G.at = now; G.due = true; } if (!G.due || this.soleTex && !this.photo && now - G.at < 150) return; G.due = false; const mark = trace(H); if (mark === G.mark) return; G.mark = mark;
+    const gl = this.gl, S = soles(H, G.y), { w, h, data } = sheet(S); G.sole = S.map(s => s.box); if (this.soleTex) freeTex(gl, this.soleTex); this.soleTex = texture(gl, w, h, 'R8', data, { filter: 'mip' });
   }
-  _each(fn) { for (const m of this.materials) if (m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
+  /** What the floor carries: in muscle and bones view nobody wears shoes. */
+  get stands() { return this.view === 'skin' ? this.human : this.inside.bare; }
+  /** Whether a material belongs into the present view: `views` names them, without it only 'skin'. */
+  sees(m) { return m.views ? m.views.includes(this.view) : this.view === 'skin'; }
+  _each(fn) { for (const m of this.materials) if (this.sees(m) && m.visible !== false && !(m.visible instanceof Function && !m.visible(this))) fn(m); }
   _scene(w, h, photo) {                                  // renders one jittered image into rt.c
     const gl = this.gl, P = this.params, R = this.rt; this._shadowSetup(); this._frame(w, h, photo); const sh = this.shared(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     for (let i = 0; i < this.lights.length; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB[i]); gl.viewport(0, 0, P.shadowSize, P.shadowSize); gl.enable(gl.DEPTH_TEST); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.castShadow !== false && m.draw(this, 'SHADOW', { ...sh, uLight: i })); }
@@ -167,9 +189,9 @@ export class Engine {
     // scattering radius: red travels furthest (much more than this draws a red line along every shadow)
     const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0008 * k, .00042 * k, .00023 * k, this.pxPerM] });
     // what is behind the person comes before the hair pass, because glasses show it too
-    const room = P.backdrop === 'room' ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
+    const T = this.view !== 'skin' && this.inside?.stage() || this.stage, room = P.backdrop === 'room' && !(T && (T.mix ?? 1) >= 1) ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
     if (room > 0 && !photo?.i && (photo || this.room.key !== key)) { this.room.key = key; this.room.draw(R, this.env.cur, enc, { ...V, width: w, lens: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], white: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05) }); }
-    const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = this.hairy = hair.length > 0 && P.layers.hair > .005;
+    const hair = this.materials.filter(m => m.kind === 'hair' && this.sees(m)); const useHair = this.hairy = hair.length > 0 && P.layers.hair > .005;
     if (useHair) {
       for (const t of [R.h0, R.h1]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); }
       gl.enable(gl.SCISSOR_TEST); gl.scissor(...this._bounds(w, h)); gl.bindFramebuffer(gl.FRAMEBUFFER, R.hms.fb); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', s2)); gl.colorMask(true, true, true, true);
@@ -177,11 +199,24 @@ export class Engine {
       for (const i of [0, 1]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, R.hms.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, R['h' + i].fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    fullscreen(gl, this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c });
+    fullscreen(gl, T ? this.studio : this.post.COMPOSITE, R.c, { tDiff: R.sss.tex[0], tSpec: R.g.tex[1], tAlb: R.g.tex[2], tVel: R.g.tex[3], tHair: useHair ? R.h0.tex[0] : this.black, tHairV: useHair ? R.h1.tex[0] : this.black, tDepth: R.g.depth, tRoom: this.room.out?.[0] || this.black, tRoomD: this.room.out?.[1] || this.black, uBg: [...P.backdropColor, room], uWhite: 3 / Math.max(P.exposure, .05), uEnc: enc, uLensF: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], tEnvSpec: this.env.cur.cube, tShadow: this.shadowTex, ...this.ground.c, ...(T && { uStage: this._studio(T) }) });
   }
+  /** In a movement that lies down the box for the shadows is over the whole body, not only over the head. */
+  _middle(e) { const H = this.human; return !this.acting?.base ? e : e.map((x, k) => { const a = H.J[0][12 + k] + H.J[0][k] * H.joints[0] + H.J[0][4 + k] * H.joints[1] + H.J[0][8 + k] * H.joints[2] + (k === 1 ? 0 : H.eyes[0][k] - H.joints[k]); return (x + a) / 2; }); }
+  /** Somebody who lies reaches further along the light than the box for the shadows is deep, and what is beyond its end would be dark. Its middle then: between eyes, hips and feet, close up what is looked at; [x, y, z, how much they lie] or null. */
+  _lying(tgt, sr) {
+    const H = this.human, at = n => { const j = H.jointIndex[n]; return M.xform(H.J[j], H.joints.subarray(j * 3, j * 3 + 3)); }, e = M.xform(H.head, H.eyes[0]), h = at('hips'), x = M.clamp((.45 - e[1] + h[1]) / .25, 0, 1); if (!x) return null; const P = [e, h, at('left_foot'), at('right_foot')], t = M.clamp((sr - .5) / .6, 0, 1);
+    return [...[0, 1, 2].map(k => { const v = P.map(p => p[k]), m = (Math.min(...v) + Math.max(...v)) / 2; return tgt[k] + (m - tgt[k]) * t; }), x * x * (3 - 2 * x)];
+  }
+  _studio(T) { const w = this._way(), r = T.ring; return [...T.color, T.mix ?? 1, ...T.line, T.gap, ...w, ...(r ? [r[0] - w[0], r[1] - w[1], r[2], r[3]] : [0, 0, 0, 0])]; }
+  /** How far the floor has gone by under somebody who walks (src/motion.js), and how far in this picture, for lines on it. */
+  _way() { if (this.wayAt === this.frameNo) return this.went; const p = this.motion?.place || [0, 0], w = this.way ||= [...p]; if (this.reset) { w[0] = p[0]; w[1] = p[1]; } const o = this.went = [...p, p[0] - w[0], p[1] - w[1]]; w[0] = p[0]; w[1] = p[1]; this.wayAt = this.frameNo; return o; }
+  /** What draws the plain studio, made when it is wanted for the first time. */
+  get studio() { return this.staged ||= new Program(this.gl, 'COMPOSITE/STAGE', FULL_VS, this.prefix + POST.COMPOSITE, { STAGE: 1 }); }
   /** The part of the picture that the person can reach, as [x, y, width, height]: everything drawn for hair and fuzz stays inside. */
   _bounds(w, h) {
-    if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human; let top = H.eyes[0][1] + .45, wide = .66, deep = .52; for (const n of ['left_hand', 'right_hand', 'left_elbow', 'right_elbow']) { const j = H.jointIndex[n], p = M.xform(H.J[j], H.joints.subarray(j * 3, j * 3 + 3)); wide = Math.max(wide, Math.abs(p[0]) + .24); deep = Math.max(deep, Math.abs(p[2]) + .24); top = Math.max(top, p[1] + .24); } /* arms may be raised */ for (let i = 0; i < 8; i++) { const x = i & 1 ? wide : -wide, y = i & 2 ? top : (this.ground.y || 0) - .1, z = i & 4 ? deep : -deep, q = V[3] * x + V[7] * y + V[11] * z + V[15]; if (q < .05) return [0, 0, w, h]; const X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / q, Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / q; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); }
+    if (this.photo) return [0, 0, w, h]; let a = 1, b = 1, c = -1, d = -1; const V = this.vp, H = this.human, I = H.jointIndex, at = n => M.xform(H.J[I[n]], H.joints.subarray(I[n] * 3, I[n] * 3 + 3)), e = M.xform(H.head, H.eyes[0]), p = at('hips'), lo = [Math.min(p[0] - .66, e[0] - .5), (this.ground.y || 0) - .1, Math.min(p[2] - .53, e[2] - .45)], hi = [Math.max(p[0] + .66, e[0] + .5), e[1] + .45, Math.max(p[2] + .51, e[2] + .4)];
+    for (const n of REACH) { const p = at(n); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - .24); hi[k] = Math.max(hi[k], p[k] + .24); } } /* arms may be raised, legs may stride */ for (let i = 0; i < 8; i++) { const [x, y, z] = [0, 1, 2].map(k => (i >> k & 1 ? hi : lo)[k]), q = V[3] * x + V[7] * y + V[11] * z + V[15]; if (q < .05) return [0, 0, w, h]; const X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / q, Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / q; a = Math.min(a, X); c = Math.max(c, X); b = Math.min(b, Y); d = Math.max(d, Y); }
     const f = (x, n) => Math.round((M.clamp(x, -1, 1) * .5 + .5) * n), x = Math.max(0, f(a, w) - 3), y = Math.max(0, f(b, h) - 3); return [x, y, Math.max(1, Math.min(w, f(c, w) + 3) - x), Math.max(1, Math.min(h, f(d, h) + 3) - y)];
   }
   _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
@@ -190,17 +225,17 @@ export class Engine {
     fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
   }
   /** Advances modules and deforms the human. */
-  step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }
+  step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); this.inside?.follow(dt); }
   /** Resolves when the modules have caught up with the settings (hair grown, clothes loaded), or after `limit` ms. */
   async settled(limit = 8000) {
     this.step(1e-3); const all = (this.moduleOrder || []).map(k => this[k]).filter(Boolean).map(async m => { try { await (typeof m.ready === 'function' ? m.ready() : typeof m.busy === 'function' ? m.busy() : 0); } catch (e) { console.warn(e); } });
-    await Promise.race([Promise.all(all).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
+    await Promise.race([Promise.all(all).then(() => this.human.ready() /* only now: it is about the clothes that have just arrived */).then(() => this._floorReady(this.canvas.width, this.canvas.height)), new Promise(r => setTimeout(r, limit))]); this.step(1e-3); this.reset = true;
   }
   /** Whoever wants the finished picture waits for the floor as well, if this view shows it. */
-  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room') await this.env.floor(); }
+  async _floorReady(w, h) { this._frame(w, h, null); if (this.ground.seen && this.params.backdrop === 'room' && !this.stage) await this.env.floor(); }
   /** One realtime frame at the canvas size times params.scale. */
   render(dt = 1 / 60) {
-    const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];
+    const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this.inside?.fading ? this.inside.fade(w, h) : this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];
     if (this.apertureR > 7e-4) { /* below that, with the usual lens, nothing on the person is out of focus by even half a pixel */ const uLens = [this.apertureR, this.focusDist, this.pxPerM, Math.min(18, h * .02)]; fullscreen(gl, this.post.COCMAX, R.coc, { tVel: R.c.tex[1], uLens }); fullscreen(gl, this.post.DOF, R.dof, { tIn: src, tVel: R.c.tex[1], tMax: R.coc.tex[0], uLens }); src = R.dof.tex[0]; }
     const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1, Math.max(1, .1 / Math.max(Math.abs(this.zoomed), 1e-4))) }); /* earlier pictures from farther away show less than this one, and from closer up more than fits: the more so, the fewer of them count, or the person stays soft long after the camera has arrived */
     this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
@@ -234,10 +269,11 @@ export class Engine {
 
 /** An opaque surface drawn in the SHADOW, DEPTH and SHADE passes.
  *  vertex:   GLSL declaring attributes and `void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv)` (world position, normal, previous position, uv).
- *  fragment: GLSL defining `void surface(inout Out o)`. Optional discard test: `void clip_()` when `clip:true` (runs in every pass). */
+ *  fragment: GLSL defining `void surface(inout Out o)`. Optional discard test: `void clip_()` when `clip:true` (runs in every pass); `clip` may also be the text of that test alone, for a long fragment shader.
+ *  views: see Engine.sees(). */
 export class MeshMaterial {
-  constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, id = 0 }) {
-    this.name = name; this.uniforms = uniforms; this._draw = draw; this.castShadow = castShadow; this.cull = cull; this.visible = visible; const gl = engine.gl;
+  constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, views, id = 0, passes = ['SHADOW', 'DEPTH', 'SHADE'] }) {
+    this.name = name; this.uniforms = uniforms; this._draw = draw; this.castShadow = castShadow; this.cull = cull; this.visible = visible; this.views = views; const gl = engine.gl;
     const VS = `${VERTEX}\n${vertex}\nout vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;uniform int uLight;
 void main(){vec3 P,N,Q;vec2 uv;geometry(P,N,Q,uv);vP=P;vUV=uv;
 #ifdef SHADOW
@@ -251,12 +287,12 @@ vC=uVPnj*vec4(P,1.);vQ=uPrevVP*vec4(Q,1.);
 vC=vQ=vec4(0);
 #endif
 }`;
-    const IN = 'in vec3 vP,vN;in vec2 vUV;in vec4 vC,vQ;\n'; const mini = clip ? fragment : 'void clip_(){}';
+    const IN = 'in vec3 vP,vN;in vec2 vUV;in vec4 vC,vQ;\n'; const cut = typeof clip === 'string' ? clip : '', mini = cut || (clip ? fragment : 'void clip_(){}');
     const STRUCT = 'struct Out{vec3 diffuse;float sss;vec3 specular;vec3 albedo;vec3 N;float rough,open;};\n';
     const FS = { SHADOW: `${IN}${clip ? STRUCT : ''}${mini}\nvoid main(){${clip ? 'clip_();' : ''}}`, DEPTH: `${IN}${clip ? STRUCT : ''}layout(location=0) out vec4 o0;${mini}\nvoid main(){${clip ? 'clip_();' : ''}o0=vec4(octEnc(normalize(gl_FrontFacing?vN:-vN)),0,1);}`,
-      SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);o.rough=.5;o.open=1.;surface(o);
+      SHADE: `${IN}${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;\n${cut}${fragment}\nvoid main(){${clip ? 'clip_();' : ''}Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=normalize(vN);o.rough=.5;o.open=1.;surface(o);
 float vd=-(uView*vec4(vP,1.)).z;o0=vec4(max(o.diffuse,0.),o.sss);o1=vec4(max(o.specular,0.),${(id / 16).toFixed(3)});o2=vec4(o.albedo,vd);o3=vec4((vC.xy/vC.w-vQ.xy/vQ.w)*.5,octEnc(o.N));}` };
-    this.prog = {}; for (const p of ['SHADOW', 'DEPTH', 'SHADE']) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
+    this.prog = {}; for (const p of passes) this.prog[p] = new Program(gl, `${name}/${p}`, 'invariant gl_Position;\n' + engine.prefix + VS, engine.prefix + FS[p], { [p]: 1, ...defines });
     this.prog.SHADE.src = { vertex, fragment, defines, STRUCT };   // for src/export, which draws the same surface into pictures
   }
   draw(engine, pass, shared) { const gl = engine.gl; this.cull ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); const p = this.prog[pass].use(shared); p.set(this.uniforms(engine, pass)); this._draw(engine, p, pass); }

@@ -4,7 +4,7 @@ import { unpack, fetchBytes, W } from '../core/human.js';
 import { texture } from '../core/gl.js';
 import { smooth } from '../core/math.js';
 export const SW = 64, NEAR = 12;             // width of all per-sheet textures; sheet vertices that carry one garment vertex
-const { hypot, min, max } = Math;
+const { hypot, min, max, abs } = Math;
 
 export async function loadSheet(url, meta) {
   const a = unpack(meta, await fetchBytes(url)), n = meta.n, tri = Uint32Array.from(a.tri); return { n, tri, at: a.at, atWgt: a.atWgt, kind: a.kind, hold: a.hold, bend: a.bend, carry: carriers(n, tri, a.on, a.onWgt), next: neighbours(n, tri) };
@@ -50,15 +50,19 @@ export function restOf(sheet, rest, off) {
 }
 /** Joints and weights of the sheet vertices (I, F) and, evened out in the same way, of the garment vertices that hang on them (gI, gW, as bytes). In a creased armpit the weights of the garment go back and
  *  forth between trunk and arm from vertex to vertex, which shows as jagged edges once the arm is up. Along the cloth they are made to change slowly instead, except near the collar. */
-export function skinOf(sheet, g) {
-  const { n, at, atWgt, hold, next, carry } = sheet, J = 16; let F = new Float32Array(n * J), E = new Float32Array(n * J);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = at[i * 3 + k] * 4; let t = 0; for (let c = 0; c < 4; c++) t += g.skinWgt[v + c]; for (let c = 0; c < 4; c++) F[i * J + g.skinIdx[v + c]] += atWgt[i * 3 + k] * g.skinWgt[v + c] / (t || 1); }
+export function skinOf(sheet, g, human) {
+  const { n, at, atWgt, hold, next, carry } = sheet, used = [...new Set(g.skinIdx)], J = used.length, col = new Uint8Array(256), main = used.map(j => human.main[j]), turn = used.map(j => human.helpers[j - human.nJ]?.share || 0); used.forEach((j, c) => col[j] = c); let F = new Float32Array(n * J), E = new Float32Array(n * J); // one column for each joint that occurs
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = at[i * 3 + k] * 4; let t = 0; for (let c = 0; c < 4; c++) t += g.skinWgt[v + c]; for (let c = 0; c < 4; c++) F[i * J + col[g.skinIdx[v + c]]] += atWgt[i * 3 + k] * g.skinWgt[v + c] / (t || 1); }
   const free = i => 1 - smooth(.5, .9, hold[i]); for (let r = 0; r < 8; r++) { for (let i = 0; i < n; i++) { const a = next.at[i], b = next.at[i + 1], f = b > a ? .6 * free(i) : 0; for (let j = 0; j < J; j++) { let s = 0; if (f) for (let k = a; k < b; k++) s += F[next.L[k] * J + j]; E[i * J + j] = F[i * J + j] * (1 - f) + (f && f * s / (b - a)); } } [F, E] = [E, F]; }
-  const best = (s, put) => { const o = [...s.keys()].sort((a, b) => s[b] - s[a]).slice(0, 4), t = o.reduce((a, j) => a + s[j], 0) || 1; o.forEach((j, c) => put(c, j, s[j] / t)); }, I = new Uint8Array(n * 4), V = new Float32Array(n * 4), gI = Uint8Array.from(g.skinIdx), gW = Uint8Array.from(g.skinWgt), s = new Float32Array(J);
+  /** Keeps four joints. Where there are more, the one that hardly counts goes, or two become one that differ only in twist (nearly the rule of four() in tools/rig.py). */
+  const q = new Float32Array(J), best = (s, put) => {
+    const L = []; let t = 0; for (let j = 0; j < J; j++) if (s[j] > 1e-6) { q[j] = s[j]; L.push(j); } while (L.length > 4) { let d = 9, a = 0, b = 0; L.forEach((j, x) => { if (q[j] < d) { d = q[j]; a = b = x; } for (let y = 0; y < x; y++) if (main[L[y]] === main[j]) { const e = min(q[j], q[L[y]]) * abs(turn[j] - turn[L[y]]) / 10; if (e < d) { d = e; [a, b] = q[j] < q[L[y]] ? [x, y] : [y, x]; } } }); if (a !== b) q[L[b]] += q[L[a]]; L.splice(a, 1); }
+    L.sort((a, b) => q[b] - q[a]); for (const j of L) t += q[j]; for (let c = 0; c < 4; c++) put(c, used[L[c] ?? L[0] ?? 0], c < L.length ? q[L[c]] / t : 0);
+  }, I = new Uint8Array(n * 4), V = new Float32Array(n * 4), gI = Uint8Array.from(g.skinIdx), gW = Uint8Array.from(g.skinWgt), s = new Float32Array(J);
   for (let i = 0; i < n; i++) best(F.subarray(i * J, i * J + J), (c, j, w) => { I[i * 4 + c] = j; V[i * 4 + c] = w; });
   for (let v = 0; v < g.n; v++) {
     let t = 0, f = 0; s.fill(0); for (let k = 0; k < NEAR; k++) { const q = carry[v * NEAR + k], i = q & 4095, w = (q >>> 12) / 1048575; if (!w) continue; t += w; f += w * free(i); for (let j = 0; j < J; j++) s[j] += w * F[i * J + j]; } if (t < .5 || !f) continue;
-    let u = 0; for (let c = 0; c < 4; c++) u += g.skinWgt[v * 4 + c]; for (let j = 0; j < J; j++) s[j] *= f / t; for (let c = 0; c < 4; c++) s[g.skinIdx[v * 4 + c]] += (1 - f) * g.skinWgt[v * 4 + c] / (u || 1); best(s, (c, j, w) => { gI[v * 4 + c] = j; gW[v * 4 + c] = Math.round(w * 255); });
+    let u = 0; for (let c = 0; c < 4; c++) u += g.skinWgt[v * 4 + c]; for (let j = 0; j < J; j++) s[j] *= f / t; for (let c = 0; c < 4; c++) s[col[g.skinIdx[v * 4 + c]]] += (1 - f) * g.skinWgt[v * 4 + c] / (u || 1); best(s, (c, j, w) => { gI[v * 4 + c] = j; gW[v * 4 + c] = Math.round(w * 255); });
   }
   return { I, F: V, gI, gW };
 }

@@ -1,4 +1,4 @@
-// The stance of an exported person: finger joints, which the app itself does not have, and arms straight out to the sides with palms down (a T-pose), which other programs expect of a skeleton at rest.
+// The stance of an exported person: finger joints that are fine enough to be seen from close by, and arms straight out to the sides with palms down (a T-pose), which other programs expect of a skeleton at rest.
 // The app's body and clothes are made with hanging arms. Here every point is put where it has to be so that the skeleton, when it lowers the arms again, brings it back to exactly that shape.
 import { fetchBytes } from '../core/human.js';
 import { smooth } from '../core/math.js';
@@ -9,17 +9,22 @@ const { sin, cos, max, min, PI } = Math, OUT = [[42, 14], [30, 8]] /* the thumb 
 export async function loadFingers(base) {
   const b = await fetchBytes(base + 'fingers.bin'), [n, m] = new Uint32Array(b, 0, 2); let o = 8; const take = (T, k) => { const a = new T(b, o, k); o += a.byteLength; return a; }; return { n, m, fitWgt: take(Float32Array, m * 16), fitIdx: take(Uint16Array, m * 16), at: take(Uint16Array, n), joint: take(Uint8Array, n * 4), weight: take(Uint8Array, n * 4) };
 }
-/** Adds them to the list of bones, in the current shape of H. Gives share(v, I, W): hands the hand's part of the body's vertex v on to the fingers, joint numbers and weights (0..1) changed in place. */
+/** Puts them into the list of bones, in the current shape of H, in place of the finger joints the app moves by itself: those are made for hanging hands, and their knuckles sit too far out for a hand that is seen from close by. Gives share(v, I, W): hands the
+ *  hand's part of the body's vertex v on to the fingers, joint numbers and weights (0..1) changed in place. Without a v (clothes) all of it stays with the hand. */
 export function addFingers(H, bones, F) {
-  const first = bones.length, rest = v => [0, 1, 2].map(k => H.rest[v * 3 + k]); for (let j = 0; j < F.m; j++) {
-    const at = [0, 0, 0]; for (let k = j * 16; k < j * 16 + 16; k++) rest(F.fitIdx[k]).forEach((x, c) => at[c] += x * F.fitWgt[k]); const side = j < F.m / 2 ? 'left' : 'right', i = j % 15, own = `${side}_hand_${FINGERS[i / 3 | 0]}_${i % 3 + 1}`; bones.push({ name: boneName(own), own, parent: i % 3 ? first + j - 1 : bones.findIndex(b => b.own === side + '_hand'), at });
+  const no = [], rest = v => [0, 1, 2].map(k => H.rest[v * 3 + k]); for (let j = 0; j < F.m; j++) {
+    const at = [0, 0, 0]; for (let k = j * 16; k < j * 16 + 16; k++) rest(F.fitIdx[k]).forEach((x, c) => at[c] += x * F.fitWgt[k]); const side = j < F.m / 2 ? 'left' : 'right', i = j % 15, own = `${side}_hand_${FINGERS[i / 3 | 0]}_${i % 3 + 1}`; no[j] = bones.findIndex(b => b.own === own); if (no[j] >= 0) bones[no[j]].at = at; else no[j] = bones.push({ name: boneName(own), own, parent: i % 3 ? no[j - 1] : bones.findIndex(b => b.own === side + '_hand'), at }) - 1;
   }
   const place = new Map(), tip = Array.from({ length: F.m }, () => [0, 0, 0, 0, 0]); F.at.forEach((v, i) => place.set(v, i * 4));
   for (let pass = 0; pass < 2; pass++) F.at.forEach((v, i) => { // the end of each finger: the middle of the foremost 4 mm that follow its last joint
-    const j = F.joint[i * 4]; if (j % 3 < 2 || F.weight[i * 4] < 200) return; const a = bones[first + j].at, b = bones[first + j - 1].at, p = rest(v), d = [0, 1, 2].reduce((s, k) => s + (p[k] - a[k]) * (a[k] - b[k]), 0) / Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), t = tip[j]; if (!pass) t[4] = max(t[4], d); else if (d > t[4] - .004) { for (let k = 0; k < 3; k++) t[k] += p[k]; t[3]++; }
+    const j = F.joint[i * 4]; if (j % 3 < 2 || F.weight[i * 4] < 200) return; const a = bones[no[j]].at, b = bones[no[j - 1]].at, p = rest(v), d = [0, 1, 2].reduce((s, k) => s + (p[k] - a[k]) * (a[k] - b[k]), 0) / Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), t = tip[j]; if (!pass) t[4] = max(t[4], d); else if (d > t[4] - .004) { for (let k = 0; k < 3; k++) t[k] += p[k]; t[3]++; }
   });
-  for (let j = 2; j < F.m; j += 3) bones[first + j].tip = tip[j].slice(0, 3).map(x => x / tip[j][3]);
-  return (v, I, W) => { const o = place.get(v); if (o === undefined) return; const k = I.findIndex(j => /_hand$/.test(bones[j].own)); if (k < 0) return; for (let q = 0; q < 4; q++) { const w = F.weight[o + q] / 255; if (w) { I.push(first + F.joint[o + q]); W.push(w); W[k] = max(0, W[k] - w); } } };
+  for (let j = 2; j < F.m; j += 3) bones[no[j]].tip = tip[j].slice(0, 3).map(x => x / tip[j][3]);
+  const hand = bones.map((b, j) => { const m = /^(.*_hand)(_|$)/.exec(b.own || ''); return m ? bones.findIndex(b => b.own === m[1]) : -1; });
+  return (v, I, W) => {
+    let k = -1; for (let q = 0; q < I.length; q++) { const h = hand[I[q]]; if (h < 0) continue; if (k < 0) { k = q; I[q] = h; } else { W[k] += W[q]; W[q] = 0; } } const o = place.get(v); if (k < 0 || o === undefined) return;
+    for (let q = 0; q < 4; q++) { const w = F.weight[o + q] / 255; if (w) { I.push(no[F.joint[o + q]]); W.push(w); W[k] = max(0, W[k] - w); } }
+  };
 }
 
 // 3 x 3 matrices, row by row

@@ -1,0 +1,34 @@
+// How a hand closes round a bar: worked out on the person's own hand at rest, so it fits every hand. The bar lies across the palm and touches it; each finger closes as one until something touches, then its outer two joints, then the end; the thumb lies over the fingers.
+// A finger is walked there in small steps and only then halved: testing the end alone would let it jump through the bar.
+import { qmul, qrot, qvec } from './legs.js';
+const FINGERS = ['index', 'middle', 'ring', 'pinky'], DEG = Math.PI / 180, { hypot, min, max, sqrt } = Math, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = hypot(...a) || 1; return a.map(x => x / l); };
+const OPEN = [6, 4, 2], SHUT = [80, 90, 65], TOUCH = -.0006, DEEP = -.0015, TILT = 12 * DEG;   // degrees of the three joints of a finger; how far skin and palm give way (m); the bar runs a little slanting over the palm
+/** Metres from p to the piece of a line from a to b. */
+const rod = (p, a, b) => { const u = sub(b, a), w = sub(p, a), t = max(0, min(1, dot(u, w) / (dot(u, u) || 1))); return hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t); };
+export class Grip {
+  constructor(human) { this.h = human; this.seen = -1; this.of = new Map(); }
+  /** For a bar of this radius: for the left and the right hand { ids: the 15 finger joints, pose: their turns, at, axis: middle and direction of the bar (towards the thumb), palm: out of the palm, both in the places of the hand at rest }. */
+  round(R) { const { h } = this; if (this.seen !== h.shapeVersion) { this.seen = h.shapeVersion; this.of.clear(); } let g = this.of.get(R); if (!g) this.of.set(R, g = ['left', 'right'].map((s, k) => this._hand(s, k ? -1 : 1, R))); return g; }
+  _hand(side, sign, R) {
+    const { h } = this, I = h.jointIndex, J = h.joints, r = h.rest, at = n => { const o = I[`${side}_hand${n}`] * 3; return [J[o], J[o + 1], J[o + 2]]; }, names = ['thumb', ...FINGERS].flatMap(f => [1, 2, 3].map(i => `_${f}_${i}`)), ids = names.map(n => I[side + '_hand' + n]), P = names.map(at), wrist = at(''), slot = new Map(ids.map((j, i) => [j, i])), V = Array.from({ length: 16 }, () => []);
+    for (let i = h.nHead; i < h.nBody; i++) { let b = 0; for (let k = 1; k < 4; k++) if (h.skinW[i * 4 + k] > h.skinW[i * 4 + b]) b = k; const j = h.main[h.skinI[i * 4 + b]], s = slot.get(j) ?? (j === I[side + '_hand'] ? 15 : -1); if (s < 0) continue; const w = [0, 1, 2, 3].map(k => [slot.get(h.main[h.skinI[i * 4 + k]]) ?? -1, h.skinW[i * 4 + k]]).filter(x => x[1]), sum = w.reduce((n, x) => n + x[1], 0); V[s].push({ p: [r[i * 3], r[i * 3 + 1], r[i * 3 + 2]], w: w.map(([j, x]) => [j, x / sum]) }); }
+    const along = norm(sub(P[6], wrist)), a0 = sub(P[3], P[12]), across = norm(add(a0, along, -dot(a0, along))); let palm = cross(along, across); if (palm[0] * sign > 0) palm = palm.map(x => -x); // at rest the palms look at the thighs
+    const A = names.map(() => [0, 0, 0]), pose = new Float32Array(45), Q = [], T = [], bend = i => { h.turnOf(side + '_hand' + names[i], A[i].map(x => x * DEG), pose, i * 3); };
+    /** Joints of finger f from their angles; o + turn * (p - joint) carries a point. */
+    const set = f => { for (let i = f * 3; i < f * 3 + 3; i++) { bend(i); const q = qvec([pose[i * 3], pose[i * 3 + 1], pose[i * 3 + 2]]), first = i % 3 === 0; Q[i] = first ? q : qmul(Q[i - 1], q); T[i] = first ? P[i] : add(T[i - 1], qrot(Q[i - 1], sub(P[i], P[i - 1]))); } }, skin = v => { let o = [0, 0, 0]; for (const [j, w] of v.w) o = add(o, j < 0 ? v.p : add(T[j], qrot(Q[j], sub(v.p, P[j]))), w); return o; };
+    for (let f = 0; f < 5; f++) { for (let j = 0; j < 3; j++) A[f * 3 + j][0] = f ? OPEN[j] : 0; set(f); }
+    // the bar: across the palm just under the roots of the fingers, pushed out until the palm carries it
+    const c = Math.cos(TILT), s = Math.sin(TILT), axis = norm(add(across.map(x => x * c), along, s)), n = norm(add(palm, axis, -dot(palm, axis))), base = [3, 6, 9, 12].reduce((o, i) => add(o, P[i], .25), [0, 0, 0]), far = p => { const w = sub(p, mid), k = dot(w, axis); return hypot(w[0] - axis[0] * k, w[1] - axis[1] * k, w[2] - axis[2] * k) - R; }; let mid = add(base, along, -.15 * R - .004), near = V[15].filter(v => dot(sub(v.p, wrist), along) > .02).map(skin).concat([3, 6, 9, 12].flatMap(i => V[i].map(skin)));
+    let deep = 0; for (const p of near) { const w = sub(p, mid), k = dot(w, axis), x = dot(w, n), y = hypot(...sub(add(w, axis, -k), n.map(q => q * x))); if (Math.abs(k) < .05 && y < R) deep = max(deep, x + sqrt(R * R - y * y)); } mid = add(mid, n, deep + DEEP);
+    // the four fingers
+    const gap = (f, from, d = far) => { let m = 1; for (let i = from; i < 3; i++) for (const v of V[f * 3 + i]) { m = min(m, d(skin(v))); if (m < TOUCH) return m; } return m; }, close = (f, from, to, d) => {
+      const lo = A.slice(f * 3, f * 3 + 3).map(a => a.slice()), put = t => { for (let i = from; i < 3; i++) A[f * 3 + i] = lo[i].map((x, k) => x + (to[i][k] - x) * t); set(f); }; let a = 0, b = null; for (let t = .0625; t < 1.001; t += .0625) { put(t); if (gap(f, from, d) < TOUCH) { b = t; break; } a = t; } if (b !== null) for (let i = 0; i < 6; i++) { const m = (a + b) / 2; put(m); if (gap(f, from, d) < TOUCH) b = m; else a = m; } put(a); };
+    for (let f = 1; f < 5; f++) for (let i = 0; i < 3; i++) close(f, i, SHUT.map(x => [x, 0, 0]));
+    // the thumb: over the bar and against the first two fingers, which are thin rods for it
+    const bone = f => { const t = V[f * 3 + 2].map(skin), e = add(T[f * 3 + 2], qrot(Q[f * 3 + 2], sub(P[f * 3 + 2], P[f * 3 + 1])), .8); return [[T[f * 3], T[f * 3 + 1]], [T[f * 3 + 1], T[f * 3 + 2]], [T[f * 3 + 2], e]].map(([a, b], i) => { const m = V[f * 3 + i].map(skin).map(p => rod(p, a, b)).sort((x, y) => x - y); return [a, b, m[m.length >> 1]]; }); }, rods = [...bone(1), ...bone(2), ...bone(3)], over = p => { let m = far(p); for (const [a, b, w] of rods) m = min(m, rod(p, a, b) - w); return m; };
+    A[0] = THUMB[0].slice(); A[1] = THUMB[1].slice(); A[2] = THUMB[2].slice(); set(0); for (let i = 0; i < 3; i++) close(0, i, THUMB.slice(3), over);
+    const tips = ['thumb', ...FINGERS].map((_, f) => { let m = 1; for (const v of V[f * 3 + 2]) m = min(m, (f ? far : over)(skin(v))); return m; }), worst = min(...[1, 2, 3, 4].flatMap(f => [0, 1, 2].flatMap(i => V[f * 3 + i].map(v => far(skin(v))))));
+    return { ids, pose, at: mid, axis, palm: n, tips, worst, angles: A, skin, V, over, wrist };
+  }
+}
+const THUMB = [[22, 45, -48], [6, 0, 0], [6, 0, 0], [36, -20, -48], [55, 0, 0], [62, 0, 0]];   // its three joints before and after: first out in front of the palm, then over the fingers
