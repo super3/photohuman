@@ -224,7 +224,7 @@ void surface(inout Out o){
   vec3 bed=mix(vec3(.80,.385,.315),vec3(.42,.20,.145),uS2.w);bed=mix(bed*lit,alb*1.1,.38);bed*=1.-.10*b2;bed=mix(bed,mix(bed,vec3(.82,.56,.48)*lit,.4),moon);bed=mix(bed,mix(vec3(.84,.68,.56),vec3(.62,.46,.35),uS2.w)*lit,tip*.75);
   float line=exp(-sq((nailR-1.06)/max(.06,w)))*.06/max(.06,w);alb=mix(alb,blood(alb,.35)*.72,line*.8);alb=mix(alb,blood(alb,.12),smoothstep(1.5,1.1,nailR)*(1.-nail));alb=mix(alb,bed,nail);}}
  vec4 root=head&&uUnder>0.?texture(tUnder,TUV(vUV))*vec4(1,1,1,uUnder):vec4(0);if(root.a>.004){alb=mix(alb,luma(alb)*vec3(.98,1.,.98),2.4*root.a*(1.-root.a)*smoothstep(.03,.008,luma(root.rgb)));alb=mix(alb,root.rgb,root.a);} /* half-covered skin is greyed: dark roots lie in it as well as over it */ /* short hair, its roots and their shadow */
- alb=mix(vec3(luma(alb)),alb,mix(uTame.x,1.25,max(lips*.4,dark)))*uTame.y*vec3(1.-.4*uTame.z,1.,1.-uTame.z);alb*=mix(1.,cavity,.45);alb=clamp(alb,.002,.92);
+ alb=mix(vec3(luma(alb)),alb,mix(uTame.x,1.25,max(lips*.4,dark)))*uTame.y*vec3(1.-.4*uTame.z,1.,1.-uTame.z);alb.b*=1.+(.06*skinny+.34*lips*(1.-.8*uS1.w))*(1.-.7*uS2.w)*mix(.4,1.,step(.9,uSky)); /* blood under fair skin is pink, not orange, and lips are cooler still */ alb*=mix(1.,cavity,.45);alb=clamp(alb,.002,.92);
  /* ---- surface response ---- */
  float shine=uS0.w,wet=max(wetLid*.9,max(sock,inner*.3));float rough=head?mix(.50,.35,oil):.50;rough=mix(rough,.44,M1.b);rough=mix(rough,.40,lid*.5);rough=mix(rough,mix(.35,.2,uS3.z),lips);rough=mix(rough,.24,wet*.8);rough=mix(rough,.26,nail);rough=mix(rough,.58,root.a*.8);
  rough=clamp(rough-(shine-1.)*.13*skinny*(.55+.45*oil)+(n2-.5)*.05*skinny,.14,.72);
@@ -239,7 +239,7 @@ void surface(inout Out o){
  vec3 dif=(envDiffuse(normalize(Nr+vW.xyz*.45))*vec3(1,0,0)+envDiffuse(normalize(Nd+vW.xyz*.45))*vec3(0,1,1))*bounce*hairA,spc=vec3(0),fz=vec3(0);dif+=envDiffuse(-Ng)*thin*vec3(.30,.05,.02)*min(ao*1.2,1.)*hairA;
  float rimF=sq(1.-NoVg)*(1.-NoVg)*skinny*(1.-lid)*uS3.y;float sh[4];for(int i=0;i<4;i++)sh[i]=1.;
  for(int i=0;i<lightCount();i++){vec3 L=uLDir[i].xyz,E=uLCol[i].rgb;float ng=dot(Ng,L),nd=dot(Nd,L),nr=dot(Nr,L),wide=uLDir[i].w/sqrt(1.+sq(uLDir[i].w));float hs_=1.;
-  if(ng>-.22-wide||thin>.02)hs_=hairShadow(P,L,nz,.0015);if(ng>-.22-wide){sh[i]=shadow(i,P+Ng*.0010*(1.-saturate(ng)),Ng,nz,.0006)*hs_;}else sh[i]=0.;
+  if(ng>-.22-wide||thin>.02)hs_=mix(1.,hairShadow(P,L,nz,.0015),mix(.6,1.,step(.9,uSky)));if(ng>-.22-wide){sh[i]=shadow(i,P+Ng*.0010*(1.-saturate(ng)),Ng,nz,.0006)*hs_;}else sh[i]=0.;
   vec3 w=vec3(.95,1.,1.)*area((vec3(nr,nd,nd)+scat)/(1.+scat),max(wide,.02))/(1.+scat),s3=vec3(mix(sh[i],sqrt(sh[i]),.08*soft),sh[i],mix(sh[i],sh[i]*sh[i],.03*soft)); /* only a trace of red at the edge of a shadow */dif+=E/PI*w*s3*mix(1.,cavity,.5);
   if(thin>.02)dif+=E/PI*through(i,P,Ng,nz)*thin*saturate(.25-ng*.9)*1.5*hs_;
   if(uLCol[i].w>.5&&sh[i]>0.){vec3 H=normalize(L+V);float F=F_Schlick(F0,saturate(dot(V,H))),sa=sq(uLDir[i].w*.5),lw=saturate(dot(Nw,L)),ln=saturate(dot(Nn,L));spc+=E*sh[i]*F*level*((1.-mixB)*lw*lobe(saturate(dot(Nw,H)),NVw,lw,min(1.,sqrt(a1*a1+sa)))+mixB*ln*lobe(saturate(dot(Nn,H)),NVn,ln,min(1.,sqrt(a2*a2+sa))));}
