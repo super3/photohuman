@@ -243,7 +243,7 @@ export async function create(engine) {
     },
     draw(eng, p, pass) {
       const P = eng.params.eyes; p.set({ uBox: eng.env.cur.meta.lamps ? 1 : 0 }); p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
-        const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.95 * (+P.irisSize || 1), e ? 2.1 : .35, eng.env.cur.meta.even < 1 ? 2.9 : 2.1 /* a room lights an eye from all sides */] });
+        const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.95 * (+P.irisSize || 1), e ? 2.1 : .35, eng.env.cur.meta.even < 1 ? 2.6 : 2.1 /* a room lights an eye from all sides */] });
         gl.bindVertexArray(vBall.a); gl.drawElements(gl.TRIANGLES, vBall.n, gl.UNSIGNED_SHORT, 0); if (pass === 'SHADOW') continue; gl.bindVertexArray(S.vao.a); gl.drawElements(gl.TRIANGLES, S.vao.n, gl.UNSIGNED_SHORT, 0);
       } gl.bindVertexArray(null);
     },
