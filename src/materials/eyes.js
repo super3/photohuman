@@ -60,7 +60,7 @@ void surface(inout Out o){
  float rho=length(q.xy),nz=ign(gl_FragCoord.xy,uTime.z),NoV=saturate(dot(N,V))+1e-3,front=step(0.,q.z);vec2 dir=q.xy/max(rho,1e-3);float flip=uPart==0?1.:-1.;
  float wob=.10*sin(dir.x*5.+dir.y*3.+uWet.z)+.07*sin(dir.y*9.-dir.x*4.),RL=uWet.y-.12+wob,lim=mix(1.,smoothstep(RL-.38-pxm*.6,RL+.42+pxm*.6,rho),front);
  // ---- lighting shared by all parts
- float gapAO=lidAO(h),sao=screenAO(gl_FragCoord.xy),ao=mix(gapAO,sqrt(gapAO),.8)*mix(1.,sao,.45);vec2 gp=lidGap(h);
+ float gapAO=lidAO(h),sao=screenAO(gl_FragCoord.xy),ao=mix(gapAO,sqrt(gapAO),uWet.w>2.5?1.:.8)*mix(1.,sao,uWet.w>2.5?.2:.45);vec2 gp=lidGap(h);
 #ifdef PICTURE
  if(kind<.5){gp=max(gp,vec2(2.2,1.5));ao=max(ao,.6);} /* for a 3D file the eyeball is painted once and then turns: what the lids shade now must not come along as a dark stain */
 #endif
@@ -243,7 +243,7 @@ export async function create(engine) {
     },
     draw(eng, p, pass) {
       const P = eng.params.eyes; p.set({ uBox: eng.env.cur.meta.lamps ? 1 : 0 }); p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
-        const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.95 * (+P.irisSize || 1), e ? 2.1 : .35, 2.1] });
+        const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.95 * (+P.irisSize || 1), e ? 2.1 : .35, eng.env.cur.meta.even < 1 ? 2.9 : 2.1 /* a room lights an eye from all sides */] });
         gl.bindVertexArray(vBall.a); gl.drawElements(gl.TRIANGLES, vBall.n, gl.UNSIGNED_SHORT, 0); if (pass === 'SHADOW') continue; gl.bindVertexArray(S.vao.a); gl.drawElements(gl.TRIANGLES, S.vao.n, gl.UNSIGNED_SHORT, 0);
       } gl.bindVertexArray(null);
     },
