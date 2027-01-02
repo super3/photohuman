@@ -30,6 +30,10 @@
 |---|---|
 | [![Play the demo: it opens with Mei, who turns to you and smiles](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: Mei comes together from base mesh, fitted shape, skin relief, skin, eyes, hair, clothing and light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
 
+**Side photos** (15 seconds): [![Play the side photos: a wire head laid over Ingrid's profile moves onto lips and chin](docs/media/multiview.jpg)](https://super3.github.io/photohuman/docs/media/multiview.mp4)
+
+A photo from the left and one from the right are optional. They show what one from the front cannot: how far nose, lips and chin stand out, and the skin of cheek and jaw.
+
 ## Run it
 
 Serve the folder with any static file server and open it in a current browser with WebGL2:

@@ -198,6 +198,9 @@ button.addphoto{grid-column:1/-1;display:grid;grid-template-columns:82px minmax(
 .addphoto .pic{aspect-ratio:1;display:grid;place-items:center;background:var(--raise);box-shadow:none;border:1.5px dashed #5a5953}
 .addphoto .icon{width:30px;height:30px;stroke-width:1.3}
 .addphoto:hover .pic{box-shadow:none;border-color:#a9a8a1;background:var(--raise2)}
+.sided{grid-column:1/-1;margin:0 0 6px}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:14px 6px}.slots>div{display:grid;justify-items:center;gap:4px;align-content:start}
+button.slot{display:block;width:100%;padding:0;border:0;background:none;color:var(--ink);min-height:0;font-weight:400}.slot .pic{display:grid;width:100%;place-items:center;aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--raise);border:1.5px dashed #5a5953}.slot:hover .pic{border-color:#a9a8a1;background:var(--raise2)}.slot .pic:has(img){border-style:solid;border-color:#5a5953}.slot img{width:100%;height:100%;object-fit:cover;display:block}.slot .icon{width:30px;height:30px;stroke-width:1.3}.slot .name{display:block;margin-top:6px}
 button.chance{display:block}
 .chance .pic{display:grid;place-items:center;background:var(--raise);color:#b9b8b1}
 .chance .icon{width:34px;height:34px;stroke-width:1.25}

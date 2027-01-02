@@ -11,6 +11,7 @@ const SAY = {
   'no-face': ['No face found', 'Use a photo where the whole face can be seen, from the front and in even light.'],
   'too-small': ['The face is too small', 'There are too few pixels to work with. Use a photo taken from closer, or the original instead of a shrunken copy.'],
   'too-turned': ['The face is turned too far', 'Use a photo where the person looks towards the camera and both eyes can be seen.'],
+  'not-side': ['A side photo is not from the side', 'Use a photo where the head is turned to the left or to the right, so that one ear faces the camera. Or leave it out: one photo from the front is enough.'],
   covered: ['Part of the face is covered', 'Sunglasses, a mask, a hand or hair over the face hide its shape. Use a photo with the face in the clear.'],
   'cut-off': ['Part of the face is outside the picture', 'Use a photo that shows the whole face, with some room around it.'],
   memory: ['This device ran out of memory', 'Making a person needs a lot of it for a moment. Close other tabs and apps, then try again.'],
@@ -31,8 +32,8 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   let who = E.people?.current?.id; S.on(() => { const p = E.people?.current; if (!p || p.id === who || (S.going && S.going !== p.id)) return; who = p.id; const [from, to] = p.local ? [PLAIN, LIGHT] : [LIGHT, PLAIN]; if (litBy(E.params, from)) for (const k in to) S.raw(k, to[k]); });
 
   const buttons = (...b) => btns.replaceChildren(...b.filter(Boolean).map(([l, f, main]) => h(main ? 'button.main' : 'button', { onclick: f }, l)));
-  function open(file) {
-    app.closeAll?.(); E.acting?.stop(); /* behind this screen nobody moves */ const back = document.activeElement; run = { file, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
+  function open(file, sides = []) {
+    app.closeAll?.(); E.acting?.stop(); /* behind this screen nobody moves */ const back = document.activeElement; run = { file, sides, ctl: new AbortController(), back, step: -1, count: 0 }; scan ||= new Scan(cv, E.human); scan.clear(); scan.whole = true; el.className = ''; el.hidden = false; app.paused = true; for (const i of ['stage', 'panel']) document.getElementById(i).inert = true; faces.replaceChildren();
     const r = run, loop = now => { if (run !== r) return; requestAnimationFrame(loop); scan.draw(now); r.tick?.(); }; requestAnimationFrame(loop);
     r.preview = createImageBitmap(file, { imageOrientation: 'from-image' }).then(b => { if (run === r && !scan.src) scan.photo(b, b.width, b.height); }, () => {}); working();
   }
@@ -60,16 +61,16 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
   }
   function trouble(e) {
     const r = run; let [t, x] = SAY[e?.code] || ['This photo did not work', 'Something unexpected went wrong while reading it. Try once more, or use another photo.'], again = !SAY[e?.code] || /^(model|memory)$/.test(e.code); if (/^(unreadable|too-small)$/.test(e?.code) && /HEIC|large|privacy|pixels/.test(e.message)) x = e.message; /* the reader knows more */ if (!SAY[e?.code]) console.warn(e); el.classList.remove('pick'); el.classList.add('error'); r.tick = null; faces.replaceChildren(); title.textContent = t; text.textContent = x; say.textContent = ''; list.hidden = prog.hidden = figure.el.hidden = fine.hidden = true;
-    buttons(again && ['Try again', () => restart(r.file), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file)], ['Choose another photo', () => { close(); pick(); }, !again], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
+    buttons(again && ['Try again', () => restart(r.file, r.sides), true], r.count > 1 && !again && ['Pick another face', () => restart(r.file, r.sides)], r.sides.length > 0 && !again && ['Go on without the side photos', () => restart(r.file), e?.code === 'not-side'], ['Choose another photo', () => { const s = r.sides.length; close(); s ? sided(r.file, r.sides) : pick(); }, !again && e?.code !== 'not-side'], ['Close', () => close()]); el.setAttribute('role', 'alertdialog'); title.focus({ preventScroll: true });
   }
-  const restart = f => { const { back, figure: body } = run; close(false); start(f); if (run) { Object.assign(run, { back, figure: body }); figure.sync(); } };
+  const restart = (f, sides) => { const { back, figure: body } = run; close(false); start(f, sides); if (run) { Object.assign(run, { back, figure: body }); figure.sync(); } };
   function cancel() { if (!run) return; run.ctl.abort(); toast('Stopped. Nothing was kept.'); close(); }
 
-  async function start(file) {
+  async function start(file, sides = []) {
     if (!free()) return toast(run ? 'One photo at a time. Cancel this one first.' : 'Close what is open first, then add the photo.'); if (!can()) return toast('Making a person from a photo is not available here.');
-    const back = failed() && run.back; if (back) close(false); open(file); if (back) run.back = back; /* a photo that did not work makes way for the next one */ el.setAttribute('role', 'dialog'); const r = run, signal = r.ctl.signal, stop = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })))), before = S.state(); stop.catch(() => {}); let job, person;
+    const back = failed() && run.back; if (back) close(false); open(file, sides); if (back) run.back = back; /* a photo that did not work makes way for the next one */ el.setAttribute('role', 'dialog'); const r = run, signal = r.ctl.signal, stop = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })))), before = S.state(); stop.catch(() => {}); let job, person;
     try {
-      person = await S.adopt(() => Promise.race([job = E.people.fromPhoto(file, { signal, figure: () => r.figure, onStep: (n, i) => { if (run === r) onStep(n, i); }, choose: (f, p) => run === r ? choose(f, p) : Promise.reject(new Error('cancelled')) }), stop]));
+      person = await S.adopt(() => Promise.race([job = E.people.fromPhoto(file, { signal, sides, figure: () => r.figure, onStep: (n, i) => { if (run === r) onStep(n, i); }, choose: (f, p) => run === r ? choose(f, p) : Promise.reject(new Error('cancelled')) }), stop]));
       if (run === r) { step('done', 0); await Promise.race([scan.settled(), stop]); }
     } catch (e) {
       // a job stopped at the very end may already have put its person on screen: whoever was there before comes back
@@ -80,6 +81,14 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     app.paused = false; app.people?.refresh(); app.panel.show('People'); rig.setView('face', { instant: true, front: true }); await new Promise(f => setTimeout(f, 30)); app.afterDemo = () => { app.sheet?.nudge?.(); app.people?.welcome?.(person); }; await build.play(0, { short: true, picture: scan.portrait() }); close(false); if (!build.active) app.demoDone();
   }
   const pick = () => { if (!can()) return toast('Making a person from a photo is not available here.'); input.click(); warm(); };
+  /** One photo from the front and up to two from the side, each in a place of its own. Which side a photo shows is read from the photo (src/photo/sides.js), so the two may be swapped. */
+  function sided(front = null, sides = []) {
+    if (!can()) return toast('Making a person from a photo is not available here.'); if (!free() && !failed()) return; warm(); const has = [front, sides[0] || null, sides[1] || null], urls = []; let d;
+    const go = h('button.main', { onclick: () => { const [f, ...s] = has; d.close(); start(f, s.filter(Boolean)); } }, 'Make this person'), slots = ['Front', 'Left side', 'Right side'].map((name, i) => {
+      const pic = h('span.pic', null), words = h('span.name', null, name), put = f => { has[i] = f; if (f) { const u = URL.createObjectURL(f); urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '', draggable: false, onerror: e => e.target.remove() })); } else pic.replaceChildren(icon('face')); b.setAttribute('aria-label', f ? `${name}: ${f.name || 'chosen'}. Choose another` : `${name}: choose a photo`); off.hidden = !f || !i; go.disabled = !has[0]; };
+      const inp = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabIndex: -1, onchange: () => { const f = inp.files[0]; inp.value = ''; if (f) put(f); } }), b = h('button.slot', { onclick: () => inp.click(), ondragover: e => { e.preventDefault(); e.stopPropagation(); }, ondrop: e => { e.preventDefault(); e.stopPropagation(); const f = [...e.dataTransfer.files].find(isImage); if (f) put(f); } }, pic, words), off = h('button.plain', { onclick: () => { put(null); b.focus(); } }, 'Remove'), el = h('div', null, b, inp, off); return { el, put, i }; });
+    d = modal('Front and side photos', [h('p', null, 'A photo from the side shows what one from the front cannot: how far nose, lips and chin stand out, and the skin of cheek and jaw. One side helps, both help more.'), h('div.slots', null, slots.map(s => s.el)), h('p.note', null, 'The same person, the same hair, head upright and turned all the way to the side. ' + CONSENT), h('div.btns', null, go)], { onclose: () => urls.forEach(u => URL.revokeObjectURL(u)) }); slots.forEach(s => s.put(has[s.i])); slots[0].el.firstChild.focus();
+  }
   /** Fetches the face reader while the visitor is still choosing a photo. */
   let warmed = 0; const warm = () => { if (run || app.photo?.busy || performance.now() < warmed) return; warmed = performance.now() + 6e4 /* they are let go again after a while */; import('../photo/detect.js').then(m => m.warm?.({ base: E.base })).catch(() => { warmed = 0; }); };
 
@@ -93,5 +102,5 @@ export function createAdd({ engine: E, store: S, rig, build, app }) {
     const f = [...(e.clipboardData?.files || [])].find(isImage); if (!f || !can() || (typing(e.target) && e.clipboardData.types.includes('text/plain')) || !free()) return; e.preventDefault(); const url = URL.createObjectURL(f), im = h('img.pasted', { src: url, alt: 'The pasted picture', onerror: () => im.remove() });
     const d = modal('Make a person from this photo?', [im, h('p.note', null, CONSENT), h('div.btns', null, h('button.main', { onclick: () => { d.close(); start(f); } }, 'Use this photo'), h('button', { onclick: () => d.close() }, 'Cancel'))], { onclose: () => URL.revokeObjectURL(url) }); d.querySelector('.main').focus();
   });
-  return { get active() { return !!run; }, can, pick, start, cancel };
+  return { get active() { return !!run; }, can, pick, sided, start, cancel };
 }
