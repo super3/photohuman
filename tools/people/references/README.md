@@ -26,4 +26,4 @@ Each of them from the front, the left, the right and the back in one picture, `<
 - **How they were made**: with the same app, from words and the person's own portrait above. The prompts and seeds are under `views` in `prompts.json`.
 - **Format**: 6272 x 2688, each view about a quarter of the width, saved like the portraits.
 - **The face is at rest.** Only Oliver, Rohan and Ewa keep a hint of a smile.
-- **Use them for the shape** of the head, the ears and the hair. Moles and freckles are not in exactly the same places in every view, so take the skin from the front.
+- **Use them for the shape** of the head, the ears and the hair. Moles and freckles are not in exactly the same places in every view, so take the skin of the face from the front. The left and right views can be given to the app as side photos (`src/photo/sides.js`).

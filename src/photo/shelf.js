@@ -27,7 +27,7 @@ export class Shelf {
   _sweep(ids) { return this._tx(['cards', 'bodies'], 'readwrite', s => Promise.all(ids.map(async id => { if (await wait(s('bodies').getKey(id)) === undefined) s('cards').delete(id); }))); }
   async body(id) { const b = await this._tx(['bodies'], 'readonly', s => wait(s('bodies').get(id))); if (!b) throw new Error('not on this device any more'); return { base: b.base, joints: b.joints, eyes: b.eyes, albedo: blob(b.albedo), relief: blob(b.relief) }; }
   async has(id) { return await this._tx(['bodies'], 'readonly', s => wait(s('bodies').getKey(id))) !== undefined; }
-  static _card = async e => ({ id: e.id, name: e.name, blurb: e.blurb, made: e.made, stance: e.stance, quality: e.quality, far: e.far, pitch: e.pitch, params: structuredClone(e.params), first: structuredClone(e.first), notes: e.notes || [], likeness: e.likeness || null, thumb: await pack(e.thumb) });
+  static _card = async e => ({ id: e.id, name: e.name, blurb: e.blurb, made: e.made, stance: e.stance, quality: e.quality, far: e.far, pitch: e.pitch, params: structuredClone(e.params), first: structuredClone(e.first), notes: e.notes || [], ...(e.beside && { beside: e.beside }), likeness: e.likeness || null, thumb: await pack(e.thumb) });
   /** Card and body together. fresh() is asked at the last moment whether somebody new is still wanted; without it only somebody who is there already is written again. A person deleted meanwhile, here or in another tab, therefore stays deleted. */
   async put(e, d, fresh) {
     const c = await Shelf._card(e), b = { id: e.id, base: d.base, joints: d.joints, eyes: d.eyes, albedo: await pack(d.albedo), relief: await pack(d.relief) };
